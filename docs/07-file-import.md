@@ -11,7 +11,7 @@ This whole document applies only when the `fileImport` feature is on ([09 §4](0
 
 1. The user drags files over the canvas. A drop zone overlay appears, driven by tldraw's `onDragOver` or the window-level `dragenter`/`dragleave` counter.
 2. On drop, `dropFiles.ts` collects the files with their paths. Tauri 2's webview drag-and-drop events provide real file paths; listen with `getCurrentWebview().onDragDropEvent`.
-3. For each file, the UI calls `link_add { workspaceId, sourcePath }`.
+3. For each file, the UI calls `link_add { workspaceId, sourcePath }`. A paste from another inkboard calls `link_add { workspaceId, record }` instead ([§4](#4-copy-and-paste-between-inkboards)).
 4. The core:
    1. Sniffs the type by magic bytes, not only by extension.
    2. Creates the link ([§2](#2-links-that-survive-moves-and-renames)): path, `relPath` when the file is inside the inkboard folder, bookmark, and identity. If the same file is already linked in this inkboard (same volume and file id), it reuses that `linkId`.
@@ -64,8 +64,9 @@ When a linked file resolves to `missing` or `offline`, or a generated file is go
 
 ## 4. Copy and paste between inkboards
 
-- Pasting a linked item into another inkboard runs `link_add` in the target with the source link's resolved path. If the target already links the same file (same volume and file id), its `linkId` is reused. Otherwise the target creates a new `linkId`; a source `linkId` is never carried over, so it cannot collide with an id already in the target. Derived files (text, preview, converted) are generated inside the target's `assets/`. The pasted items' `ref.linkId`, `textPath`, and `inklink://` asset `src` are rewritten to the target's link before they are created. The original file is still not copied.
-- If the source link is `missing` or `offline` at paste time, the target gets a new entry with the source's last known path, bookmark, and identity, and the pasted item shows the missing-file placeholder until it resolves or the user picks Locate….
+- For a linked item, the clipboard carries the source link record (`name`, `kind`, `path`, `bookmark`, `identity`) next to the shape ([04 §7](04-canvas-and-editor.md)), so the source inkboard need not be open.
+- Pasting a linked item into another inkboard runs `link_add { workspaceId, record }` in the target. The target stores the record and resolves it the normal way ([§2](#2-links-that-survive-moves-and-renames)). If the file resolves and the target already links the same file (same volume and file id), its `linkId` is reused. Otherwise the target creates a new `linkId`; a source `linkId` is never carried over, so it cannot collide with an id already in the target. Derived files (text, preview, converted) are generated inside the target's `assets/`. The pasted items' `ref.linkId`, `textPath`, and `inklink://` asset `src` are rewritten to the target's link before they are created. The original file is still not copied.
+- If the record does not resolve (the file is missing or its volume is offline), it is stored as-is under a new `linkId` with no sniffing, identity computation, or derived files, and the pasted item shows the existing missing-file placeholder ("Item deleted or moved", or "On a drive that isn't connected") with Locate… and Remove ([§3](#3-missing-files)).
 - Pasting an item backed by a generated file (a pasted image, a keyframe) copies that file into the target inkboard's `assets/`, because generated files always live inside their own inkboard.
 
 ## 5. Agents and files

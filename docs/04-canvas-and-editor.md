@@ -221,7 +221,7 @@ Available only when the `export` feature is on ([09 §4](09-testing.md)). A miss
   - Documents: `pdf`, `docx`, `doc`.
   - Other files become a generic card.
 - Linking has no size limit. Files over 200 MB get no extraction and are not served through `inklink://`: an image shows a "Too large to display" state, and a card reads "too large to read" instead of "text readable by chat" and still opens with `asset_open`.
-- Pasting text from outside goes to the focused editor. Pasting tldraw content from another tab or inkboard works through tldraw's own clipboard format. Phase 0 spike S4 verifies cross-tab paste between separate stores. A paste into another inkboard calls `link_add` in the target for each linked item, rewrites the pasted `ref.linkId`, `textPath`, and `inklink://` asset `src` to the returned link, and copies generated files ([07 §4](07-file-import.md)).
+- Pasting text from outside goes to the focused editor. Pasting tldraw content from another tab or inkboard works through tldraw's own clipboard format. Phase 0 spike S4 verifies cross-tab paste between separate stores. For linked items the clipboard payload also carries the source link record (`name`, `kind`, `path`, `bookmark`, `identity`). A paste into another inkboard calls `link_add { workspaceId, record }` in the target for each linked item, rewrites the pasted `ref.linkId`, `textPath`, and `inklink://` asset `src` to the returned link, and copies generated files ([07 §4](07-file-import.md)).
 
 ## 8. Undo and redo
 

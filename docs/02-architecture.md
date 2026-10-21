@@ -176,7 +176,7 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | `tab_delete` | `{ workspaceId, tabId }` (to Trash) | `()` |
 | `board_load` | `{ workspaceId, tabId }` | `BoardFile` |
 | `board_save` | `{ workspaceId, tabId, snapshot, rev }` | `{ rev, savedAt }` |
-| `link_add` | `{ workspaceId, sourcePath }` | `LinkRef` (linkId, kind, name, size, width?, height?, textPath?). The file is not copied |
+| `link_add` | `{ workspaceId, sourcePath }` or `{ workspaceId, record: { name, kind, path, bookmark, identity } }` (a pasted link record, [07 §4](07-file-import.md)) | `LinkRef` (linkId, kind, name, size, width?, height?, textPath?, status). The file is not copied |
 | `link_resolve` | `{ workspaceId, linkIds? }` | `LinkStatus[]` (`ok \| missing \| offline`, current path) |
 | `link_relocate` | `{ workspaceId, linkId, newPath }` | `LinkStatus` (rejects a file of a different kind) |
 | `asset_save` | `{ workspaceId, bytes, name }` | `AssetRef` (a generated file inside the inkboard, e.g. pasted image data) |
