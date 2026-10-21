@@ -1,11 +1,19 @@
 # 06 · YouTube import
 
-**Input:** a YouTube URL. **Output:**
+**Input:** a YouTube URL. **Output**, all generated and all saved **inside the current inkboard's folder**:
 
 1. `videos/<id>/` with metadata, transcript, keyframes, and `context.md`.
 2. Optionally, a new tab `Video: <title>` holding formatted notes on lined sheets, written by the chosen agent.
 
-There is no video player or card on the canvas.
+Nothing is written outside the inkboard folder except temporary files in the job's own `videos/<id>/` directory, which are deleted at the end. There is no video player or card on the canvas.
+
+**Feature flags** ([09 §4](09-testing.md)):
+
+| Flag | Effect |
+|---|---|
+| `youtubeImport` off | The Import video button, menu item, ⌘⇧I, and the MCP tools `import_video` and `get_video_context` are absent. `video_import` returns `feature_disabled`. Existing `Video:` tabs and `videos/` folders still open and are still readable by agents |
+| `whisperFallback` off | Step 2b is skipped. A video with no captions fails at step 2 with "No captions, and speech-to-text is turned off". The model is never downloaded |
+| `chat` off | Step 9 is unavailable: the "Write notes" checkbox is hidden and the import produces context only |
 
 ## 1. Job pipeline (`video/job.rs`)
 
@@ -16,7 +24,7 @@ Jobs run one at a time, and the rest wait in a queue. Each step emits `video-pro
 | 0 | Validate URL and extract the 11-character id | regex | `id`, canonical URL |
 | 1 | Metadata | `yt-dlp --dump-single-json --skip-download --no-playlist <url>` | `meta.json` (title, channel, duration, chapters, subtitle availability) |
 | 2a | Captions (preferred) | `yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs "en.*,en" --sub-format vtt --convert-subs vtt -o "videos/<id>/transcript.%(ext)s" <url>` | `transcript.en.vtt` |
-| 2b | Whisper fallback (no captions) | `yt-dlp -f bestaudio -x --audio-format wav --postprocessor-args "ffmpeg:-ar 16000 -ac 1" -o audio.%(ext)s <url>`, then `whisper-cli -m <models>/ggml-base.en.bin -f audio.wav -oj -of transcript` | `transcript.json`, which is converted to VTT. `audio.wav` is deleted afterwards |
+| 2b | Whisper fallback (no captions; only when `whisperFallback` is on) | `yt-dlp -f bestaudio -x --audio-format wav --postprocessor-args "ffmpeg:-ar 16000 -ac 1" -o audio.%(ext)s <url>`, then `whisper-cli -m <models>/ggml-base.en.bin -f audio.wav -oj -of transcript` | `transcript.json`, which is converted to VTT. `audio.wav` is deleted afterwards |
 | 3 | Clean transcript | Rust | `transcript.md` with `[hh:mm:ss] text` lines. Auto-caption rolling duplicates are merged and lines are joined into sentences |
 | 4 | Low-res video for frames | `yt-dlp -f "bv*[height<=480][ext=mp4]/bv*[height<=480]" -o video.%(ext)s <url>` | `video.mp4` (temporary) |
 | 5 | Scene scores | `ffmpeg -i video.mp4 -vf "scale=320:-1,select='gte(scene,0)',metadata=print:file=scores.txt" -an -f null -` | Per-frame `lavfi.scene_score` with `pts_time` |
@@ -94,9 +102,22 @@ Keep body text at the default size.
 | Private, removed, or age-gated video | "This video can't be downloaded (private or restricted)" |
 | yt-dlp extractor broken | "YouTube changed something. Updating the downloader…", then run `yt-dlp -U` and retry once |
 | No captions and whisper model missing offline | "No captions. Connect to the internet once to download the speech model" |
+| No captions and `whisperFallback` off | "No captions, and speech-to-text is turned off" |
 | Agent missing or not logged in | Context is saved, and the notes step shows the chat error bubble text with **Retry notes** |
 | Disk full | Abort, delete temporary files, and show the reason |
 
-## 6. Legal note
+## 6. Generated files that go missing
+
+Everything under `videos/<id>/` is a generated file inside the inkboard ([03 §2](03-data-model.md)). If the user deletes one:
+
+- A keyframe placed on a sheet or the canvas renders the missing-file placeholder ([01 §12.2](01-ux-spec.md)) and is marked `MISSING` in the mirror.
+- A missing `context.md` makes `get_video_context` return "Video context deleted or moved". The notes tab itself is unaffected, because its text lives in the tab file.
+- Re-importing the same URL regenerates the missing files (finished steps whose outputs still exist are skipped, §1).
+
+## 7. Memory and cleanup
+
+The pipeline must return the core to its steady state: after a job ends (success, failure, or cancel), no child process remains, `video.mp4`, `audio.wav`, and `scores.txt` are deleted, and the core's resident memory returns within the bound in [09 §5](09-testing.md). Large outputs (frames, transcripts) are streamed to disk, never held whole in memory.
+
+## 8. Legal note
 
 Downloading is for the user's personal study only, matching the personal-use scope. The app stores no video, only frames and text. The downloaded video and audio are deleted after processing.

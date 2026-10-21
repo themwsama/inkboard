@@ -1,9 +1,11 @@
 # 05 · Agents and MCP
 
-Inkboard does not ship a model. It drives the **Claude Code** and **Codex** CLIs already installed and logged in on the Mac, with the current workspace folder as their working directory. Agents get context in two ways:
+Inkboard does not ship a model. It drives the **Claude Code** and **Codex** CLIs already installed and logged in on the Mac, with the current inkboard's folder as their working directory. Agents get context in two ways:
 
-1. **Files.** They read `tabs/*.md` mirrors, `videos/*/context.md`, frames, and `assets/*.txt` directly.
+1. **Files.** They read `tabs/*.md` mirrors, `videos/*/context.md`, frames, and the generated text and previews in `assets/text/` and `assets/previews/` directly. They never need to leave the inkboard folder: linked originals elsewhere on the Mac are represented by those generated files.
 2. **MCP tools.** They change the canvas through Inkboard's local MCP server, so edits land in the live editor with undo.
+
+**Feature flags** ([09 §4](09-testing.md)): this whole document applies only when `chat` is on. The MCP server (§5–7) runs only when `mcpCanvasTools` is also on. With `mcpCanvasTools` off, agents still chat and read files, the MCP config flags are omitted from the argv, and the system prompt drops its canvas lines.
 
 ## 1. Agent driver abstraction (`agents/mod.rs`)
 
@@ -83,7 +85,7 @@ codex exec resume <thread_id> --json … "<prompt>"
 ```
 
 - `INKBOARD_MCP_TOKEN` is set in the child's environment only.
-- `--skip-git-repo-check` is needed because workspaces are not git repos.
+- `--skip-git-repo-check` is needed because inkboard folders are not git repos.
 - Shell access in Codex is governed by its sandbox: `workspace-write` allows commands but confines writes to the workspace. If "allow agent shell" is off, add `-c 'sandbox_workspace_write.network_access=false'` and the system prompt rule "do not run shell commands except to read files".
 - **Stream parsing:** `--json` emits JSONL events (thread started with an id, turn and item events, agent messages, tool and MCP calls, turn completed or failed). Map them to `StreamEvent`. Record a fixture.
 
@@ -95,9 +97,12 @@ codex exec resume <thread_id> --json … "<prompt>"
 
 ```
 You are helping inside Inkboard, a canvas notebook. The current directory is the
-workspace "<name>". Read AGENTS.md first. Tabs are mirrored as Markdown in tabs/*.md.
-Imported videos are in videos/<id>/context.md with frames in videos/<id>/frames/.
-Imported documents have extracted text next to them in assets/*.txt.
+inkboard "<name>": one folder, with one file per tab. Read AGENTS.md first. Tabs are
+mirrored as Markdown in tabs/*.md. Imported videos are in videos/<id>/context.md with
+frames in videos/<id>/frames/. Documents the user linked have extracted text in
+assets/text/ and images have previews in assets/previews/; the mirror names them.
+Items marked MISSING in a mirror point at a file that was deleted or moved: say so,
+do not guess its content.
 Never edit *.board.json or *.md mirrors directly: change the canvas only through the
 inkboard MCP tools. Keep answers short; the user reads them in a small chat panel.
 ```
@@ -125,7 +130,9 @@ videos: videos/dQw4w9WgXcQ (Entropy explained)
 
 **Server info:** name `inkboard`, plus `instructions` set to the diagram guide (§7), which MCP clients show to the model.
 
-**Scope:** the server always acts on the **currently open workspace**. Tab references are a tab id, a tab title, or a mirror path, resolved within that workspace.
+**Lifecycle:** started at launch only when `chat` and `mcpCanvasTools` are on. Tools that belong to another feature are registered only when that feature is on: `import_video` and `get_video_context` need `youtubeImport`, and `search` needs `search`. An unregistered tool is simply absent from `tools/list`.
+
+**Scope:** the server always acts on the **currently open inkboard**. Tab references are a tab id, a tab title, or a mirror path, resolved within that inkboard.
 
 **Relay:** tools that touch the canvas emit `mcp-call` to the UI and await `mcp_reply` (30 s timeout, then an error "Inkboard UI did not respond").
 
@@ -136,7 +143,7 @@ All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP t
 | Tool | Input | Result |
 |---|---|---|
 | `list_tabs` | `{}` | `[{ id, title, mirror, items }]` |
-| `read_tab` | `{ tab }` | The mirror Markdown plus a list of shape ids with labels and bounds |
+| `read_tab` | `{ tab }` | The mirror Markdown plus a list of shape ids with labels, bounds, and for images and file cards `file: { source: generated\|linked, path, status: ok\|missing\|offline }` |
 | `create_tab` | `{ title }` | `{ id, title }` (does not switch the user's view) |
 | `add_sheet` | `{ tab, markdown, near?, font? }` | `{ ids }`. Markdown is converted to TipTap JSON (headings, bold, italic, `==highlight==`, lists, task lists, links). It overflows into chained sheets automatically |
 | `append_to_sheet` | `{ tab, sheet, markdown }` | `{ ids }` |
@@ -144,14 +151,16 @@ All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP t
 | `add_shape` | `{ tab, kind: ellipse\|rectangle\|diamond\|triangle, label?, near?, w?, h?, color?, fill?: none\|semi\|solid }` | `{ id }` |
 | `add_arrow` | `{ tab, from, to, label?, color? }` (`from`/`to` = shape ids) | `{ id }` (bound arrow) |
 | `add_diagram` | see §6 | `{ ids: {nodeId: shapeId}, edges: [...], preview }` |
-| `update_shape` | `{ tab, id, label?, color?, fill?, w?, h?, x?, y? }` | `{ id }` |
+| `update_shape` | `{ tab, id, label?, color?, fill?, w?, h?, x?, y? }` | `{ id, w, h }`. Works on every item type. `w`/`h` follow the resize rules of [01 §7.1](01-ux-spec.md) (sheets keep Letter ratio, minimums are clamped), and the result reports the size actually applied |
 | `delete_shape` | `{ tab, ids: [] }` | `{ deleted }` |
-| `place_image` | `{ tab, path, near?, w? }` (`path` inside the workspace, e.g. a frame) | `{ id }` |
+| `place_image` | `{ tab, path, near?, w? }` (`path` is a generated image inside the inkboard, e.g. a keyframe `videos/<id>/frames/00-12-40.jpg`) | `{ id }`. The image is referenced in place, not copied. A path outside the inkboard is rejected; a file that does not exist returns "File not found (deleted or moved)" |
 | `import_video` | `{ url, writeNotes?: bool }` | `{ jobId }`, then use `get_video_context` |
-| `get_video_context` | `{ video }` (id or title) | The `context.md` path and its first 20 KB |
+| `get_video_context` | `{ video }` (id or title) | The `context.md` path and its first 20 KB. If the file is gone: "Video context deleted or moved" |
 | `search` | `{ query }` | Hits across mirrors, transcripts, and asset text |
 
 **Placement (`near`)** is a shape id, the keyword `"selection"` (right of the user's selection), `"viewport"` (center of the user's view), or `"empty"` (first free area right of existing content). The UI computes free space by scanning page bounds on a 40px grid. Agents never pass raw coordinates unless they explicitly set `x` and `y`.
+
+**Missing files:** `list_tabs` adds a `missing` count per tab. Tools never fail because some other item on the tab is missing.
 
 **Every canvas mutation from one tool call:**
 
@@ -228,19 +237,22 @@ Drawing on the Inkboard canvas
 
 ## 8. Workspace `AGENTS.md` template (`resources/templates/AGENTS.md`)
 
-This file is written when a workspace is created. Users may edit it, and the app never overwrites a modified copy (it compares against the stored template hash).
+This file is written when an inkboard is created. Users may edit it, and the app never overwrites a modified copy (it compares against the stored template hash).
 
 ```markdown
-# Inkboard workspace: {{name}}
+# Inkboard: {{name}}
 
-This folder is an Inkboard workspace (a canvas notebook). Read this before working here.
+This folder is one inkboard (a canvas notebook). Each tab is one file. Read this before working here.
 
 ## Layout
 - tabs/*.md — Markdown mirror of each canvas tab (read these; they are regenerated on every save)
 - tabs/*.board.json — canvas data; DO NOT edit by hand
 - videos/<id>/context.md — transcript, chapters and keyframe list of an imported YouTube video
 - videos/<id>/frames/*.jpg — keyframes named by timestamp (HH-MM-SS)
-- assets/ — images, PDFs and Word files the user dropped in; *.txt next to each document holds its text
+- assets/ — files Inkboard generated: pasted images, extracted text of linked documents
+  (assets/text/), and previews of linked images (assets/previews/)
+- links.json — where the user's own files live on this Mac; the originals are not in this folder
+- An item marked MISSING in a mirror was deleted or moved; tell the user instead of guessing
 
 ## Changing the canvas
 Use the `inkboard` MCP tools — never write files to change the board.
@@ -259,5 +271,5 @@ Use the `inkboard` MCP tools — never write files to change the board.
 - **Streaming:** text deltas are appended to the current bubble and rendered with lightweight Markdown (bold, italic, code, lists, links).
 - **Activity lines** come from tool events.
 - **Context chips** read from editor state: the active tab and the selected shape count and type.
-- **Suggestions:** two static prompts per context. With a selection: "Explain this", "Make a diagram from this". With video context: "Summarize the video", "What did the video say about …". Otherwise: "Make a mind map of my notes", "Turn this tab into a study sheet".
-- **History** loads the last 200 messages from JSONL when the workspace opens.
+- **Suggestions:** two static prompts per context. Prompts that need drawing are hidden when `mcpCanvasTools` is off, and video prompts when `youtubeImport` is off. With a selection: "Explain this", "Make a diagram from this". With video context: "Summarize the video", "What did the video say about …". Otherwise: "Make a mind map of my notes", "Turn this tab into a study sheet".
+- **History** loads the last 200 messages from JSONL when the inkboard opens.

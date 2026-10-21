@@ -1,91 +1,108 @@
 # 01 · UX specification
 
-This document describes exactly what the user sees and does. The approved clickable mockup is the visual reference. Wherever this text and the mockup disagree, this text wins.
+This document describes what the user sees and does: behavior, interactions, layout regions, and functional constraints. It does **not** define the visual design.
 
-## 1. Visual language
+The visual design is produced with **Claude Design** from the Inkboard design system. The approved clickable mockup is a reference for behavior and layout regions only. Its colors, sizes, shapes, and icons are not a visual spec. Wherever this text and the mockup disagree, this text wins. Wherever this text and the design system disagree on a visual detail, the design system wins.
 
-- **Minimal and monochrome chrome.** Color appears only in user content: ink colors, highlights, and the chosen board background.
-- **System font** (SF Pro via `-apple-system`) for all chrome at 13px.
-- **Chrome palette tokens (light):**
+## 1. Design system and handoff
 
-  | Token | Value |
-  |---|---|
-  | `--bg` | `#fbfbfa` |
-  | `--panel` | `#f4f4f2` |
-  | `--line` | `#e5e5e2` |
-  | `--ink` | `#1d1d1f` |
-  | `--muted` | `#8a8a86` |
-  | `--sel` | `#3b82f6` |
+### 1.1 How to read this spec
 
-- **Dark mode** follows macOS through `prefers-color-scheme`:
-  - Chrome tokens are inverted: `--bg #1b1b1c`, `--panel #232325`, `--line #333336`, `--ink #ececec`.
-  - Sheets stay white with dark text, like paper.
-- **Radii:** 6px (small controls), 8–12px (panels).
-- **Shadows:** a soft shadow on floating panels only.
-- **Motion:** 150–250 ms ease-out on menus, dialogs, tab switches, and panel collapse. Respect `prefers-reduced-motion` by disabling transforms and keeping only opacity changes.
+- **Required** statements describe behavior, content, key bindings, layout regions, and functional constraints. The build must match them exactly.
+- **Visual** details (colors, radii, shadows, exact chrome sizes, spacing, typography of the chrome, iconography, motion values) belong to the design system. Where this plan names one, it is a **non-binding placeholder** that the design system replaces. Placeholders are marked *(placeholder)*.
+- Code reads every visual value from design tokens (CSS custom properties, see [02 §3](02-architecture.md)), never from literals, so the design system can change them without code changes.
+
+### 1.2 Design handoff
+
+| The design may freely decide | The design must keep |
+|---|---|
+| Color palette for chrome, light and dark | Color appears in user content only through user choices (ink, highlights, board background). Chrome must never compete with content |
+| The actual values of the 5 ink colors, 4 highlight colors, and 5 board background presets | Their **count and names** (ink: black, red, blue, green, orange; highlights: yellow, green, blue, pink). Ink and highlights stay legible on a sheet and in export. Stored data names colors, not hex values, so a palette change needs no migration |
+| Radii, shadows, borders, strokes, density, spacing | The layout regions in §2 and the minimum window size 900 × 600 |
+| Exact widths of the sidebar, chat panel, toolbar, and controls | The canvas keeps the remaining width, and stays usable at the minimum window size with both panels open |
+| Iconography, glyphs, and whether controls show icons, labels, or both | Every tool shows its current key binding and has a tooltip `Name (Key)` |
+| Chrome typeface and sizes | Sheet typography in §8: 13px body on a 16px line pitch that matches the ruled lines, H1 26px and H2 17px on a 32px pitch |
+| Look of the sheet: paper tone, rule color, shadow, page label style | US Letter 816 × 1056 px, 1 in margins (96px left, right, top; 64px bottom), one rule every 16px aligned to the text baseline grid. Sheets read as paper in both light and dark chrome, so export matches the screen |
+| The three faces behind Sans, Serif, and Hand (bundled fonts must use an open license) | Exactly three font choices per sheet, each fitting the 16px line pitch |
+| Look of the board patterns (dot size, grid weight, spacing) | Three pattern choices: dots, grid, plain. Patterns are drawn in page space and zoom with the canvas |
+| Motion curves and durations | Tab switches, menus, dialogs, and panel collapse animate. No transition exceeds 300 ms. With `prefers-reduced-motion`, transforms are dropped and only opacity changes (or nothing) remain |
+| Look of selection outlines, resize handles, drop zones, toasts, bubbles, badges, missing-file placeholders | Every state in this spec is visible and distinguishable: selected vs not, active tab, active tool, disabled buttons, user vs agent message, missing file |
+| Ordering and grouping of controls inside the toolbar and format bar | One small toolbar with no ribbons and no nested menus (the shape picker is the only popover). Every control and key listed in §5 and §9 is present |
+| Dark mode treatment of chrome | Chrome follows macOS appearance through `prefers-color-scheme` |
+
+Copy (labels, messages, toasts) in this spec is required wording unless it is marked *(placeholder)*.
 
 ## 2. Window
 
+Layout regions (not a visual layout):
+
 ```
 ┌──────────────┬───────────────────────────────────────────┬──────────────┐
-│ Physics 101 ▾│  ↶ ↷ │ ↖ ✎ ⌫ T ○▾ → │ ●●●●● │ Import video │ Chat  Claude▾ ⟩│
-│ TABS         │                                           │              │
-│ Lecture 1 ⌘1 │          endless canvas                   │  bubbles     │
-│ Formulas  ⌘2 │      (lined sheets, shapes, ink)          │              │
-│ + New tab    │                                           │  suggestions │
+│ inkboard ▾   │  toolbar: history · tools · colors · import│ chat header  │
+│ tabs         │                                           │              │
+│  Lecture 1   │          endless canvas                   │  messages    │
+│  Formulas    │      (lined sheets, shapes, ink)          │              │
+│  + New tab   │                                           │  suggestions │
 │              │                                           │  context     │
-│ ⚙ Settings   │  − 100% +                                 │  [Message…] ↑│
+│ settings     │  zoom control                             │  composer    │
 └──────────────┴───────────────────────────────────────────┴──────────────┘
+   sidebar                       canvas                        chat panel
 ```
 
-- **Title bar.** Native traffic lights in an overlay title bar. The centered title reads `Workspace — Tab`. A right-aligned save indicator shows `Saving…` briefly, then `Saved`.
-- **Sidebar.** 210px wide. ⌘\ toggles it, animated by a grid-column transition.
-- **Chat panel.** 290px wide. The ⟩ button in its header or ⌘J toggles it. When the chat is hidden, a 34px square **robot button** appears at the canvas's top-right, and clicking it reopens the chat.
+- **Title bar.** Native traffic lights in an overlay title bar. The title reads `<Inkboard name> — <Tab name>`. A save indicator shows `Saving…` briefly, then `Saved`.
+- **Sidebar** (left). ⌘\ toggles it, animated.
+- **Chat panel** (right). Its header hide control or ⌘J toggles it. While the chat is hidden, a **reopen-chat control** (robot icon *(placeholder)*) sits at the canvas edge where the panel was, and clicking it reopens the chat.
 - **Minimum window size:** 900 × 600. The last size and position are restored on launch.
+- Region widths come from the design system *(placeholder: sidebar 210px, chat 290px)*.
 
-## 3. Workspaces
+## 3. Inkboards
 
-- The **workspace switcher** is the workspace name at the top of the sidebar, with ▾. ⌘O also opens it. The popover contains:
+Each **inkboard** the user creates is exactly **one folder** under the root folder, and holds a flat list of tabs. The user-facing name is "inkboard". Code and file formats call the same thing a *workspace* ([00 Glossary](00-overview.md)). An inkboard is the unit the user thinks of as one project. There is no grouping above or inside it: no nested inkboards, no nested folders, no nested tabs.
+
+- The **inkboard switcher** is the inkboard name at the top of the sidebar. Clicking it or pressing ⌘O opens a popover with:
   - a search field
-  - the workspace list, with ✓ on the current workspace
-  - `＋ New workspace`
+  - the list of inkboards, marking the current one
+  - `＋ New inkboard`
   - the root folder path
-- **New workspace** prompts for a name. It creates `<root>/<Name>/` with one tab named "Tab 1" and opens it.
-- **Switching workspace:**
-  - Closes the current chat context. The agent session is stored per workspace.
-  - Opens the last-used tab of the target workspace.
-  - Shows a chat line: "Switched to X. I only see this workspace's files."
-- On launch, the app reopens the last workspace and tab (a setting, on by default).
+- **New inkboard** prompts for a name. It creates the folder `<root>/<Name>/` with one tab named "Tab 1" and opens it. A name that already exists as a folder is rejected with "An inkboard with this name already exists".
+- **Switching inkboard:**
+  - Closes the current chat context. The agent session is stored per inkboard.
+  - Opens the last-used tab of the target inkboard.
+  - Shows a chat line: "Switched to X. I only see this inkboard's files."
+- A folder added to the root from Finder appears in the list when it contains a valid `workspace.json`.
+- On launch, the app reopens the last inkboard and tab (a setting, on by default).
 
 ## 4. Tabs (flat list)
 
-- Each row shows the name and its `⌘N` shortcut (for the first 9 tabs). The active tab is shown raised.
-- **Click** a tab to switch. The canvas fades and slides in (220 ms).
+Every inkboard has one or more tabs. Each tab is one endless canvas stored as one file in the inkboard folder.
+
+- Each row shows the name and its `⌘N` shortcut (for the first 9 tabs). The active tab is visibly marked.
+- **Click** a tab to switch. The canvas transitions to the new tab.
 - **Double-click** a tab name to rename it inline. Enter saves, Esc cancels, and clicking away saves. An empty name is rejected.
 - **Right-click** a tab for a menu: Rename · Duplicate tab · Delete tab.
-- **Delete** asks "Delete tab "X"? Its file moves to the Trash." It moves the tab file and its mirror to the macOS Trash. Deleting the last tab creates a blank "Untitled" tab.
+- **Delete** asks "Delete tab "X"? Its file moves to the Trash." It moves the tab file and its mirror to the macOS Trash. Deleting the last tab creates a blank "Untitled" tab, so an inkboard never has zero tabs.
 - `＋ New tab` adds "Untitled" at the end and opens it.
 - **Drag to reorder** (v1.1, nice to have). The order is stored in `workspace.json`.
 - ⌘1–9 jumps to a tab. ⌃Tab and ⌃⇧Tab go to the next and previous tab.
 
-## 5. Toolbar (floating, top center of canvas)
+## 5. Toolbar (floating over the canvas)
 
-Order: `↶ ↷ | ↖ ✎ ⌫ T ○▾ → | ● ● ● ● ● | Import video`
+One toolbar floats over the canvas. Its controls are grouped as history, tools, ink colors, and Import video. The design system decides placement within the canvas region *(placeholder: top center)* and the order inside each group.
 
-| Button | Default key | Behavior |
+| Control | Default key | Behavior |
 |---|---|---|
-| ↶ Undo | ⌘Z | Undo the last change in this tab. Disabled when there is nothing to undo |
-| ↷ Redo | ⌘⇧Z | Redo. Disabled when there is nothing to redo |
-| ↖ Select | V | Select, move, and resize. Default tool |
-| ✎ Pen | P | Freehand ink in the current color |
-| ⌫ Eraser (eraser icon) | E | Click or drag over items to delete them. Pen strokes are erased whole |
-| T Text | T | Click to create a free text box and start typing. An empty box is discarded on blur |
-| ○ Shape ▾ | S | Drag to size, or click for a 120×80 default. The ▾ popover picks circle, rectangle, diamond, or triangle. Pressing S again cycles the kind |
-| → Arrow | A | Drag from start to end, or click for a 120px default. Endpoints snap to and bind to shapes |
-| ●×5 Ink colors | 1–5 | Black, red (#d64545), blue (#3366cc), green (#2e8b57), orange (#e0892b). Sets the color for new items and recolors the selected item |
-| Import video | — | Opens the YouTube import dialog ([06](06-video-import.md)) |
+| Undo | ⌘Z | Undo the last change in this tab. Disabled when there is nothing to undo |
+| Redo | ⌘⇧Z | Redo. Disabled when there is nothing to redo |
+| Select | V | Select, move, and resize. Default tool |
+| Pen | P | Freehand ink in the current color |
+| Eraser | E | Click or drag over items to delete them. Pen strokes are erased whole |
+| Text | T | Click to create a free text box and start typing. An empty box is discarded on blur |
+| Shape (with picker) | S | Drag to size, or click for a 120×80 default. The picker chooses circle, rectangle, diamond, or triangle. Pressing S again cycles the kind |
+| Arrow | A | Drag from start to end, or click for a 120px default. Endpoints snap to and bind to shapes |
+| Ink colors ×5 | 1–5 | Black, red, blue, green, orange (values from the design system). Sets the color for new items and recolors the selected item |
+| Import video | — | Opens the YouTube import dialog ([06](06-video-import.md)). Present only when the `youtubeImport` feature is on ([09 §4](09-testing.md)) |
 
-- Each tool button shows its key letter faintly in the bottom-right corner, and its tooltip shows `Name (Key)`.
+- Each tool control shows its current key, and its tooltip shows `Name (Key)`.
 - There are **no Image or Paper buttons**:
   - **Images** arrive by drag/drop or paste.
   - **Sheets** come from the **L** key (then click to place) or the right-click menu "Add lined sheet here".
@@ -94,19 +111,40 @@ Order: `↶ ↷ | ↖ ✎ ⌫ T ○▾ → | ● ● ● ● ● | Import video`
 
 - **Pinch** on the trackpad zooms toward the fingers, clamped to 25–400 %.
 - ⌘+ and ⌘− zoom by 25 %, and ⌘0 resets to 100 %.
-- **Zoom control** at the bottom-left: `− 100% +`. Clicking the percentage resets it.
+- **Zoom control** in a canvas corner *(placeholder: bottom-left)*: `− 100% +`. Clicking the percentage resets it.
 - **Two-finger swipe** pans. **Space + drag** pans with a grabbing cursor.
 - **No scroll bars**, ever.
 - A new tab opens at 100 % with the first sheet's top-left in view.
 
 ## 7. Items: select, move, resize, delete
 
-- **Click** an item to select it, with a blue outline and 4 corner handles.
-- **Drag** to move. **Drag a handle** to resize:
-  - Shapes, arrows, strokes, images, and file cards resize freely (minimum 24px).
-  - **Sheets keep the Letter aspect ratio** (minimum width 240px). They scale visually; the text does not reflow.
-  - Images keep their aspect ratio when Shift is held (v1.1).
+- **Click** an item to select it. A selected item shows a selection outline and resize handles.
+- **Drag** to move.
 - **Delete or Backspace** removes the selected item when not typing. **Esc** stops typing, then deselects.
+
+### 7.1 Resizing
+
+**Every kind of item on the board is resizable**: sheets, text boxes, shapes, arrows, freehand strokes, images, file cards, missing-file placeholders, agent-drawn diagrams, groups, and multi-selections. Any item type added later must declare a resize rule in this table before it ships ([04 §10](04-canvas-and-editor.md)).
+
+Holding **Shift** while dragging a handle locks the aspect ratio for every type that resizes freely.
+
+| Item | Handles | Aspect ratio | Content on resize | Minimum |
+|---|---|---|---|---|
+| Lined sheet | Corners | Always locked to Letter | Scales visually. Text never reflows, because the page is a page. Resizing one sheet of a chain resizes every sheet in that chain to the same width and re-stacks the following sheets with the scaled 40px gap | 240px wide |
+| Text box | Corners and left/right sides | Corners: locked. Sides: width only | Corners scale the text with the box. Sides change the wrap width and the text reflows at the same font size | 32px wide |
+| Shape (circle, rectangle, diamond, triangle) | Corners and sides | Free (Shift locks) | The outline resizes. The label keeps its font size and rewraps | 24 × 24 |
+| Arrow | Start and end handles, plus the selection box | Free (Shift locks) | Dragging an endpoint moves that end. Bound ends stay attached to their shapes. Resizing the box scales the unbound geometry | 24px long |
+| Freehand stroke | Corners and sides | Free (Shift locks) | The stroke path scales. Stroke thickness stays the same | 8px on the longer side |
+| Image | Corners and sides | Free (Shift locks) | The image stretches to the box. Pixels are never resampled on disk | 24 × 24 |
+| File card | Corners and sides | Free (Shift locks) | The layout adapts: the name truncates and the details hide when the card is too small | 160 × 48 |
+| Missing-file placeholder | Same as the item it stands in for | Same as that item | Keeps the item's size and rules. Below 160 × 64 it shows only an icon and the file name, and Locate and Remove move to the right-click menu | That item's minimum |
+| Multi-selection, group, or agent-drawn diagram | Corners and sides of the selection box | Free (Shift locks) | Every child scales its position and size proportionally and then applies its own rule (sheets stay Letter, labels keep their font size, bound arrows follow their shapes) | Each child's own minimum |
+
+- A resize is one undo step.
+- Agent resizes through MCP `update_shape` follow the same rules ([05 §5.1](05-agents-and-mcp.md)).
+
+### 7.2 Context menu and clipboard
+
 - **Right-click an item:**
 
   | Menu item | Shortcut |
@@ -119,20 +157,20 @@ Order: `↶ ↷ | ↖ ✎ ⌫ T ○▾ → | ● ● ● ● ● | Import video`
   | Bring to front | — |
   | Delete | ⌫ |
 
-  Right-clicking empty canvas offers Paste here and Add lined sheet here.
+  Right-clicking empty canvas offers Paste here and Add lined sheet here. Right-clicking a missing-file placeholder adds Locate… and Remove (§12.2).
 - **Clipboard:**
-  - Copied items paste at the pointer, in **any tab or workspace**.
+  - Copied items paste at the pointer, in **any tab or inkboard**. Pasting a linked image or file card into another inkboard registers the same link there. Pasting an item whose file was generated inside the source inkboard copies that file into the target inkboard ([07 §4](07-file-import.md)).
   - Duplicate offsets the copy by 24px.
-  - Pasting an image file from the system clipboard places the image.
+  - Pasting image data from the system clipboard (a screenshot) saves it inside the inkboard and places it.
 - **Multi-select** (shift-click and marquee) comes from tldraw for free and is kept.
 
 ## 8. Lined sheets
 
-- **Size:** 816 × 1056 px (US Letter at 96 dpi), white, with a soft shadow.
-- **Margins:** 1 in (96px) left, right, and top. 64px at the bottom.
-- **Rules:** a horizontal line every 16px (`#d6e4f5`), aligned with the text baseline grid starting at the top margin.
+- **Size:** 816 × 1056 px (US Letter at 96 dpi). The sheet reads as paper *(placeholder: white with a soft shadow)*.
+- **Margins:** 1 in (96px) left, right, and top. 64px at the bottom. The writing area is therefore 624 × 896 px.
+- **Rules:** a horizontal rule every 16px, aligned with the text baseline grid starting at the top margin. Rule color comes from the design system.
 - **Text:** 13px, single-spaced (16px line pitch). Headings: H1 26px on a 32px line, H2 17px on a 32px line.
-- **Page label** at the bottom right: `Letter · N`.
+- **Page label:** each sheet shows `Letter · N`. Placement and style come from the design system *(placeholder: bottom right)*.
 - **Click to type.**
   - Clicking anywhere inside the writing area places the caret there and starts editing immediately, as in Google Docs.
   - Pressing on the **margin** (outside the writing area) selects the sheet and lets you drag it.
@@ -143,16 +181,14 @@ Order: `↶ ↷ | ↖ ✎ ⌫ T ○▾ → | ● ● ● ● ● | Import video`
 
 ### Floating format bar
 
-The format bar appears 46px above any non-empty text selection. Its controls, left to right:
-
-```
-[Sans▾] | B I U S | [− 13 +] | ▮▮▮▮ (highlights) | • | A (red text)
-```
+The format bar appears next to any non-empty text selection without covering it. It contains these controls (order and look come from the design system):
 
 - **Font select:** Sans, Serif, or Hand (applies to the whole sheet).
+- **Bold, Italic, Underline, Strikethrough.**
 - **Size box:** pixels, 6–96. − and + step by 1. Typing a number and pressing Enter applies it. The box shows the size at the selection.
-- **Highlights:** yellow `#fff3a3`, green `#cdeccf`, blue `#cfe3ff`, pink `#ffd6e7`.
-- **Text color:** the 5 ink colors (v1 mockup shows red only; the build offers all 5).
+- **Highlights:** yellow, green, blue, pink.
+- **Bullets.**
+- **Text color:** the 5 ink colors.
 
 ### Auto-formatting at line start, triggered by the space
 
@@ -160,7 +196,7 @@ The format bar appears 46px above any non-empty text selection. Its controls, le
 |---|---|
 | `- ` or `* ` | Bullet list |
 | `1. ` or `1) ` | Numbered list |
-| `[] ` or `[ ] ` | Checklist. Clicking the box ticks it: the box fills and the text gets a strike-through |
+| `[] ` or `[ ] ` | Checklist. Clicking the box ticks it: the box shows as checked and the text gets a strike-through |
 | `# ` | Heading 1 |
 | `## ` | Heading 2 |
 
@@ -191,83 +227,110 @@ Single-key tool shortcuts are **disabled while typing**.
 
 ## 10. Chat panel
 
-- **Header:** "Chat", the agent picker (`Claude Code` / `Codex`), and ⟩ to hide.
-- **Bubbles:**
-  - The user's bubbles are dark and right-aligned.
-  - Agent bubbles are light gray and left-aligned, under a small label `Claude Code · in <Workspace>`.
-- **Activity lines** sit under a reply in muted 11px text, for example `✓ add_diagram · layout: mindmap · 6 shapes · 5 arrows` or `read videos/…/context.md`.
+Present only when the `chat` feature is on ([09 §4](09-testing.md)).
+
+- **Header:** "Chat", the agent picker (`Claude Code` / `Codex`), and a hide control.
+- **Messages:**
+  - The user's messages and the agent's messages are visually distinct *(placeholder: user right-aligned, agent left-aligned)*.
+  - Agent messages carry the label `Claude Code · in <Inkboard name>`.
+- **Activity lines** sit under a reply in secondary text, for example `✓ add_diagram · layout: mindmap · 6 shapes · 5 arrows` or `read videos/…/context.md`.
 - **Typing indicator:** `Claude Code is thinking…` while the reply streams.
 - **Suggestions** above the composer: two contextual prompts, for example "Make a mind map of my lecture notes".
 - **Context chips:** `Tab: <name>` and `Selection: <n> <type>`. These are sent with every message.
-- **Composer:** a rounded field with a send button. Enter sends and Shift+Enter adds a newline.
-- **Stop:** while a reply streams, the send button becomes ■ and stops the agent.
-- **Errors**, such as the CLI missing, a login being needed, or a timeout, appear as an agent bubble with the exact fix command.
-- **Switching agent** adds the note "Switched to Codex. Same workspace, separate conversation."
-- **History** persists per workspace and agent (see [03](03-data-model.md)).
+- **Composer:** a text field with a send button. Enter sends and Shift+Enter adds a newline.
+- **Stop:** while a reply streams, the send button becomes a stop button and stops the agent.
+- **Errors**, such as the CLI missing, a login being needed, or a timeout, appear as an agent message with the exact fix command.
+- **Switching agent** adds the note "Switched to Codex. Same inkboard, separate conversation."
+- **History** persists per inkboard and agent (see [03](03-data-model.md)).
 
 ## 11. Import video dialog
 
-See [06](06-video-import.md) for the pipeline. The dialog contains:
+Present only when the `youtubeImport` feature is on. See [06](06-video-import.md) for the pipeline. The dialog contains:
 
 - A URL field, pre-validated as YouTube.
 - Two checkboxes, both checked by default:
-  - "Write notes onto lined sheets"
+  - "Write notes onto lined sheets" (shown only when the `chat` feature is on)
   - "Keep context for chat questions"
-- A live step list with ✓ marks:
+- A live step list that marks each finished step:
   1. Fetching title and chapters
   2. Getting transcript
   3. Extracting keyframes (N min → M frames)
   4. `<Agent>` is writing notes
 - **Cancel** and **Import** buttons. Cancel stops the job.
 
-On success, a new tab `Video: <title>` opens with the notes sheets. The first sheet has a caption above it: "Imported from YouTube · context saved for chat". A toast confirms.
+On success, a new tab `Video: <title>` opens with the notes sheets. The first sheet has a caption above it: "Imported from YouTube · context saved for chat". A toast confirms. Everything the import produces is saved inside the inkboard folder ([03 §2](03-data-model.md)).
 
-## 12. File drag and drop
+## 12. Files on the board
 
-- Dragging files over the canvas shows a dashed blue drop zone: "Drop images, PDFs or Word docs onto the board".
+### 12.1 Drag and drop, paste
+
+Present only when the `fileImport` feature is on.
+
+- Dragging files over the canvas shows a drop zone over the whole canvas: "Drop images, PDFs or Word docs onto the board".
+- **Dropped files are linked, not copied.** The item points at the file where it already lives on the Mac. Inkboard never moves, copies, or modifies the original ([07](07-file-import.md)).
 - **Images** become image items at the drop point, sized 240px wide at their natural aspect ratio.
-- **PDF and DOCX** files become file cards (240 × 64): a red `PDF` or blue `DOCX` badge, the file name, the size, and "text readable by chat". Double-clicking a card opens the file in its default macOS app.
+- **PDF and DOCX** files become file cards (240 × 64) showing a type badge (`PDF`, `DOCX`, or `FILE`), the file name, the size, and "text readable by chat". Double-clicking a card opens the file in its default macOS app.
 - Several files cascade by 28px each.
-- A toast reports "Added N files · copied into assets/".
+- A toast reports "Added N files · linked from their current location".
+- **Pasted image data** (a screenshot) has no original file, so it is saved inside the inkboard folder and placed.
+
+### 12.2 Missing files
+
+When a file an item depends on is gone (a linked original was deleted, moved where Inkboard cannot find it, or is on a drive that is not connected; or a generated file inside the inkboard was removed), the item stays on the board as a **missing-file placeholder**:
+
+- It keeps the item's position, size, and resize rules (§7.1).
+- It shows the file name and the reason:
+  - "Item deleted or moved" with the last known location.
+  - "On a drive that isn't connected" when the file's volume is not mounted.
+- It offers two actions:
+  - **Locate…** opens a file picker. The chosen file must be the same kind (an image for an image item, a document for a file card). Every item in the inkboard that uses the same link updates at once.
+  - **Remove** deletes the item, as one undo step.
+- When the file comes back (the drive is reconnected, or the file is restored from the Trash), the item recovers on its own the next time the inkboard opens or the app regains focus.
+- Agents see the same state: the mirror and MCP tools report the item as missing ([03 §6](03-data-model.md), [05 §5.1](05-agents-and-mcp.md)).
 
 ## 13. Settings (⚙ in the sidebar footer, or ⌘,)
 
-A modal with three segmented tabs.
+A modal with three sections: General, Board, Keyboard.
 
 1. **General**
    - Root folder (text field plus a Choose… folder picker).
-   - "Open last workspace on launch".
-   - Default agent.
+   - "Open last inkboard on launch".
+   - Default agent (shown only when `chat` is on).
    - Agent permissions toggle "Allow agents to run shell commands" (off by default; see [05](05-agents-and-mcp.md)).
+   - **Features:** one toggle per feature flag ([09 §4](09-testing.md)): Chat with agents, Agents draw on the canvas, YouTube import, Speech-to-text fallback, File import, Search, Export. A changed toggle shows "Restart Inkboard to apply". Dependent toggles are disabled while their parent is off.
 2. **Board**
-   - Background color: Off-white `#fbfbfa`, White `#ffffff`, Warm paper `#f6f1e7`, Cool gray `#edf1f5`, Sage `#eef3ec`.
-   - Pattern: Dots, Grid, or Plain (segmented control).
-   - Applies to every tab in the workspace and is stored in `workspace.json`.
+   - Background color: 5 presets from the design system.
+   - Pattern: Dots, Grid, or Plain.
+   - Applies to every tab in the inkboard and is stored in `workspace.json`.
 3. **Keyboard**
    - One row per remappable tool (Select, Pen, Eraser, Text, Shape, Arrow, Lined sheet). Click the key, then press a new letter A–Z. A clash swaps the two keys. Esc cancels.
    - "Reset to defaults".
    - A read-only list of fixed shortcuts (undo/redo, clipboard, zoom, pan, panels, tab switching, ink colors 1–5).
-   - The toolbar badges and tooltips update immediately.
+   - The toolbar key labels and tooltips update immediately.
 
 ## 14. Menu bar
 
 | Menu | Items |
 |---|---|
 | Inkboard | About, Settings… (⌘,), Quit |
-| File | New Workspace (⌘⇧N), New Tab (⌘T), Open Workspace… (⌘O), Import Video… (⌘⇧I), Reveal in Finder (⌘⇧R), Export Tab as PDF… / PNG… |
-| Edit | Undo, Redo, Cut, Copy, Paste, Duplicate, Delete, Select All |
+| File | New Inkboard (⌘⇧N), New Tab (⌘T), Open Inkboard… (⌘O), Import Video… (⌘⇧I), Reveal in Finder (⌘⇧R), Export Tab as PDF… / PNG… |
+| Edit | Undo, Redo, Cut, Copy, Paste, Duplicate, Delete, Select All, Find (⌘F), Find in Inkboard (⌘⇧F) |
 | Format | Bold, Italic, Underline, Strikethrough, Highlight, Bigger (⌘⇧.), Smaller (⌘⇧,), Bullets, Numbers, Checklist |
 | View | Toggle Sidebar (⌘\), Toggle Chat (⌘J), Zoom In, Zoom Out, Actual Size |
 | Window | Standard macOS items |
+
+Menu items of a feature that is off are removed, and their shortcuts do nothing: Import Video (`youtubeImport`), Export (`export`), Find and Find in Inkboard (`search`), Toggle Chat (`chat`).
 
 ## 15. Empty, loading, and error states
 
 | Situation | Behavior |
 |---|---|
-| First launch | Creates `~/Notes/Welcome/` with a "Getting started" tab: one sheet listing the keys and the example shortcuts |
+| First launch | Creates the inkboard folder `~/Notes/Welcome/` with a "Getting started" tab: one sheet listing the keys and the example shortcuts |
 | Root folder missing or unwritable | Blocking dialog: "Choose a notes folder" with a folder picker |
 | Tab file corrupt | Open a read-only placeholder: "This tab couldn't be read. A backup from \<time\> is available. Restore?" (backups from `.inkboard/history/`) |
-| Agent CLI missing | Bubble: "Claude Code isn't installed. Install: `npm i -g @anthropic-ai/claude-code`" (Codex: `npm i -g @openai/codex`) |
-| Agent not logged in | Bubble with `claude` or `codex login` instructions |
-| Video import fails | The dialog step turns red with a short reason and **Retry**. Already-finished steps are kept |
+| Linked or generated file missing | The item becomes a missing-file placeholder with Locate… and Remove (§12.2) |
+| Agent CLI missing | Message: "Claude Code isn't installed. Install: `npm i -g @anthropic-ai/claude-code`" (Codex: `npm i -g @openai/codex`) |
+| Agent not logged in | Message with `claude` or `codex login` instructions |
+| Video import fails | The dialog step shows as failed with a short reason and **Retry**. Already-finished steps are kept |
 | Offline | Import is disabled with the tooltip "Needs internet". Chat shows the agent's own network error |
+| Feature turned off | Its entry points are absent (toolbar, menus, shortcuts, panels). Items it created earlier still open and render ([09 §4](09-testing.md)) |
