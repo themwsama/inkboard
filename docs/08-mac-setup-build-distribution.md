@@ -1,0 +1,150 @@
+# 08 · Mac setup, build, distribution
+
+Everything here works **without an Apple Developer account**. The app is built on the same Mac that runs it, ad-hoc signed, and copied to `/Applications`.
+
+## 1. One-time machine setup
+
+```sh
+# 1. Xcode Command Line Tools (compiler, linker, codesign)
+xcode-select --install
+
+# 2. Homebrew (if missing): https://brew.sh
+# 3. Node 22 LTS + pnpm
+brew install node@22 && corepack enable && corepack prepare pnpm@latest --activate
+
+# 4. Rust (stable) with the Apple Silicon target
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+rustup target add aarch64-apple-darwin      # add x86_64-apple-darwin only if an Intel build is wanted
+
+# 5. Build tools for whisper.cpp
+brew install cmake
+
+# 6. Agent CLIs (already present on the target Mac: Claude Code 2.1.x, codex-cli 0.163.x)
+npm i -g @anthropic-ai/claude-code @openai/codex
+claude            # log in once
+codex login       # log in once
+```
+
+## 2. Project bootstrap (Phase 1 first commit)
+
+```sh
+pnpm create tauri-app@latest inkboard -- --template react-ts --manager pnpm
+cd inkboard
+pnpm add tldraw @tiptap/core @tiptap/react @tiptap/starter-kit @tiptap/extension-underline \
+  @tiptap/extension-text-style @tiptap/extension-color @tiptap/extension-highlight \
+  @tiptap/extension-task-list @tiptap/extension-task-item @tiptap/extension-link \
+  @tiptap/extension-text-align zustand elkjs pdf-lib
+pnpm add -D vitest @testing-library/react @playwright/test typescript eslint prettier
+pnpm tauri add shell && pnpm tauri add dialog && pnpm tauri add fs && pnpm tauri add opener \
+  && pnpm tauri add window-state && pnpm tauri add single-instance && pnpm tauri add clipboard-manager
+cd src-tauri && cargo add tokio --features full && cargo add serde --features derive \
+  && cargo add serde_json thiserror anyhow notify notify-debouncer-full sha2 uuid chrono \
+  && cargo add rusqlite --features bundled && cargo add trash pdf-extract image schemars \
+  && cargo add axum && cargo add rmcp --features server,transport-streamable-http-server \
+  && cargo add specta tauri-specta --features derive
+```
+
+Pin every version in the first commit. Use `pnpm-lock.yaml`, `Cargo.lock`, and exact versions in `package.json`.
+
+The tldraw version must match its TipTap major. Install the TipTap packages at the versions tldraw lists as dependencies (`npm view tldraw dependencies`), not newer ones, so there is a single TipTap copy.
+
+## 3. `tauri.conf.json` essentials
+
+```json
+{
+  "productName": "Inkboard",
+  "identifier": "app.inkboard.local",
+  "build": { "frontendDist": "../dist", "devUrl": "http://localhost:1420",
+             "beforeDevCommand": "pnpm dev", "beforeBuildCommand": "pnpm build" },
+  "app": {
+    "windows": [{ "title": "Inkboard", "width": 1280, "height": 800, "minWidth": 900, "minHeight": 600,
+                  "titleBarStyle": "Overlay", "hiddenTitle": true, "dragDropEnabled": true }],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost",
+      "assetProtocol": { "enable": true, "scope": ["$HOME/Notes/**"] }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "category": "Productivity",
+    "icon": ["icons/icon.icns"],
+    "resources": ["resources/**/*"],
+    "externalBin": ["binaries/yt-dlp", "binaries/deno", "binaries/ffmpeg", "binaries/ffprobe", "binaries/whisper-cli"],
+    "macOS": { "minimumSystemVersion": "13.0", "signingIdentity": "-", "hardenedRuntime": false }
+  }
+}
+```
+
+**Notes:**
+
+- `externalBin` entries are resolved as `binaries/<name>-aarch64-apple-darwin`. Tauri appends the target triple, so the files must be named that way.
+- The asset protocol scope is updated at runtime with `app.asset_protocol_scope().allow_directory(root, true)` when the root folder changes, because the static scope above is only the default.
+- `signingIdentity: "-"` asks Tauri to **ad-hoc sign** the bundle. Apple Silicon requires every executable to be signed at least ad-hoc, and the Rust linker already ad-hoc signs sidecars built locally.
+- **Hardened runtime is off.** It is only required for notarization, which is not used.
+
+## 4. Sidecars (`scripts/fetch-sidecars.sh`)
+
+The script downloads or builds each binary, verifies its SHA-256 against values stored in the script, renames it to `<name>-aarch64-apple-darwin`, `chmod +x`es it, and ad-hoc signs it with `codesign -s - -f <file>`. Run it once before the first build, and again when bumping versions.
+
+| Binary | Source |
+|---|---|
+| yt-dlp | GitHub release `yt-dlp_macos` (universal) |
+| deno | GitHub release `deno-aarch64-apple-darwin.zip` |
+| ffmpeg, ffprobe | Static arm64 build (record URL and hash) |
+| whisper-cli | Built from a pinned whisper.cpp tag with `-DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DBUILD_SHARED_LIBS=OFF` |
+
+The binaries are **not committed** to git: `src-tauri/binaries/` is git-ignored except for a `README.md`.
+
+## 5. Develop
+
+```sh
+./scripts/fetch-sidecars.sh
+pnpm tauri dev          # hot-reload UI + Rust rebuild
+pnpm test               # vitest
+cargo test --manifest-path src-tauri/Cargo.toml
+pnpm e2e                # playwright
+```
+
+`INKBOARD_ROOT=/tmp/inkboard-dev pnpm tauri dev` uses a throwaway notes folder during development.
+
+## 6. Build and install (no Apple Developer account)
+
+```sh
+pnpm tauri build --target aarch64-apple-darwin
+# output:
+#   src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Inkboard.app
+#   src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/Inkboard_<ver>_aarch64.dmg
+./scripts/install-local.sh
+```
+
+`scripts/install-local.sh` does the following:
+
+1. Quits a running Inkboard (`osascript -e 'quit app "Inkboard"'`).
+2. Copies `Inkboard.app` to `/Applications` with `ditto`.
+3. Verifies the signature with `codesign --verify --deep --strict /Applications/Inkboard.app`.
+4. Opens the app.
+
+**Gatekeeper:**
+
+- An app built and copied locally carries **no quarantine attribute**, so it opens normally with no warning.
+- If the `.dmg` is ever downloaded or AirDropped to another Mac, the first open needs right-click → Open (or System Settings → Privacy & Security → Open Anyway). Alternatively run `xattr -dr com.apple.quarantine /Applications/Inkboard.app`.
+
+**Updates:** rebuild and re-run `install-local.sh`. User data lives outside the bundle, so nothing is lost.
+
+## 7. Permissions the app touches
+
+| Resource | How |
+|---|---|
+| Notes folder under `~` | Normal file access (not sandboxed; the App Sandbox is off for local builds) |
+| iCloud Drive root | Works if chosen as the root folder. Files may download lazily, so the watcher handles late appearances |
+| Network | yt-dlp, the whisper model download, and the agents' own traffic |
+| Microphone and camera | Never used |
+| Automation | Only `osascript` in the install script, not in the app |
+
+## 8. Logs and diagnostics
+
+- **Rust:** the `tracing` crate writes to `~/Library/Logs/Inkboard/inkboard.log` at `info` level, or `debug` with `INKBOARD_LOG=debug`.
+- **UI:** errors are forwarded to the core log through `console` capture.
+- **Help → Reveal Logs** opens the folder in Finder.
+- **Help → Diagnostics** copies the app version, macOS version, sidecar versions, agent CLI versions, and the root folder path (no content) to the clipboard.

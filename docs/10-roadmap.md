@@ -1,0 +1,94 @@
+# 10 · Roadmap
+
+Each phase ends in a working, installable app. Tasks list their acceptance criteria. "Spec" links point at the document that defines the behavior.
+
+## Phase 0 · Spikes and verification (de-risk before building)
+
+Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` with its result and any plan changes.
+
+| ID | Spike | Exit criteria |
+|---|---|---|
+| S1 | Click-to-type on a custom tldraw 5.x shape | A single click inside a sheet's writing area places the caret at the click point. A margin press drags. Works with mouse and trackpad ([04 §3.2](04-canvas-and-editor.md)) |
+| S2 | Sheet overflow with TipTap | 3+ pages of mixed content flow across chained sheets with no caret loss. Underflow works. Typing stays under 16 ms per keystroke |
+| S3 | tldraw rich-text extension hook | Custom TipTap extensions (font size px, highlight colors, task list, Docs input rules) work inside tldraw `text` shapes through the documented config |
+| S4 | Cross-store paste | Copy from a tab's editor and paste into another tab's separate store: shapes, bindings, and images survive |
+| T1 | tldraw license | Obtain the non-commercial license key and confirm the watermark terms and placement. Record the key in a git-ignored `.env.local` (`VITE_TLDRAW_LICENSE_KEY`) |
+| A1 | Claude Code CLI | Run the exact argv from [05 §2](05-agents-and-mcp.md) against a test MCP server. Record a fixture. Confirm the `--allowedTools` glob for MCP tools |
+| A2 | Codex CLI | Confirm the `exec --json` events, `exec resume` syntax, and the HTTP MCP config with bearer env var. Record a fixture. Decide whether the bridge fallback is needed |
+| M1 | rmcp streamable HTTP | A minimal axum + rmcp server with auth middleware, reachable from both CLIs |
+| V1 | yt-dlp + deno | Captions and 480p download work with the bundled deno, and the `--js-runtimes` flag name is confirmed |
+| V2 | whisper.cpp Metal build | `whisper-cli` transcribes a 1-minute clip in under 10 s on the target Mac |
+
+**Phase exit:** every spike is green, or the plan is updated with the chosen fallback.
+
+## Phase 1 · Notebook core
+
+1. **Scaffold.** Tauri + React + TS, lint and format, Vitest, Playwright, CI-free local scripts, error type, logging. *Accept:* `pnpm tauri dev` shows an empty window. Tests run.
+2. **Settings and root folder.** `settings.rs`, first-launch Welcome workspace, root picker. *Accept:* the root can be changed in Settings → General, and the app rescans.
+3. **Workspaces and tabs.** Manifest, create, rename, duplicate, delete to Trash, switcher popover, flat tab list, inline rename, right-click menu, ⌘1–9. *Spec:* [01 §3–4](01-ux-spec.md). *Accept:* the E2E "Tabs" and "Workspaces" flows pass.
+4. **Canvas host.** tldraw mounted with the store cache, hidden stock UI, custom toolbar (undo, redo, tools, shape picker, 5 colors), zoom control, background from the manifest, no scroll bars, tab transition. *Accept:* the E2E "Tools and keys" and "Zoom/pan" flows pass.
+5. **Persistence.** Immediate save with coalescing, atomic write, backups, load, corrupt-file recovery. *Accept:* kill -9 during typing loses at most the in-flight keystroke, and a corrupt file offers a restore.
+6. **Lined sheet shape.** Rendering, resize with locked ratio, click-to-type, fonts, sheet tool (L) and "Add lined sheet here". *Accept:* the S1 behavior holds in the product.
+7. **Rich text.** Extension set, format bar, px size box, Docs input rules and keymap, checklist toggle. *Spec:* [01 §9](01-ux-spec.md), [04 §3.3–3.4](04-canvas-and-editor.md). *Accept:* the E2E "Typing in a sheet" flow passes.
+8. **Overflow chains.** *Accept:* the E2E "Overflow" flow passes, and moving the first sheet moves the chain.
+9. **Items and clipboard.** Select, move, resize, delete, right-click menu, copy/cut/paste/duplicate across tabs. *Accept:* the E2E "Items" and "Clipboard" flows pass.
+10. **Keyboard settings and board settings.** Remappable keys, the Board pane. *Accept:* the E2E "Settings" flow passes.
+11. **Mirror and watcher.** Markdown mirror on every save, external edit merge. *Accept:* integration test 1 passes. Mirrors match the golden files.
+12. **Menu bar and export.** Menus, Reveal in Finder, export PNG and PDF. *Accept:* the exported PDF has one Letter page per sheet.
+13. **Packaging.** Icons, `fetch-sidecars.sh` (needed later, set up now), `build-app.sh`, `install-local.sh`. *Accept:* the installed app opens from `/Applications` with no warning.
+
+**Phase exit:** daily-usable notebook without AI. Release checklist items 1, 2, 7, 8, 9.
+
+## Phase 2 · File import
+
+1. `asset_import` with type sniffing, copy, and text extraction (PDF, DOCX, HEIC).
+2. Drop zone, drop handler, paste handler, file card shape, double-click to open.
+3. Mirror listing for assets.
+
+*Accept:* the E2E "Drop" flow and integration test 5 pass.
+
+## Phase 3 · Chat with Claude Code and Codex
+
+1. Agent driver trait, binary discovery with the login `PATH`, `agent_check`.
+2. Claude driver: argv, stream parser, sessions, stop, timeout, errors.
+3. Codex driver: the same.
+4. Prompt assembly and the system prompt. `AGENTS.md` and `CLAUDE.md` templates written into workspaces.
+5. Chat panel: bubbles, streaming, activity lines, suggestions, context chips, agent picker, collapse and robot button, history persistence.
+
+*Accept:* the E2E "Chat" flow and integration test 3 pass. Asking "What's on my Lecture 1 tab?" answers from the mirror with both agents.
+
+## Phase 4 · MCP: agents draw
+
+1. rmcp server, auth middleware, config files for both agents, relay to the UI.
+2. Tools: `list_tabs`, `read_tab`, `create_tab`, `add_sheet`, `append_to_sheet`, `add_text`, `add_shape`, `add_arrow`, `update_shape`, `delete_shape`, `place_image`, `search`.
+3. `add_diagram` with elkjs layouts, placement, preview PNG.
+4. Diagram guidance in the server instructions, tool descriptions, and `AGENTS.md`.
+
+*Accept:* integration test 2 passes. "Make a mind map of my notes" produces a clean mind map with both agents and undoes in one ⌘Z.
+
+## Phase 5 · YouTube import
+
+1. Sidecar management (copy to Application Support, yt-dlp self-update, model download).
+2. Pipeline steps 0–8 with progress, cancel, and retry.
+3. Notes step through the agent, plus new tab creation, caption, and toast.
+4. MCP `import_video` and `get_video_context`.
+
+*Accept:* integration test 4 passes. Release checklist item 5 passes on two real videos (one with captions, one without).
+
+## Phase 6 · Polish and search
+
+1. Search (FTS5) with a ⌘F canvas search and a ⌘⇧F workspace search panel. It also feeds MCP `search`.
+2. Reduced-motion support, dark chrome QA, accessibility pass (focus rings, labels, VoiceOver names on the toolbar).
+3. Performance pass against the budgets in [04 §9](04-canvas-and-editor.md).
+4. v1.1 backlog items (below) as time allows.
+
+*Accept:* the full release checklist passes, and coverage is ≥ 80 % in Rust and UI logic.
+
+## v1.1 backlog (not required for v1)
+
+- Drag to reorder tabs.
+- Shift-to-lock aspect ratio for images.
+- PDF and DOCX thumbnails on large file cards.
+- "Clean up unused assets".
+- Intel or universal build.
+- Per-tab persistent undo history.

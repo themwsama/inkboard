@@ -1,0 +1,237 @@
+# 04 · Canvas and editor
+
+## 1. Mounting tldraw
+
+```tsx
+<Tldraw
+  key={tabId}
+  store={store}                       // from storeCache, created via createTLStore + loadSnapshot
+  licenseKey={TLDRAW_LICENSE_KEY}     // non-commercial key, from build env
+  shapeUtils={customShapeUtils}       // SheetShapeUtil, FileCardShapeUtil
+  overrides={uiOverrides(keymap)}     // tool kbd shortcuts, action shortcuts
+  components={{
+    Background: BoardBackground,      // color + dots/grid/plain from workspace.json
+    Grid: null,
+    ...hiddenDefaultUi,               // hide stock toolbar, menus, style panel, page menu, nav panel
+  }}
+  textOptions={{ tipTapConfig: { extensions: inkboardExtensions } }}  // rich text for text shapes
+  cameraOptions={{ zoomSteps: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4], wheelBehavior: 'pan' }}
+  onMount={onEditorMount}
+/>
+```
+
+Phase 0 verifies the exact prop names against the pinned tldraw 5.x API: `textOptions.tipTapConfig`, `components` keys, and `cameraOptions`. Adapt this document if they differ.
+
+### `onEditorMount`
+
+- `editor.user.updateUserPreferences({ isSnapMode: true })` turns on snapping to other items.
+- Set the default style for new shapes: `editor.setStyleForNextShapes(DefaultColorStyle, 'black')`. Map Inkboard's 5 ink colors to tldraw colors: black, red, blue, green, orange. If the exact hex values are required, override `DefaultColorThemePalette` once at startup.
+- Restore the camera saved in the tab, otherwise zoom to fit the first sheet at 100 %.
+- Register `editor.sideEffects` handlers for sheet chains (§3.5) and for selection context (chat chips).
+
+### Navigation
+
+- tldraw already does pinch zoom, two-finger pan, and space + drag, and it shows no scroll bars.
+- `wheelBehavior: 'pan'` makes a two-finger scroll pan. Pinch (ctrl + wheel) zooms.
+- Clamp zoom to 0.25–4 through `cameraOptions.zoomSteps` and constraints.
+- `ZoomControl.tsx` calls `editor.zoomIn()`, `editor.zoomOut()`, and `editor.resetZoom()`. It shows `Math.round(editor.getZoomLevel() * 100)`.
+
+### Hidden stock UI
+
+Inkboard renders its own minimal chrome (`Toolbar`, `ZoomControl`, `ContextMenu`, `FormatBar`) using editor APIs:
+
+- `editor.setCurrentTool(id)`
+- `editor.undo()` and `editor.redo()`, with `editor.getCanUndo()` and `getCanRedo()` reactive through `useValue`
+- `editor.copy`, `cut`, `paste`, `duplicateShapes`, `bringToFront`, and `deleteShapes`
+
+## 2. Tools and keys
+
+| Inkboard tool | tldraw tool id | Default key |
+|---|---|---|
+| Select | `select` | V |
+| Pen | `draw` | P |
+| Eraser | `eraser` | E |
+| Text | `text` | T |
+| Shape | `geo` (plus `editor.setStyleForNextShapes(GeoShapeGeoStyle, kind)`) | S, which cycles ellipse → rectangle → diamond → triangle while the shape tool is active |
+| Arrow | `arrow` | A |
+| Lined sheet | custom `sheet` tool (click to place) | L |
+| Ink colors | `DefaultColorStyle` | 1–5 |
+
+### `keymap.ts`
+
+- Builds `overrides.tools` with `kbd` set from `settings.keymap`.
+- Strips tldraw's default single-letter shortcuts that Inkboard does not use, so stray keys do nothing. For example, tldraw binds `r`, `o`, `d`, `x`, `n`, `f`, and `k`.
+- Applies only when no text is being edited, which tldraw already enforces.
+- Settings → Keyboard writes `settings.keymap`. The canvas host re-creates overrides through a memoized key, so a remount is cheap.
+
+### Sheet tool (`SheetTool extends StateNode`)
+
+`onPointerDown` creates a sheet at the pointer (top-left), selects it, and returns to `select`. The right-click menu item "Add lined sheet here" calls the same `createSheetAt(point)`.
+
+## 3. Sheet shape (`SheetShapeUtil`)
+
+### 3.1 Geometry and rendering
+
+- `getGeometry`: a `Rectangle2d` of `w × w·(1056/816)`.
+- `component` renders an `HTMLContainer`, with `pointerEvents: all` for the writing area:
+  - An inner `.paper` div of 816 × 1056 is scaled with `transform: scale(w/816)` from the top-left, so resizing scales the page uniformly and never reflows text.
+  - **Lines:** `background-image: repeating-linear-gradient(to bottom, transparent 0 15px, #d6e4f5 15px 16px)`.
+  - **Padding:** `96px 96px 64px`.
+  - A page label at the bottom right.
+  - An optional caption above the sheet.
+- **Typography:**
+
+  | Element | Font size | Line height |
+  |---|---|---|
+  | Body | 13px | 16px |
+  | `h1` | 26px | 32px |
+  | `h2` | 17px | 32px |
+
+  Lists use 20px padding. Bullet styles cycle by level.
+- `canResize: true`. `isAspectRatioLocked: true`, enforced in `onResize` with a minimum width of 240.
+- `indicator` draws a rect for the selection outline.
+- `toSvg` renders lines and text for PNG/PDF export (see §6).
+
+### 3.2 Editing model: click to type
+
+tldraw normally enters edit mode on double-click. Sheets need Google-Docs behavior instead, set up as follows:
+
+1. `canEdit = () => true`.
+2. A custom select-tool child state, `SheetAwareIdle`, overrides `onPointerDown`. When the pointer hits a sheet **inside its writing rect** (the page minus margins, converted to page space), it:
+   - calls `editor.setEditingShape(sheetId)`
+   - stores the screen point
+   - lets the `SheetEditor` place the caret with `document.caretPositionFromPoint(x, y)`, falling back to `caretRangeFromPoint`.
+3. A pointer down on the sheet **margin** follows the normal select-and-drag path.
+4. `SheetEditor` renders a TipTap `EditorContent` that is read-only when not editing and editable while `editor.getEditingShapeId() === id`.
+5. Each TipTap `update` writes `props.doc` through `editor.updateShape`, which saves immediately through the store listener. Typing bursts are coalesced into one history entry with `editor.markHistoryStoppingPoint()` on blur or on 1 s idle, so ⌘Z undoes per word or burst rather than per keystroke.
+6. Esc or a click outside sets `editor.setEditingShape(null)`.
+
+**Phase 0 spike S1** must prove points 2 and 3 work with tldraw 5.x, including trackpad and pen input. The fallback, if overriding Idle is not viable, is a transparent overlay div above the sheet's writing rect that captures `pointerdown` and calls the same functions.
+
+### 3.3 Rich text extensions (`richtext/extensions.ts`)
+
+Shared by sheets and tldraw text shapes:
+
+- **StarterKit:** paragraph, heading levels 1–2, bold, italic, strike, bulletList, orderedList, listItem, history disabled (tldraw owns undo), and hardBreak.
+- **Underline.**
+- **TextStyle** plus a **FontSize** custom mark (`fontSize: '13px'`). Commands are `setFontSize(px)` and `unsetFontSize`, with bigger and smaller stepping ±1 px and a range of 6–96.
+- **Color**, limited to the 5 ink colors.
+- **Highlight** with `multicolor: true`, limited to the 4 highlight colors.
+- **TaskList** and **TaskItem** (`nested: true`). The checkbox is drawn by CSS, and a click toggles `checked`.
+- **Link**: `autolink: true`, `openOnClick: false`. ⌘-click opens the link in the browser.
+- **TextAlign**: left, center, right.
+- **DocsInputRules** and **DocsKeymap** (below).
+
+### 3.4 Google-Docs typing (`docsInputRules.ts`, `docsKeymap.ts`)
+
+**Input rules** (ProseMirror `InputRule`, matched at the start of a textblock after the space):
+
+| Pattern | Action |
+|---|---|
+| `/^\s*([-*])\s$/` | `wrappingInputRule` → bulletList |
+| `/^(1)[.)]\s$/` | orderedList |
+| `/^\[( ?)\]\s$/` | taskList |
+| `/^#\s$/` | heading level 1 |
+| `/^##\s$/` | heading level 2 |
+| `/->$/` | replace with `→` |
+| `/--$/` | replace with `—` (not inside code) |
+
+StarterKit's own markdown rules (for example `>` for blockquote and backticks) are disabled so only the rules above fire.
+
+**Keymap:**
+
+| Key | Action |
+|---|---|
+| `Tab` | In a list: `sinkListItem`. Otherwise insert 4 spaces (`insertContent('    ')`). Always `preventDefault`, so focus never leaves the editor |
+| `Shift-Tab` | `liftListItem` |
+| `Backspace` at offset 0 of a list item | `liftListItem`, which removes the bullet |
+| `Enter` in an empty list item | `liftListItem`, which ends the list |
+| `Mod-Shift-7` / `Mod-Shift-8` | `toggleOrderedList` / `toggleBulletList` |
+| `Mod-Shift-h` | `toggleHighlight({ color: yellow })` |
+| `Mod-Shift-x` | `toggleStrike` |
+| `Mod-Shift-.` / `Mod-Shift-,` | font size +1 / −1 |
+| `Mod-k` | link prompt |
+| `Mod-\` | `unsetAllMarks` and `clearNodes` |
+| `Mod-Shift-l` / `e` / `r` | align left / center / right |
+
+### 3.5 Overflow and sheet chains (`overflow.ts`, `chain.ts`)
+
+1. After each doc update, measure the content height: `editorDom.scrollHeight` against the writing-area height (`1056 − 96 − 64 = 896px`).
+2. If it overflows, find the first top-level block whose bottom exceeds the limit, using `view.coordsAtPos` per block. Split the doc there:
+   - This sheet keeps blocks `[0, k)`.
+   - Blocks `[k, n)` are prepended to the next sheet in the chain (same `chainId`, `index + 1`).
+   - If no next sheet exists, create one 40px below this sheet's bottom with the same width and font.
+3. If a single block (a long paragraph) is taller than the page, split it at the text position whose coordinates cross the limit, using `view.posAtCoords`.
+4. **Underflow.** When content shrinks, pull blocks back from the next sheet while they fit. Delete an empty trailing sheet in the chain (never index 0).
+5. **Caret continuity.** When the caret's block moves to the next sheet, move editing to that sheet and restore the caret at the same relative position.
+6. **Moving a chain.** When the user drags the first sheet, a side effect (`editor.sideEffects.registerAfterChangeHandler('shape', …)`) translates the following sheets by the same delta. Dragging a later sheet moves only that sheet.
+7. All of this runs inside `editor.run(() => …, { history: 'record' })` so one undo reverts the whole re-flow.
+
+**Phase 0 spike S2** proves this algorithm on 3 or more pages of mixed content (lists, headings, a long paragraph) with no caret loss.
+
+### 3.6 Font per sheet
+
+`props.font` maps to `font-family`:
+
+| Value | Font stack |
+|---|---|
+| `sans` | `-apple-system, "SF Pro Text", system-ui` |
+| `serif` | `"New York", "Iowan Old Style", Georgia, serif` |
+| `hand` | bundled **Caveat**, shipped in `resources/fonts` (OFL license) |
+
+## 4. File card shape (`FileCardShapeUtil`)
+
+- A 240 × 64 default card showing a badge (`PDF` in red, `DOCX` in blue, `FILE` in gray), the name with ellipsis, and `size · text readable by chat`.
+- It resizes freely (minimum 160 × 48). Double-click calls `asset_open`.
+- v1.1: show a `qlmanage` thumbnail when the card is taller than 160px.
+
+## 5. Board background (`background.tsx`)
+
+The `Background` component paints `workspace.board.background`. The pattern is drawn in page space so it zooms with the canvas:
+
+| Pattern | Drawing |
+|---|---|
+| `dots` | radial dots every 20px, colored `#dcdcd8` (or `#333336` in dark chrome) |
+| `grid` | 1px lines every 20px |
+| `plain` | nothing |
+
+It uses a CSS background on the canvas container, with `background-position` and `background-size` derived from the camera (`x`, `y`, `z`) so the pattern stays aligned while panning and zooming. In dark mode the user's chosen color is kept, because the sheets are paper.
+
+## 6. Export
+
+- **PNG:** `editor.toImage(shapeIds, { format: 'png', scale: 2, background: true })`.
+- **PDF:** each sheet in tab order becomes one Letter page.
+  1. Render each sheet with `toSvg` at 816 × 1056.
+  2. Rasterize at 2× (or embed the SVG).
+  3. Assemble with `pdf-lib` in the UI, then save through the `dialog` plugin.
+  4. Non-sheet content is exported as one extra "Canvas" page fitted to Letter.
+
+## 7. Drag and drop and paste (`dropFiles.ts`)
+
+- tldraw's external content handlers are overridden with `editor.registerExternalContentHandler('files', handler)`. The handler:
+  1. Calls `asset_import` for each file (the core copies the file into `assets/` and extracts text).
+  2. Creates an `image` shape (with an asset record whose `src` is `asset://…`) or a `filecard` shape at the drop point, cascading 28px per file.
+- **Accepted types:**
+  - Images: `png`, `jpg`, `jpeg`, `gif`, `webp`, `heic` (HEIC is converted to JPEG by the core using `sips`).
+  - Documents: `pdf`, `docx`, `doc`.
+  - Other files become a generic card.
+- The size limit is 200 MB per file, which is rejected with a toast.
+- Pasting text from outside goes to the focused editor. Pasting tldraw content from another tab or workspace works through tldraw's own clipboard format. Phase 0 test T3 verifies cross-tab paste between separate stores.
+
+## 8. Undo and redo
+
+- tldraw history is per store, which makes it per tab.
+- **Toolbar ↶ ↷** and **⌘Z / ⌘⇧Z** call `editor.undo()` and `editor.redo()`.
+- **Inside a sheet** while editing, ⌘Z goes to tldraw (TipTap history is disabled), so all undo has one source of truth.
+- **MCP edits, imports, and re-flows** each create one history mark, so one undo reverts each.
+- **History is in memory.** It is kept for the 5 cached tabs and lost on quit (as in Google Docs offline).
+
+## 9. Performance budgets
+
+| Metric | Budget |
+|---|---|
+| Tab switch (cached) | < 100 ms to first paint, plus a 220 ms animation |
+| Tab switch (cold, 2 MB file) | < 400 ms |
+| Typing latency in a sheet | < 16 ms per keystroke with 5 sheets in a chain |
+| Save of a 2 MB snapshot | < 50 ms (off the main thread in the core) |
+| Pinch zoom | 60 fps with 2,000 shapes |

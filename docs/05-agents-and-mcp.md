@@ -1,0 +1,263 @@
+# 05 · Agents and MCP
+
+Inkboard does not ship a model. It drives the **Claude Code** and **Codex** CLIs already installed and logged in on the Mac, with the current workspace folder as their working directory. Agents get context in two ways:
+
+1. **Files.** They read `tabs/*.md` mirrors, `videos/*/context.md`, frames, and `assets/*.txt` directly.
+2. **MCP tools.** They change the canvas through Inkboard's local MCP server, so edits land in the live editor with undo.
+
+## 1. Agent driver abstraction (`agents/mod.rs`)
+
+```rust
+#[async_trait]
+pub trait AgentDriver: Send + Sync {
+    fn id(&self) -> AgentId;                         // Claude | Codex
+    async fn check(&self) -> AgentStatus;            // installed? version? logged in?
+    fn command(&self, run: &RunRequest) -> Command;  // argv only, no shell
+    fn parse_line(&self, line: &str) -> Vec<StreamEvent>;  // JSONL -> events
+    fn session_from(&self, ev: &StreamEvent) -> Option<String>;
+}
+
+pub enum StreamEvent {
+    TextDelta(String),
+    ToolUse { name: String, summary: String },
+    Final { text: String, session_id: Option<String> },
+    Error { message: String },
+}
+```
+
+### Run lifecycle
+
+1. `agent_send` builds the prompt (§4), resolves the driver, and spawns the child with:
+   - `cwd = workspace`
+   - environment inherited from the user's login shell. A Tauri app launched from Finder has a minimal `PATH`, so `sidecars.rs` resolves the user's login-shell `PATH` once by running `/bin/zsh -lic 'echo $PATH'` at startup and caches it.
+   - a new process group, so Stop can kill the whole tree.
+2. A reader task reads stdout line by line, parses events, and emits `chat-delta`. stderr is captured to the log, and its last 20 lines are shown in an error bubble.
+3. On `Final`, the session id is stored in `.inkboard/sessions.json` and both messages are appended to `.inkboard/chat/<agent>.jsonl`.
+4. **Stop** sends `SIGINT` to the process group, then `SIGKILL` after 3 s.
+5. **Timeout:** 15 minutes per run (configurable later). One run per workspace at a time; the composer is disabled while a run is active.
+
+### Locating the binaries
+
+- Look up `claude` and `codex` on the cached login `PATH`, then in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and the npm global prefix.
+- `check()` runs `claude --version` and `codex --version`.
+- **Login state:** Claude is detected by a cheap call; a failure with an auth error means "not logged in". Codex runs `codex login status`.
+- Missing or unauthenticated CLIs produce the bubbles defined in [01 §15](01-ux-spec.md).
+
+## 2. Claude Code driver (`agents/claude.rs`)
+
+```
+claude -p "<prompt>"
+  --output-format stream-json --verbose --include-partial-messages
+  --resume <session_id>                       # omitted on first message
+  --mcp-config <app-data>/run/mcp-claude.json --strict-mcp-config
+  --permission-mode acceptEdits
+  --allowedTools "Read" "Glob" "Grep" "Edit" "Write" "mcp__inkboard__*"
+  [--allowedTools "Bash"]                     # only if Settings → allow agent shell
+  --append-system-prompt-file <app-data>/run/system-claude.md
+```
+
+**MCP config file:** written at app start with mode 0600 and rewritten when the port or token changes.
+
+```json
+{ "mcpServers": { "inkboard": {
+    "type": "http",
+    "url": "http://127.0.0.1:<port>/mcp",
+    "headers": { "Authorization": "Bearer <token>" } } } }
+```
+
+**Stream parsing** reads `stream-json` lines with `type` equal to `system` (init, which contains `session_id`), `assistant` (text and tool_use blocks), `stream_event` (partial text deltas when `--include-partial-messages` is on), `user` (tool results), and `result` (final, which contains `result`, `session_id`, and `is_error`). Unknown types are ignored. Tool uses become activity lines such as `read tabs/lecture-1.md` or `✓ add_diagram · mindmap · 6 shapes · 5 arrows`.
+
+**Phase 0 check A1:** confirm these flags against the installed version (`claude --help` showed all of them on 2.1.306). Record a real stream to `src-tauri/tests/fixtures/claude-stream.jsonl` for parser tests.
+
+## 3. Codex driver (`agents/codex.rs`)
+
+```
+codex exec --json
+  --cd <workspace> --skip-git-repo-check
+  --sandbox workspace-write
+  -c 'mcp_servers.inkboard.url="http://127.0.0.1:<port>/mcp"'
+  -c 'mcp_servers.inkboard.bearer_token_env_var="INKBOARD_MCP_TOKEN"'
+  "<prompt>"
+# follow-ups:
+codex exec resume <thread_id> --json … "<prompt>"
+```
+
+- `INKBOARD_MCP_TOKEN` is set in the child's environment only.
+- `--skip-git-repo-check` is needed because workspaces are not git repos.
+- Shell access in Codex is governed by its sandbox: `workspace-write` allows commands but confines writes to the workspace. If "allow agent shell" is off, add `-c 'sandbox_workspace_write.network_access=false'` and the system prompt rule "do not run shell commands except to read files".
+- **Stream parsing:** `--json` emits JSONL events (thread started with an id, turn and item events, agent messages, tool and MCP calls, turn completed or failed). Map them to `StreamEvent`. Record a fixture.
+
+**Phase 0 check A2:** verify `exec resume` argument order, the `bearer_token_env_var` key, and the event names on codex-cli 0.163.0. If streamable-HTTP MCP fails, fall back to a stdio bridge: a tiny Rust binary `inkboard-mcp-bridge`, shipped as a sidecar, that proxies stdio to HTTP. Configure it as `mcp_servers.inkboard.command`.
+
+## 4. Prompt assembly (`agents/prompt.rs`)
+
+**System prompt file** (both agents; Codex receives it as a preamble inside the prompt):
+
+```
+You are helping inside Inkboard, a canvas notebook. The current directory is the
+workspace "<name>". Read AGENTS.md first. Tabs are mirrored as Markdown in tabs/*.md.
+Imported videos are in videos/<id>/context.md with frames in videos/<id>/frames/.
+Imported documents have extracted text next to them in assets/*.txt.
+Never edit *.board.json or *.md mirrors directly: change the canvas only through the
+inkboard MCP tools. Keep answers short; the user reads them in a small chat panel.
+```
+
+**Per-message header**, prepended to the user's text:
+
+```
+[context]
+active_tab: Lecture 1 (tabs/lecture-1.md, id t_8c1d)
+selection: geo:h1 ellipse "Hot bath"; sheet:abc (first 300 chars…)
+videos: videos/dQw4w9WgXcQ (Entropy explained)
+[/context]
+<user text>
+```
+
+## 5. MCP server (`mcp/`)
+
+**Transport:** rmcp streamable HTTP, mounted at `/mcp` on axum, bound to `127.0.0.1:0` (random port).
+
+**Auth middleware** runs on every request and rejects with 401 or 403 when:
+
+- `Authorization: Bearer <token>` does not match the constant-time comparison
+- `Host` is not exactly `127.0.0.1:<port>`
+- an `Origin` header is present (browsers send one; CLIs do not)
+
+**Server info:** name `inkboard`, plus `instructions` set to the diagram guide (§7), which MCP clients show to the model.
+
+**Scope:** the server always acts on the **currently open workspace**. Tab references are a tab id, a tab title, or a mirror path, resolved within that workspace.
+
+**Relay:** tools that touch the canvas emit `mcp-call` to the UI and await `mcp_reply` (30 s timeout, then an error "Inkboard UI did not respond").
+
+### 5.1 Tools
+
+All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP tool errors with a readable message.
+
+| Tool | Input | Result |
+|---|---|---|
+| `list_tabs` | `{}` | `[{ id, title, mirror, items }]` |
+| `read_tab` | `{ tab }` | The mirror Markdown plus a list of shape ids with labels and bounds |
+| `create_tab` | `{ title }` | `{ id, title }` (does not switch the user's view) |
+| `add_sheet` | `{ tab, markdown, near?, font? }` | `{ ids }`. Markdown is converted to TipTap JSON (headings, bold, italic, `==highlight==`, lists, task lists, links). It overflows into chained sheets automatically |
+| `append_to_sheet` | `{ tab, sheet, markdown }` | `{ ids }` |
+| `add_text` | `{ tab, text, near?, color? }` | `{ id }` |
+| `add_shape` | `{ tab, kind: ellipse\|rectangle\|diamond\|triangle, label?, near?, w?, h?, color?, fill?: none\|semi\|solid }` | `{ id }` |
+| `add_arrow` | `{ tab, from, to, label?, color? }` (`from`/`to` = shape ids) | `{ id }` (bound arrow) |
+| `add_diagram` | see §6 | `{ ids: {nodeId: shapeId}, edges: [...], preview }` |
+| `update_shape` | `{ tab, id, label?, color?, fill?, w?, h?, x?, y? }` | `{ id }` |
+| `delete_shape` | `{ tab, ids: [] }` | `{ deleted }` |
+| `place_image` | `{ tab, path, near?, w? }` (`path` inside the workspace, e.g. a frame) | `{ id }` |
+| `import_video` | `{ url, writeNotes?: bool }` | `{ jobId }`, then use `get_video_context` |
+| `get_video_context` | `{ video }` (id or title) | The `context.md` path and its first 20 KB |
+| `search` | `{ query }` | Hits across mirrors, transcripts, and asset text |
+
+**Placement (`near`)** is a shape id, the keyword `"selection"` (right of the user's selection), `"viewport"` (center of the user's view), or `"empty"` (first free area right of existing content). The UI computes free space by scanning page bounds on a 40px grid. Agents never pass raw coordinates unless they explicitly set `x` and `y`.
+
+**Every canvas mutation from one tool call:**
+
+- is applied inside one `editor.run(…)` with one history mark, so a single ⌘Z reverts the call
+- saves immediately
+- shows a short flash highlight on the new shapes (600 ms)
+
+## 6. `add_diagram`
+
+**Input:**
+
+```json
+{
+  "tab": "Lecture 1",
+  "layout": "mindmap | flow | tree | timeline | cycle | grid",
+  "direction": "right | down",
+  "near": "selection",
+  "nodes": [
+    { "id": "s", "label": "Entropy", "shape": "ellipse", "color": "black", "fill": "semi" },
+    { "id": "l2", "label": "Second law" }
+  ],
+  "edges": [ { "from": "s", "to": "l2", "label": "states" } ],
+  "title": "optional caption text above the diagram"
+}
+```
+
+**Limits:**
+
+- 1–60 nodes and 0–120 edges.
+- Labels are 1–60 characters, wrapped at about 18 characters per line.
+- Unknown edge endpoints are rejected with a readable error.
+
+**Layout** (`layout/diagramLayout.ts`, elkjs):
+
+| Layout | ELK algorithm and options |
+|---|---|
+| flow | `layered`, direction from `direction` |
+| tree | `mrtree` |
+| mindmap | root at the center. Children are split left and right, each side laid out with `mrtree` |
+| timeline | nodes on one horizontal axis, spaced evenly, with labels alternating above and below |
+| cycle | nodes on a circle, with edges clockwise |
+| grid | `box` packing, no edges |
+
+- **Node size:** text measured with the canvas font, plus 24px padding. Minimum 120 × 44.
+- **Spacing:** 40px between nodes, 60px between layers.
+- **Result:** tldraw `geo` shapes with `richText` labels, plus `arrow` shapes bound to them with `editor.createBindings`. The whole diagram is offset to the `near` anchor and avoids overlap by shifting right until it is clear.
+- **Preview:** `editor.toImage(ids, { format: 'png', scale: 1 })`, saved to `.inkboard/previews/<callId>.png`. The path is returned so the agent can look at its own diagram and fix it with `update_shape` or `delete_shape`.
+
+## 7. Diagram guidance
+
+The guidance appears in three places so agents draw well:
+
+1. The MCP server `instructions`
+2. The `add_diagram` tool description
+3. The workspace `AGENTS.md`
+
+The text:
+
+```
+Drawing on the Inkboard canvas
+- Prefer add_diagram for anything with 3+ connected ideas; it lays shapes out for you.
+- Pick the layout by request: "mind map" → mindmap; process/steps/how it works → flow;
+  hierarchy/categories → tree; history/sequence over time → timeline; loops → cycle;
+  unconnected cards → grid.
+- Labels: 1–5 words, no sentences. Put detail in a sheet instead (add_sheet).
+- Use color sparingly: black by default, one accent color (red/blue/green/orange) for
+  the key node or path.
+- Place near the user's selection unless they say otherwise.
+- After drawing, open the returned preview image and fix overlaps or wrong arrows with
+  update_shape / delete_shape.
+- Write notes with add_sheet using Markdown: # / ## headings, - bullets, 1. lists,
+  - [ ] tasks, **bold**, ==highlight==. Keep 13px body text; never set huge sizes.
+```
+
+## 8. Workspace `AGENTS.md` template (`resources/templates/AGENTS.md`)
+
+This file is written when a workspace is created. Users may edit it, and the app never overwrites a modified copy (it compares against the stored template hash).
+
+```markdown
+# Inkboard workspace: {{name}}
+
+This folder is an Inkboard workspace (a canvas notebook). Read this before working here.
+
+## Layout
+- tabs/*.md — Markdown mirror of each canvas tab (read these; they are regenerated on every save)
+- tabs/*.board.json — canvas data; DO NOT edit by hand
+- videos/<id>/context.md — transcript, chapters and keyframe list of an imported YouTube video
+- videos/<id>/frames/*.jpg — keyframes named by timestamp (HH-MM-SS)
+- assets/ — images, PDFs and Word files the user dropped in; *.txt next to each document holds its text
+
+## Changing the canvas
+Use the `inkboard` MCP tools — never write files to change the board.
+{{diagram_guidance}}
+
+## Answering questions
+- Cite timestamps from context.md as [mm:ss] when answering about a video.
+- Quote the tab name when answering from notes.
+- Keep chat answers short; long output belongs on a sheet (add_sheet).
+```
+
+`CLAUDE.md` contains the single line `@AGENTS.md`, so Claude Code loads it. Codex reads `AGENTS.md` natively.
+
+## 9. Chat UI details (`chat/`)
+
+- **Streaming:** text deltas are appended to the current bubble and rendered with lightweight Markdown (bold, italic, code, lists, links).
+- **Activity lines** come from tool events.
+- **Context chips** read from editor state: the active tab and the selected shape count and type.
+- **Suggestions:** two static prompts per context. With a selection: "Explain this", "Make a diagram from this". With video context: "Summarize the video", "What did the video say about …". Otherwise: "Make a mind map of my notes", "Turn this tab into a study sheet".
+- **History** loads the last 200 messages from JSONL when the workspace opens.
