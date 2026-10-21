@@ -71,7 +71,7 @@ Tauri's WebDriver does not support macOS. E2E therefore runs the **UI in Chromiu
 | Tools and keys | V/P/E/T/S/A/L switch tools. S cycles shapes. 1–5 change color. Keys are inert while typing |
 | Items | Draw, move, delete. Undo and redo through the buttons and ⌘Z / ⌘⇧Z |
 | Resize | One case per item type in [01 §7.1](01-ux-spec.md): sheet keeps Letter ratio and its text does not reflow, chain resizes together, text box reflows from a side handle and scales from a corner, shape, arrow, stroke, image, file card, missing-file placeholder, group, and a multi-selection holding an agent diagram. Shift locks the ratio. Minimums clamp. One undo reverts each resize |
-| Clipboard | Copy in tab A, paste in tab B. Paste a linked image and a linked PDF card into another inkboard: the target reuses its existing link for the same file or creates a new `linkId`, never the source's id, and the target's `assets/` gets the preview and extracted text. Duplicate. Right-click menu |
+| Clipboard | Copy in tab A, paste in tab B. Paste a linked image and a linked PDF card into another inkboard: the target reuses its existing link for the same file or creates a new `linkId`, never the source's id, and the target's `assets/` gets the preview and extracted text. Paste a linked card whose original was deleted into another inkboard: the item shows "Item deleted or moved" with Locate… and Remove. Duplicate. Right-click menu |
 | Tabs | Create, inline rename (Enter, Esc), right-click delete (confirm), deleting the last tab leaves "Untitled", ⌘1–9, transition class applied |
 | Inkboards | New inkboard creates one folder with "Tab 1". Duplicate name rejected. Switch, chat note |
 | Chat | Send, stream renders, activity line, stop, collapse and reopen control, ⌘J |

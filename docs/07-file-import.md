@@ -21,7 +21,7 @@ This whole document applies only when the `fileImport` feature is on ([09 §4](0
       - **Image:** a downscaled JPEG (longest side 1024px) → `assets/previews/<linkId>.jpg`, so agents can look at it without leaving the inkboard folder.
       - **HEIC:** `/usr/bin/sips -s format jpeg <file> --out assets/converted/<linkId>.jpg`, which the canvas displays.
       - Files over 200 MB get no extraction, preview, or conversion, and `inklink://` does not serve them. An image over 200 MB shows a "Too large to display" state; a file card shows "too large to read" and still opens with `asset_open`.
-   4. Saves `links.json` and returns `LinkRef { linkId, kind, name, size, width?, height?, textPath? }`.
+   4. Saves `links.json` and returns `LinkRef { linkId, kind, name, size, width?, height?, textPath?, status }`.
 5. The UI creates shapes at the drop point:
    - **Image:** an asset record (`src: inklink://<linkId>`, natural width and height) plus an `image` shape 240px wide at the natural aspect ratio.
    - **PDF / DOCX / other:** a `filecard` shape (240 × 64) with `ref: { type: 'link', linkId }`.
