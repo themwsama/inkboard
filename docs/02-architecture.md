@@ -80,7 +80,7 @@ inkboard/
 │  ├─ main.tsx                    # React root, providers
 │  ├─ app/
 │  │  ├─ App.tsx                  # grid layout: sidebar | canvas | chat
-│  │  ├─ tokens.css               # design-system tokens (placeholders until the design system lands)
+│  │  ├─ tokens.css               # copy of design-system/tokens.css (never edited by hand)
 │  │  ├─ constants.ts             # functional constants from the spec (sheet metrics, item sizes, cascade, resize minimums)
 │  │  ├─ layout.css               # region grid and transitions, using tokens only
 │  │  └─ shortcuts.ts             # global key routing (non-tool keys)
