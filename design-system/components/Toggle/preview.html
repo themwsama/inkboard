@@ -1,0 +1,12 @@
+<!-- @dsCard group="Forms" height=120 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Toggle</title></head>
+<body>
+<div id="root"></div>
+<script>
+  var I = window.Inkboard, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{className:'ib-demo',style:{display:'block',width:'340px'}}, h(I.Toggle,{checked:true,label:'Open last inkboard on launch'}), h(I.Toggle,{label:'Allow agents to run shell commands',hint:'Off by default'}), h(I.Toggle,{label:'Speech-to-text fallback',disabled:true,hint:'Needs YouTube import'})));
+</script>
+</body>
+</html>

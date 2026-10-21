@@ -30,7 +30,7 @@
 |---|---|---|
 | Q1 | Should agents be allowed to run shell commands? | Off. Toggle in Settings → General |
 | Q2 | Should chat history be visible across agents (one shared thread) or separate per agent? | Separate per agent, per inkboard |
-| Q3 | Should the Hand font be Caveat or another OFL handwriting font? | Decided by the design system. Caveat is the placeholder |
+| Q3 | Should the Hand font be Caveat or another OFL handwriting font? | Caveat, chosen by the design system and bundled in `design-system/fonts/` |
 | Q4 | Should whisper use the `base.en` or `small.en` model (quality vs. a 466 MB download)? | `base.en`. Model choice in settings later |
 | Q5 | Should notes generation default to the inkboard's default agent or always Claude? | The inkboard default agent |
 | Q6 | When a sheet is resized smaller, should text stay visually scaled (current plan) or reflow? | Scaled (the page is a page) |

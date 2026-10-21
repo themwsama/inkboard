@@ -1,0 +1,12 @@
+<!-- @dsCard group="Foundations" height=110 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Logo</title></head>
+<body>
+<div id="root"></div>
+<script>
+  var I = window.Inkboard, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{className:'ib-demo',style:{alignItems:'center',gap:'28px'}}, h(I.Logo,{size:40}), h(I.Logo,{size:24}), h(I.Logo,{size:28,wordmark:false})));
+</script>
+</body>
+</html>

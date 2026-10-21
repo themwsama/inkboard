@@ -1,0 +1,12 @@
+<!-- @dsCard group="Foundations" height=150 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Icon</title></head>
+<body>
+<div id="root"></div>
+<script>
+  var I = window.Inkboard, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{className:'ib-demo',style:{gap:'14px'}}, Object.keys(I.ICONS).map(k=>h('span',{key:k,title:k,style:{color:'var(--ink)'}},h(I.Icon,{name:k,size:22})))));
+</script>
+</body>
+</html>

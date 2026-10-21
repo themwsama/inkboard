@@ -1,0 +1,12 @@
+<!-- @dsCard group="Canvas" height=80 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ShapePicker</title></head>
+<body>
+<div id="root"></div>
+<script>
+  var I = window.Inkboard, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{className:'ib-demo',style:{position:'relative',height:'40px'}}, h('div',{style:{position:'relative',left:'76px',top:'-34px'}}, h(I.ShapePicker,{value:'diamond'}))));
+</script>
+</body>
+</html>

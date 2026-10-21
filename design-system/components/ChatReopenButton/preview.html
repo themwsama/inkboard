@@ -1,0 +1,12 @@
+<!-- @dsCard group="Canvas" height=90 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ChatReopenButton</title></head>
+<body>
+<div id="root"></div>
+<script>
+  var I = window.Inkboard, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{className:'ib-demo ib-board ib-board-dots',style:{justifyContent:'flex-end',paddingRight:'40px'}}, h(I.ChatReopenButton,null)));
+</script>
+</body>
+</html>

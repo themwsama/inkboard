@@ -1,0 +1,12 @@
+<!-- @dsCard group="Shell" height=360 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Sidebar</title></head>
+<body>
+<div id="root"></div>
+<script>
+  var I = window.Inkboard, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{style:{height:'360px',display:'flex'}}, h(I.Sidebar,null)));
+</script>
+</body>
+</html>

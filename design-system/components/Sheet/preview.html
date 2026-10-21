@@ -1,0 +1,15 @@
+<!-- @dsCard group="Canvas" height=360 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Sheet</title></head>
+<body>
+<div id="root"></div>
+<script>
+  var I = window.Inkboard, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{className:'ib-demo ib-board ib-board-dots',style:{paddingTop:'44px',gap:'24px',flexWrap:'nowrap'}},
+ h(I.Sheet,{scale:0.27,page:1,selected:true,caption:'Imported from YouTube · context saved for chat'}, h('h1',null,'Cell respiration'), h('p',null,'Cells break down ',h('mark',{className:'hl-yellow'},'glucose'),' to make ',h('b',null,'ATP'),'.'), h('h2',null,'Glycolysis'), h('ul',null,h('li',null,'Cytoplasm → no oxygen'),h('li',null,'1 glucose → 2 pyruvate'))),
+ h(I.Sheet,{scale:0.27,page:2,font:'serif'}, h('h1',null,'Krebs cycle'), h('p',null,'Each turn yields ',h('span',{className:'ink-blue'},'3 NADH'),', 1 FADH₂ and 1 ATP.'), h('ul',{className:'checklist'},h('li',{className:'done'},'Watch acetyl-CoA chapter'),h('li',null,'Redraw from memory'))),
+ h(I.Sheet,{scale:0.27,page:3,font:'hand'}, h('h1',null,'Questions'), h('ul',null,h('li',null,'Why 2 turns per glucose?'),h('li',null,h('mark',{className:'hl-pink'},'Ask in office hours'))))));
+</script>
+</body>
+</html>
