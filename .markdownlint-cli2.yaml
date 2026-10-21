@@ -1,0 +1,10 @@
+# Lint config for the docs. Rules below are stylistic choices the docs make on purpose.
+config:
+  default: true
+  MD013: false # long prose lines and tables are intentional
+  MD029: false # numbered lists continue across fenced code blocks
+  MD038: false # code spans like `- ` and `# ` document Markdown trigger characters
+  MD040: false # unlabeled fences hold diagrams and prompt text
+globs:
+  - "README.md"
+  - "docs/**/*.md"

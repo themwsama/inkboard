@@ -266,7 +266,7 @@ A modal with three segmented tabs.
 |---|---|
 | First launch | Creates `~/Notes/Welcome/` with a "Getting started" tab: one sheet listing the keys and the example shortcuts |
 | Root folder missing or unwritable | Blocking dialog: "Choose a notes folder" with a folder picker |
-| Tab file corrupt | Open a read-only placeholder: "This tab couldn't be read. A backup from <time> is available. Restore?" (backups from `.inkboard/history/`) |
+| Tab file corrupt | Open a read-only placeholder: "This tab couldn't be read. A backup from \<time\> is available. Restore?" (backups from `.inkboard/history/`) |
 | Agent CLI missing | Bubble: "Claude Code isn't installed. Install: `npm i -g @anthropic-ai/claude-code`" (Codex: `npm i -g @openai/codex`) |
 | Agent not logged in | Bubble with `claude` or `codex login` instructions |
 | Video import fails | The dialog step turns red with a short reason and **Retry**. Already-finished steps are kept |
