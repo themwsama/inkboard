@@ -41,7 +41,10 @@ cd src-tauri && cargo add tokio --features full && cargo add serde --features de
   && cargo add serde_json thiserror anyhow notify notify-debouncer-full sha2 uuid chrono \
   && cargo add rusqlite --features bundled && cargo add trash pdf-extract image schemars \
   && cargo add axum && cargo add rmcp --features server,transport-streamable-http-server \
-  && cargo add specta tauri-specta --features derive
+  && cargo add specta tauri-specta --features derive \
+  && cargo add objc2 objc2-foundation libc \
+  && cargo add --dev rstest dhat
+cargo install cargo-nextest --locked
 ```
 
 Pin every version in the first commit. Use `pnpm-lock.yaml`, `Cargo.lock`, and exact versions in `package.json`.
@@ -60,7 +63,7 @@ The tldraw version must match its TipTap major. Install the TipTap packages at t
     "windows": [{ "title": "Inkboard", "width": 1280, "height": 800, "minWidth": 900, "minHeight": 600,
                   "titleBarStyle": "Overlay", "hiddenTitle": true, "dragDropEnabled": true }],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost",
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost inklink: blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost",
       "assetProtocol": { "enable": true, "scope": ["$HOME/Notes/**"] }
     }
   },
@@ -79,7 +82,8 @@ The tldraw version must match its TipTap major. Install the TipTap packages at t
 **Notes:**
 
 - `externalBin` entries are resolved as `binaries/<name>-aarch64-apple-darwin`. Tauri appends the target triple, so the files must be named that way.
-- The asset protocol scope is updated at runtime with `app.asset_protocol_scope().allow_directory(root, true)` when the root folder changes, because the static scope above is only the default.
+- The asset protocol scope is updated at runtime with `app.asset_protocol_scope().allow_directory(root, true)` when the root folder changes, because the static scope above is only the default. It covers generated files only.
+- Linked files elsewhere on the Mac are **not** added to the asset scope. The core registers the `inklink` scheme with `register_asynchronous_uri_scheme_protocol` and serves only resolved links that have an entry in `links.json` and pass the entry checks (absolute path, regular file, at most 200 MB). `links.json` is untrusted workspace content, so this is not a sandbox; the accepted risk is stated in [02 §8](02-architecture.md).
 - `signingIdentity: "-"` asks Tauri to **ad-hoc sign** the bundle. Apple Silicon requires every executable to be signed at least ad-hoc, and the Rust linker already ad-hoc signs sidecars built locally.
 - **Hardened runtime is off.** It is only required for notarization, which is not used.
 
@@ -101,10 +105,13 @@ The binaries are **not committed** to git: `src-tauri/binaries/` is git-ignored 
 ```sh
 ./scripts/fetch-sidecars.sh
 pnpm tauri dev          # hot-reload UI + Rust rebuild
-pnpm test               # vitest
-cargo test --manifest-path src-tauri/Cargo.toml
-pnpm e2e                # playwright
+pnpm test               # fast tier: everything required for every change (09 §5.4)
+pnpm test:soak          # soak tier: on demand and before every release
+pnpm e2e                # playwright only
+pnpm e2e:flags          # feature-flag smoke, one project per flag state
 ```
+
+**Feature flag defaults** live in `config/features.json`. `build.rs` validates it and embeds it in the core; Vite imports the same file. A local build can change a default by editing that file; a user changes flags in Settings → General ([09 §4](09-testing.md)).
 
 `INKBOARD_ROOT=/tmp/inkboard-dev pnpm tauri dev` uses a throwaway notes folder during development.
 
@@ -137,6 +144,7 @@ pnpm tauri build --target aarch64-apple-darwin
 | Resource | How |
 |---|---|
 | Notes folder under `~` | Normal file access (not sandboxed; the App Sandbox is off for local builds) |
+| Files the user links from elsewhere | Read-only, through stored bookmarks. Because the app is not sandboxed, plain bookmarks work and no security-scoped access is needed. Files on removable drives are reported `offline` while unmounted |
 | iCloud Drive root | Works if chosen as the root folder. Files may download lazily, so the watcher handles late appearances |
 | Network | yt-dlp, the whisper model download, and the agents' own traffic |
 | Microphone and camera | Never used |
@@ -147,4 +155,5 @@ pnpm tauri build --target aarch64-apple-darwin
 - **Rust:** the `tracing` crate writes to `~/Library/Logs/Inkboard/inkboard.log` at `info` level, or `debug` with `INKBOARD_LOG=debug`.
 - **UI:** errors are forwarded to the core log through `console` capture.
 - **Help → Reveal Logs** opens the folder in Finder.
-- **Help → Diagnostics** copies the app version, macOS version, sidecar versions, agent CLI versions, and the root folder path (no content) to the clipboard.
+- **Help → Diagnostics** copies the app version, macOS version, sidecar versions, agent CLI versions, the effective feature flags, and the root folder path (no content) to the clipboard.
+- **Perf build:** `INKBOARD_PERF=1` enables memory sampling to `~/Library/Logs/Inkboard/perf.jsonl` and the scripted scenarios used by the soak tier ([09 §5](09-testing.md)). It is off in normal builds.

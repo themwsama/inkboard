@@ -12,16 +12,22 @@ Inkboard is one macOS app process (Tauri 2). It has two halves, plus external pr
 │                 ▲ typed Tauri commands      │ Tauri events             │
 │                 │                           ▼                          │
 │ Core (Rust, tokio)                                                     │
-│   settings · workspace store · mirror · watcher · history · assets ·   │
-│   agents (Claude, Codex) · mcp server · video pipeline · search · menu │
+│   settings · features · workspace store · mirror · watcher · history · │
+│   assets · links · agents (Claude, Codex) · mcp server · video         │
+│   pipeline · search · menu                                             │
 └────────┬──────────────────┬─────────────────────┬──────────────────────┘
          │ read/atomic write│ spawn (args, no shell)│ spawn sidecars
          ▼                  ▼                      ▼
-   ~/Notes/<workspace>/   claude / codex CLIs     yt-dlp · ffmpeg · ffprobe ·
-   (plain files)          cwd = workspace          whisper-cli · deno
+   ~/Notes/<inkboard>/    claude / codex CLIs     yt-dlp · ffmpeg · ffprobe ·
+   (one folder per        cwd = inkboard folder    whisper-cli · deno
+    inkboard)               │
          ▲                  │
          └── agents read ───┘  agents write canvas via MCP (127.0.0.1)
+
+   linked files elsewhere on the Mac ── read only, resolved by `links` ──▶ core
 ```
+
+An inkboard (a *workspace* in code) is one folder. Everything the app generates is written inside it. Files the user brings in from elsewhere are never copied: the core records a link to them and reads them in place ([07](07-file-import.md)).
 
 ## 2. Principles
 
@@ -29,8 +35,11 @@ Inkboard is one macOS app process (Tauri 2). It has two halves, plus external pr
 2. **One writer per file.** The core owns all disk writes. Agents change boards through MCP, which goes through the UI's live editor. External edits to files are merged, never blindly overwritten.
 3. **Immediate save.** Every store change triggers a write. Writes are serialized per file: if more changes arrive mid-write, only the newest state is written next.
 4. **No shell strings.** Every external program is launched with an argument vector (`std::process::Command` / `tauri-plugin-shell` sidecar). User input never passes through a shell.
-5. **Least privilege for agents.** Agents run with the workspace folder as cwd. File edits are limited to that folder, and shell commands are off by default.
+5. **Least privilege for agents.** Agents run with the inkboard folder as cwd. File edits are limited to that folder, and shell commands are off by default.
 6. **Small modules.** Organize by feature, aim for at most ~400 lines per file, and use typed boundaries.
+7. **Gate every optional feature.** Each optional feature checks its flag in the core (commands refuse with `feature_disabled`) and in the UI (entry points are not rendered). Data a feature wrote earlier always loads with the feature off ([09 §4](09-testing.md)).
+8. **No visual literals.** UI code reads colors, sizes, radii, shadows, and motion from design tokens supplied by the design system ([01 §1](01-ux-spec.md)). Functional constants the spec requires (sheet metrics, default item sizes, the drop cascade, resize minimums) are not design tokens: they live in `src/app/constants.ts`, the one module the no-visual-literals lint rule exempts.
+9. **Never touch the user's originals.** Linked files are opened read-only. The app writes only inside the root folder and its own data directories.
 
 ## 3. Technology choices
 
@@ -41,13 +50,15 @@ Inkboard is one macOS app process (Tauri 2). It has two halves, plus external pr
 | Canvas | `tldraw` 5.x (pin the exact version in Phase 0) | Non-commercial license key (see [11](11-risks-and-open-questions.md)) |
 | Rich text | TipTap 3.x (`@tiptap/core`, `starter-kit`, `extension-highlight`, `extension-text-style`, `extension-color`, `extension-task-list`, `extension-task-item`, `extension-link`, `extension-text-align`, `extension-underline`) | The same engine tldraw uses for its text |
 | UI state | Zustand | Workspace, tabs, chat, settings, import jobs |
-| Styling | Plain CSS with custom properties, CSS modules per component | No component kit |
+| Styling | Plain CSS with custom properties, CSS modules per component | No component kit. All visual values come from design-system tokens in `src/app/tokens.css` |
 | Graph layout | `elkjs` (layered/mrtree/radial) | Used by `add_diagram` |
 | Rust async | tokio | |
 | File watching | `notify` + `notify-debouncer-full` | |
 | JSON | `serde`, `serde_json` | |
 | SQLite | `rusqlite` (feature `bundled`) with FTS5 | Search index only |
 | Trash | `trash` crate | Tab and file deletion |
+| File links | `objc2-foundation` (`NSURL` bookmark data), `libc` (`fsgetpath`, `getattrlist`) | Linked-file references that survive moves and renames ([07 §2](07-file-import.md)) |
+| Feature flags | `config/features.json` compiled into both halves | Build-time defaults, overridden by `settings.json` ([09 §4](09-testing.md)) |
 | MCP | `rmcp` 3.x (official Rust SDK), streamable-HTTP server | |
 | HTTP server | `axum` (rmcp transport mounts on it) | Bound to 127.0.0.1 only |
 | PDF text | `pdf-extract` | For file cards |
@@ -63,12 +74,15 @@ inkboard/
 ├─ README.md
 ├─ docs/                          # this plan
 ├─ package.json, pnpm-lock.yaml, tsconfig.json, vite.config.ts
+├─ config/features.json           # build-time feature flag defaults (read by Vite and build.rs)
 ├─ index.html
 ├─ src/                           # UI
 │  ├─ main.tsx                    # React root, providers
 │  ├─ app/
 │  │  ├─ App.tsx                  # grid layout: sidebar | canvas | chat
-│  │  ├─ layout.css               # tokens, grid transitions
+│  │  ├─ tokens.css               # design-system tokens (placeholders until the design system lands)
+│  │  ├─ constants.ts             # functional constants from the spec (sheet metrics, item sizes, cascade, resize minimums)
+│  │  ├─ layout.css               # region grid and transitions, using tokens only
 │  │  └─ shortcuts.ts             # global key routing (non-tool keys)
 │  ├─ shell/                      # sidebar, workspace switcher, titlebar, settings modal
 │  │  ├─ Sidebar.tsx · WorkspaceSwitcher.tsx · TabList.tsx · TabContextMenu.tsx
@@ -83,10 +97,14 @@ inkboard/
 │  │  ├─ keymap.ts                # remappable tool keys -> tldraw overrides
 │  │  ├─ background.tsx           # Background/Grid components (color + dots/grid/plain)
 │  │  ├─ dropFiles.ts             # drag/drop + paste of files
+│  │  ├─ assetStore.ts            # tldraw TLAssetStore: resolves asset:// and inklink:// sources
+│  │  ├─ resizePolicy.ts          # per-type resize rules (01 §7.1), shared by shape utils and MCP
 │  │  └─ uiOverrides.ts           # hide default tldraw UI, map actions
 │  ├─ shapes/
 │  │  ├─ sheet/ SheetShapeUtil.tsx · SheetEditor.tsx · overflow.ts · chain.ts · sheet.css
 │  │  ├─ filecard/ FileCardShapeUtil.tsx
+│  │  ├─ image/ InkImageShapeUtil.tsx   # tldraw image shape plus the missing-file state
+│  │  ├─ missing/ MissingFilePlaceholder.tsx · linkStatusStore.ts
 │  │  └─ index.ts                 # customShapeUtils
 │  ├─ richtext/
 │  │  ├─ extensions.ts            # TipTap extension set shared by sheet + text shapes
@@ -99,6 +117,7 @@ inkboard/
 │  ├─ mcpBridge/ handlers.ts      # executes MCP tool calls against the live editor
 │  ├─ layout/ diagramLayout.ts    # elkjs wrapper used by add_diagram
 │  ├─ ipc/ commands.ts · events.ts · types.ts   # the ONLY place that calls invoke()/listen()
+│  ├─ features/ useFeature.ts     # reads the effective FeatureSet from settings_get
 │  └─ state/ workspaceStore.ts · settingsStore.ts
 ├─ src-tauri/
 │  ├─ Cargo.toml · build.rs · tauri.conf.json · Info.plist · Entitlements.plist (none needed)
@@ -109,12 +128,14 @@ inkboard/
 │     ├─ main.rs · lib.rs         # builder, plugins, state, commands registration
 │     ├─ error.rs                 # AppError (thiserror) -> serializable to UI
 │     ├─ settings.rs
+│     ├─ features.rs              # FeatureSet: defaults + overrides + dependency rules, require()
 │     ├─ paths.rs                 # root resolution, safe join (no traversal)
 │     ├─ workspace/ mod.rs · manifest.rs · tabs.rs · atomic.rs · templates.rs
 │     ├─ board/ save.rs · load.rs · history.rs (backups)
 │     ├─ mirror/ mod.rs · richtext_md.rs · shapes_md.rs
 │     ├─ watcher.rs
-│     ├─ assets.rs                # import images/pdf/docx, extract text
+│     ├─ assets.rs                # generated files: pasted images, conversions, extracted text
+│     ├─ links/ mod.rs · bookmark.rs · resolve.rs · protocol.rs   # linked files, inklink:// scheme
 │     ├─ agents/ mod.rs (AgentDriver) · claude.rs · codex.rs · stream.rs · prompt.rs · sessions.rs
 │     ├─ mcp/ server.rs · auth.rs · tools.rs · relay.rs (to UI and back)
 │     ├─ video/ job.rs · ytdlp.rs · captions.rs · whisper.rs · frames.rs · context.rs · notes.rs
@@ -122,7 +143,8 @@ inkboard/
 │     ├─ sidecars.rs              # resolve + self-update copies in Application Support
 │     └─ menu.rs
 ├─ src-tauri/tests/               # Rust integration tests
-├─ e2e/                           # Playwright tests (UI with mocked core)
+├─ e2e/                           # Playwright tests (UI with mocked core), incl. flags/ per feature state
+├─ perf/                          # memory and speed scenarios for the fast and soak tiers (09 §5)
 └─ scripts/ fetch-sidecars.sh · build-app.sh · install-local.sh
 ```
 
@@ -143,7 +165,7 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 
 | Command | Input | Output |
 |---|---|---|
-| `settings_get` / `settings_set` | – / `Settings` | `Settings` |
+| `settings_get` / `settings_set` | – / `Settings` | `Settings` (includes the read-only `effectiveFeatures`) |
 | `workspace_list` | – | `WorkspaceSummary[]` |
 | `workspace_create` | `{ name }` | `WorkspaceSummary` |
 | `workspace_open` | `{ id }` | `WorkspaceManifest` (also starts the watcher, MCP scope, and search sync) |
@@ -154,8 +176,11 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | `tab_delete` | `{ workspaceId, tabId }` (to Trash) | `()` |
 | `board_load` | `{ workspaceId, tabId }` | `BoardFile` |
 | `board_save` | `{ workspaceId, tabId, snapshot, rev }` | `{ rev, savedAt }` |
-| `asset_import` | `{ workspaceId, sourcePath \| bytes, name }` | `AssetRef` (path, kind, size, text?) |
-| `asset_open` | `{ workspaceId, assetPath }` | `()` (opens in the default app) |
+| `link_add` | `{ workspaceId, sourcePath }` or `{ workspaceId, record: { name, kind, path, bookmark, identity } }` (a pasted link record, [07 §4](07-file-import.md)) | `LinkRef` (linkId, kind, name, size, width?, height?, textPath?, status). For an unresolved pasted record, `size` is the record's `identity.size` (last known size). The file is not copied |
+| `link_resolve` | `{ workspaceId, linkIds? }` | `LinkStatus[]` (`ok \| missing \| offline`, current path) |
+| `link_relocate` | `{ workspaceId, linkId, newPath }` | `LinkStatus` (rejects a file of a different kind) |
+| `asset_save` | `{ workspaceId, bytes, name }` | `AssetRef` (a generated file inside the inkboard, e.g. pasted image data) |
+| `asset_open` | `{ workspaceId, target: { linkId } \| { assetPath } }` | `()` (opens in the default app) |
 | `agent_send` | `{ workspaceId, agent, text, context }` | `{ runId }` (stream follows by events) |
 | `agent_stop` | `{ runId }` | `()` |
 | `agent_history` | `{ workspaceId, agent }` | `ChatMessage[]` |
@@ -172,6 +197,7 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 |---|---|
 | `board-changed` | `{ workspaceId, tabId, rev }` |
 | `workspace-changed` | `{ workspaceId }` (tab added or removed externally) |
+| `link-status-changed` | `{ workspaceId, linkId \| assetPath, status }` (a file went missing or came back) |
 | `chat-delta` | `{ runId, kind: text \| tool \| done \| error, … }` |
 | `video-progress` | `{ jobId, step, status, detail }` |
 | `mcp-call` | `{ callId, tool, args }` |
@@ -210,13 +236,21 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 3. Mount `<Tldraw store={…}>` with a key per tab, behind a CSS fade/slide.
 4. Restore the camera from the tab's `instance_page_state`.
 
+### 7.5 Linked and generated files
+
+1. On `workspace_open`, on `board_load`, and whenever the window regains focus, the UI calls `link_resolve` for the links its loaded tabs use. The core re-resolves each link ([07 §2](07-file-import.md)) and updates `links.json` when a file moved.
+2. The watcher covers generated files inside the inkboard folder. A deleted generated file emits `link-status-changed` right away.
+3. Image and file-card shapes read their status from `linkStatusStore`. A `missing` or `offline` status renders the missing-file placeholder ([01 §12.2](01-ux-spec.md)). The mirror is regenerated so agents see it too.
+4. Image bytes reach the webview through `assetStore.ts`: generated files through the asset protocol (`asset://assets/…`), linked files through the core's `inklink://localhost/<linkId>` scheme, which serves only files registered in the open inkboard's `links.json`.
+
 ## 8. Security model
 
 | Surface | Control |
 |---|---|
-| MCP server | Binds `127.0.0.1` only on a random port. A per-launch 256-bit bearer token is required. The `Host` header must be `127.0.0.1:<port>` and the `Origin` header must be absent (DNS-rebinding defense). The server is scoped to the open workspace. All paths are resolved through `paths::safe_join`, which rejects `..`, absolute paths, and symlinks that leave the workspace |
+| MCP server | Started only when the `chat` and `mcpCanvasTools` features are on. Binds `127.0.0.1` only on a random port. A per-launch 256-bit bearer token is required. The `Host` header must be `127.0.0.1:<port>` and the `Origin` header must be absent (DNS-rebinding defense). The server is scoped to the open workspace. All paths are resolved through `paths::safe_join`, which rejects `..`, absolute paths, and symlinks that leave the workspace |
 | Agent processes | cwd = workspace. **Claude:** `--permission-mode acceptEdits` with an explicit `--allowedTools` list and no Bash unless enabled in Settings. **Codex:** `--sandbox workspace-write`, which already confines writes. The environment is passed through, so existing logins work. No secrets are stored by Inkboard |
 | URLs | Only YouTube URLs are accepted, matched by a strict regex on `youtube.com/watch?v=`, `youtu.be/`, and `youtube.com/shorts/` with an 11-character id. The canonical URL is rebuilt from the id before it is passed to yt-dlp |
-| File import | The file is copied into `assets/` with a sanitized name. The original is never modified. Text extraction runs on the copy |
-| Webview | Strict CSP: `default-src 'self'; img-src 'self' asset: blob: data: https://i.ytimg.com; connect-src ipc: http://ipc.localhost`. No remote scripts. External links open in the default browser |
-| Tauri capabilities | Only the needed plugin permissions. `fs` is scoped to the root folder and the app data directory |
+| File links | Dropped files are linked, not copied. Originals are opened read-only and never modified, moved, or deleted. Extracted text and previews are written inside the inkboard folder. `links.json` holds paths and bookmarks for one user on one Mac and is never sent anywhere. It is ordinary workspace content, not a trust boundary: agents and folders added from Finder can edit it, so the core treats it as untrusted input like any other file in the inkboard folder. Before serving or extracting an entry, the core checks that its resolved path is absolute and is a regular file. An entry whose file is over 200 MB is not served through `inklink://` and gets no extraction ([07 §1](07-file-import.md)) |
+| `inklink://` scheme | Serves only a `linkId` that has an entry in the open inkboard's `links.json`, after resolution and the entry checks above. The URL never carries a path. Because `links.json` is editable, a forged entry can point the scheme at any file the user can read. This is an accepted risk for a personal, single-user app: the local agents already have read access beyond the inkboard folder, so a forged entry grants nothing new |
+| Webview | Strict CSP: `default-src 'self'; img-src 'self' asset: inklink: blob: data: https://i.ytimg.com; connect-src ipc: http://ipc.localhost`. No remote scripts. External links open in the default browser |
+| Tauri capabilities | Only the needed plugin permissions. `fs` is scoped to the root folder and the app data directory. Linked files outside the root are read by the core only, never through a widened `fs` scope |

@@ -15,19 +15,27 @@
 | R9 | Agent permission prompts block non-interactive runs | Medium | Medium | Explicit `--permission-mode` and `--allowedTools` for Claude. `--sandbox workspace-write` for Codex. A blocked tool surfaces as an error bubble naming the permission |
 | R10 | A Finder-launched app has a minimal PATH, so the CLIs are not found | High | Medium | Resolve the login-shell PATH at startup plus a fallback search list |
 | R11 | iCloud Drive as the root delays file materialization | Low | Low | The watcher tolerates late files. Open shows a placeholder until the download finishes |
-| R12 | Large boards slow down WKWebView | Low | Medium | tldraw culling. Performance budgets in Phase 6 |
+| R12 | Large boards slow down WKWebView | Low | Medium | tldraw culling. Memory and speed smoke in every fast-tier run, soak tier before release ([09 §5](09-testing.md)) |
 | R13 | ffmpeg static build licensing (GPL) | Low | Low | Personal use only, no distribution |
+| R14 | Linked files break when the user moves an inkboard to another Mac, copies files across volumes, or cleans up Downloads | Medium | Medium | Bookmark plus path plus file identity, and `relPath` for files inside the inkboard ([07 §2](07-file-import.md)). A missing file never blocks a tab: the item shows "deleted or moved" with Locate… and Remove. Spike F1 |
+| R15 | Bookmark and `fsgetpath` APIs are awkward from Rust | Medium | Low | Spike F1. Keep them behind a trait in `links/bookmark.rs`. Fallback: path plus identity only, which still detects missing files |
+| R16 | Feature-flag combinations multiply test time | Medium | Medium | Dependency rules plus a linear matrix (all on, all off, each off alone). The 9 states run in parallel in the fast tier ([09 §4](09-testing.md)) |
+| R17 | Memory leaks in long sessions (store cache, TipTap editors, listeners, child processes) | Medium | Medium | Bounded store cache. Memory bounds asserted in the fast tier and a 60 min soak run before release ([09 §5](09-testing.md)) |
+| R18 | The design system's visuals conflict with functional constraints (sheet metrics, legibility of ink, region sizes at the minimum window) | Low | Medium | The handoff table in [01 §1.2](01-ux-spec.md) lists what the design must keep. E2E asserts behavior, not pixels, so visuals can change freely |
+| R19 | Memory and timing measurements are too noisy to enforce in a quick run | Medium | Medium | Spike P1. GC before heap reads, minimum of several samples, 2× latency tolerance in the fast tier, real budgets in soak |
 
 ## Open questions to settle during Phase 0 (defaults chosen)
 
 | # | Question | Default if not decided |
 |---|---|---|
 | Q1 | Should agents be allowed to run shell commands? | Off. Toggle in Settings → General |
-| Q2 | Should chat history be visible across agents (one shared thread) or separate per agent? | Separate per agent, per workspace |
-| Q3 | Should the Hand font be Caveat or another OFL handwriting font? | Caveat |
+| Q2 | Should chat history be visible across agents (one shared thread) or separate per agent? | Separate per agent, per inkboard |
+| Q3 | Should the Hand font be Caveat or another OFL handwriting font? | Decided by the design system. Caveat is the placeholder |
 | Q4 | Should whisper use the `base.en` or `small.en` model (quality vs. a 466 MB download)? | `base.en`. Model choice in settings later |
-| Q5 | Should notes generation default to the workspace's default agent or always Claude? | The workspace default agent |
+| Q5 | Should notes generation default to the inkboard's default agent or always Claude? | The inkboard default agent |
 | Q6 | When a sheet is resized smaller, should text stay visually scaled (current plan) or reflow? | Scaled (the page is a page) |
+| Q7 | Should the app offer to copy a linked file into the inkboard (for example before moving the inkboard to another Mac)? | No in v1. Files are linked only; a missing file is relocated with Locate… |
+| Q8 | Should feature flags apply live instead of on the next launch? | Next launch. It keeps every session in one known flag state |
 
 ## Verified facts (as of 2026-10-21, target Mac)
 

@@ -7,7 +7,8 @@
   key={tabId}
   store={store}                       // from storeCache, created via createTLStore + loadSnapshot
   licenseKey={TLDRAW_LICENSE_KEY}     // non-commercial key, from build env
-  shapeUtils={customShapeUtils}       // SheetShapeUtil, FileCardShapeUtil
+  shapeUtils={customShapeUtils}       // SheetShapeUtil, FileCardShapeUtil, InkImageShapeUtil (replaces image)
+  assets={inkAssetStore}              // resolves asset:// and inklink:// sources (02 §7.5)
   overrides={uiOverrides(keymap)}     // tool kbd shortcuts, action shortcuts
   components={{
     Background: BoardBackground,      // color + dots/grid/plain from workspace.json
@@ -25,7 +26,7 @@ Phase 0 verifies the exact prop names against the pinned tldraw 5.x API: `textOp
 ### `onEditorMount`
 
 - `editor.user.updateUserPreferences({ isSnapMode: true })` turns on snapping to other items.
-- Set the default style for new shapes: `editor.setStyleForNextShapes(DefaultColorStyle, 'black')`. Map Inkboard's 5 ink colors to tldraw colors: black, red, blue, green, orange. If the exact hex values are required, override `DefaultColorThemePalette` once at startup.
+- Set the default style for new shapes: `editor.setStyleForNextShapes(DefaultColorStyle, 'black')`. Map Inkboard's 5 ink colors to tldraw colors: black, red, blue, green, orange. Documents store only these names. Override `DefaultColorThemePalette` once at startup with the values from the design-system tokens, so a palette change never touches stored data.
 - Restore the camera saved in the tab, otherwise zoom to fit the first sheet at 100 %.
 - Register `editor.sideEffects` handlers for sheet chains (§3.5) and for selection context (chat chips).
 
@@ -75,7 +76,7 @@ Inkboard renders its own minimal chrome (`Toolbar`, `ZoomControl`, `ContextMenu`
 - `getGeometry`: a `Rectangle2d` of `w × w·(1056/816)`.
 - `component` renders an `HTMLContainer`, with `pointerEvents: all` for the writing area:
   - An inner `.paper` div of 816 × 1056 is scaled with `transform: scale(w/816)` from the top-left, so resizing scales the page uniformly and never reflows text.
-  - **Lines:** `background-image: repeating-linear-gradient(to bottom, transparent 0 15px, #d6e4f5 15px 16px)`.
+  - **Lines:** `background-image: repeating-linear-gradient(to bottom, transparent 0 15px, var(--sheet-rule) 15px 16px)`. The 16px pitch is fixed; the color token comes from the design system.
   - **Padding:** `96px 96px 64px`.
   - A page label at the bottom right.
   - An optional caption above the sheet.
@@ -88,7 +89,7 @@ Inkboard renders its own minimal chrome (`Toolbar`, `ZoomControl`, `ContextMenu`
   | `h2` | 17px | 32px |
 
   Lists use 20px padding. Bullet styles cycle by level.
-- `canResize: true`. `isAspectRatioLocked: true`, enforced in `onResize` with a minimum width of 240.
+- `canResize: true`. `isAspectRatioLocked: true`, enforced in `onResize` with a minimum width of 240. Resizing one sheet of a chain applies the same width to every sheet in the chain (§10).
 - `indicator` draws a rect for the selection outline.
 - `toSvg` renders lines and text for PNG/PDF export (see §6).
 
@@ -171,33 +172,36 @@ StarterKit's own markdown rules (for example `>` for blockquote and backticks) a
 
 ### 3.6 Font per sheet
 
-`props.font` maps to `font-family`:
+`props.font` maps to a design-system font token. The faces below are placeholders; the design system may replace them as long as each fits the 16px line pitch and bundled fonts use an open license.
 
-| Value | Font stack |
-|---|---|
-| `sans` | `-apple-system, "SF Pro Text", system-ui` |
-| `serif` | `"New York", "Iowan Old Style", Georgia, serif` |
-| `hand` | bundled **Caveat**, shipped in `resources/fonts` (OFL license) |
+| Value | Token | Placeholder face |
+|---|---|---|
+| `sans` | `--font-sheet-sans` | `-apple-system, "SF Pro Text", system-ui` |
+| `serif` | `--font-sheet-serif` | `"New York", "Iowan Old Style", Georgia, serif` |
+| `hand` | `--font-sheet-hand` | bundled **Caveat** in `resources/fonts` (OFL) |
 
 ## 4. File card shape (`FileCardShapeUtil`)
 
-- A 240 × 64 default card showing a badge (`PDF` in red, `DOCX` in blue, `FILE` in gray), the name with ellipsis, and `size · text readable by chat`.
-- It resizes freely (minimum 160 × 48). Double-click calls `asset_open`.
+- A 240 × 64 default card showing a type badge (`PDF`, `DOCX`, or `FILE`; badge colors from the design system), the name with ellipsis, and `size · text readable by chat`.
+- `props.ref` points at a linked file or a generated asset ([03 §5](03-data-model.md)). Double-click calls `asset_open` with that target.
+- It resizes freely (minimum 160 × 48, §10). When its file is missing it renders the placeholder in §11.
 - v1.1: show a `qlmanage` thumbnail when the card is taller than 160px.
 
 ## 5. Board background (`background.tsx`)
 
-The `Background` component paints `workspace.board.background`. The pattern is drawn in page space so it zooms with the canvas:
+The `Background` component paints the color the design system assigns to the preset id in `workspace.board.background`. The pattern is drawn in page space so it zooms with the canvas:
 
 | Pattern | Drawing |
 |---|---|
-| `dots` | radial dots every 20px, colored `#dcdcd8` (or `#333336` in dark chrome) |
-| `grid` | 1px lines every 20px |
+| `dots` | radial dots (size, spacing, and color from tokens; placeholder 20px spacing) |
+| `grid` | thin lines (weight, spacing, and color from tokens; placeholder 20px spacing) |
 | `plain` | nothing |
 
-It uses a CSS background on the canvas container, with `background-position` and `background-size` derived from the camera (`x`, `y`, `z`) so the pattern stays aligned while panning and zooming. In dark mode the user's chosen color is kept, because the sheets are paper.
+It uses a CSS background on the canvas container, with `background-position` and `background-size` derived from the camera (`x`, `y`, `z`) so the pattern stays aligned while panning and zooming. The design system decides whether a preset changes in dark chrome; sheets always read as paper.
 
 ## 6. Export
+
+Available only when the `export` feature is on ([09 §4](09-testing.md)). A missing image exports as its placeholder.
 
 - **PNG:** `editor.toImage(shapeIds, { format: 'png', scale: 2, background: true })`.
 - **PDF:** each sheet in tab order becomes one Letter page.
@@ -208,15 +212,16 @@ It uses a CSS background on the canvas container, with `background-position` and
 
 ## 7. Drag and drop and paste (`dropFiles.ts`)
 
+- Registered only when the `fileImport` feature is on. With it off, drops and file pastes do nothing and no drop zone appears.
 - tldraw's external content handlers are overridden with `editor.registerExternalContentHandler('files', handler)`. The handler:
-  1. Calls `asset_import` for each file (the core copies the file into `assets/` and extracts text).
-  2. Creates an `image` shape (with an asset record whose `src` is `asset://…`) or a `filecard` shape at the drop point, cascading 28px per file.
+  1. Calls `link_add` for each file that has a path. The core records a link and extracts text into the inkboard; the file is not copied ([07](07-file-import.md)). Image data without a path (a screenshot) goes to `asset_save` instead and becomes a generated file.
+  2. Creates an `image` shape (with an asset record whose `src` is `inklink://<linkId>` or `asset://assets/pasted/…`) or a `filecard` shape at the drop point, cascading 28px per file.
 - **Accepted types:**
   - Images: `png`, `jpg`, `jpeg`, `gif`, `webp`, `heic` (HEIC is converted to JPEG by the core using `sips`).
   - Documents: `pdf`, `docx`, `doc`.
   - Other files become a generic card.
-- The size limit is 200 MB per file, which is rejected with a toast.
-- Pasting text from outside goes to the focused editor. Pasting tldraw content from another tab or workspace works through tldraw's own clipboard format. Phase 0 test T3 verifies cross-tab paste between separate stores.
+- Linking has no size limit. Files over 200 MB get no extraction and are not served through `inklink://`: an image shows a "Too large to display" state, and a card reads "too large to read" instead of "text readable by chat" and still opens with `asset_open`.
+- Pasting text from outside goes to the focused editor. Pasting tldraw content from another tab or inkboard works through tldraw's own clipboard format. Phase 0 spike S4 verifies cross-tab paste between separate stores. For linked items the clipboard payload also carries the source link record (`name`, `kind`, `path`, `bookmark`, `identity`). A paste into another inkboard calls `link_add { workspaceId, record }` in the target for each linked item, rewrites the pasted `ref.linkId`, `textPath`, and `inklink://` asset `src` to the returned link, and copies generated files ([07 §4](07-file-import.md)).
 
 ## 8. Undo and redo
 
@@ -230,8 +235,35 @@ It uses a CSS background on the canvas container, with `background-position` and
 
 | Metric | Budget |
 |---|---|
-| Tab switch (cached) | < 100 ms to first paint, plus a 220 ms animation |
+| Tab switch (cached) | < 100 ms to first paint, plus the design system's transition (at most 300 ms) |
 | Tab switch (cold, 2 MB file) | < 400 ms |
 | Typing latency in a sheet | < 16 ms per keystroke with 5 sheets in a chain |
 | Save of a 2 MB snapshot | < 50 ms (off the main thread in the core) |
 | Pinch zoom | 60 fps with 2,000 shapes |
+
+Memory and startup budgets, and how every budget here is measured and enforced, are in [09 §5](09-testing.md).
+
+## 10. Resize rules (`canvas/resizePolicy.ts`)
+
+The behavior is specified in [01 §7.1](01-ux-spec.md). The implementation keeps it in one place:
+
+- `resizePolicy.ts` exports one policy per shape type: `{ handles, aspect: 'locked' | 'free', content: 'scale' | 'reflow' | 'layout', min: { w, h } }`. Each shape util's `onResize` and `isAspectRatioLocked` read from it, and so does the MCP `update_shape` handler, so agents and the pointer obey the same rules.
+- Every registered shape util must have `canResize: () => true` and a policy entry. A unit test walks `customShapeUtils` plus the built-in utils in use and fails if any type lacks either, so a new item type cannot ship unresizable.
+- **Sheet:** `isAspectRatioLocked: true`. `onResize` clamps `w ≥ 240`. A side effect then sets the same `w` on every sheet in the chain and moves each following sheet to `previous.y + previous.h + 40 · (w / 816)`, inside the same `editor.run` so it is one undo step.
+- **Text:** tldraw's text shape already scales from corners (`scale` prop) and changes wrap width from the side handles (`autoSize: false`). Keep that, with a minimum width of 32px.
+- **Geo:** tldraw resize; the label's font size is unchanged and it rewraps. Minimum 24 × 24.
+- **Arrow:** tldraw handles endpoints and bindings. Selection-box resize scales unbound points only. Minimum length 24px.
+- **Draw:** scale the points; keep the `size` style, so the stroke weight does not change. Minimum 8px on the longer side.
+- **Image** (`InkImageShapeUtil`): free, Shift locks. The asset file is never resampled.
+- **File card:** free. Below the size that fits all details, hide the details line, then truncate the name.
+- **Group and multi-selection:** tldraw scales children proportionally. Each child's policy is then applied, so sheets stay Letter and minimums hold.
+- Shift locks the aspect ratio for every `free` policy; tldraw provides this during resize.
+
+## 11. Missing-file rendering (`shapes/missing/`)
+
+- `linkStatusStore.ts` holds the status of every link and generated asset in the open inkboard, filled by `link_resolve` and `link-status-changed` ([02 §7.5](02-architecture.md)).
+- `InkImageShapeUtil` and `FileCardShapeUtil` read that store. For `missing` or `offline` they render `MissingFilePlaceholder` inside the shape's own bounds instead of the content. The shape record is unchanged, so the item keeps its position, size, bindings, and history.
+- The placeholder shows the file name, the reason ("Item deleted or moved" with the last known location, or "On a drive that isn't connected"), and the **Locate…** and **Remove** actions. Below 160 × 64 it shows an icon and the name only, and the actions move to the context menu ([01 §12.2](01-ux-spec.md)).
+- **Locate…** opens the `dialog` plugin's file picker in the last known folder (if it still exists) and calls `link_relocate`. For a missing generated file, Locate… links the chosen file instead, turning the item's `ref` into a link.
+- **Remove** calls `editor.deleteShapes` as one history mark.
+- The placeholder is the item's look in PNG and PDF export too.

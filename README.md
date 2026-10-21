@@ -6,7 +6,9 @@ Inkboard is a minimal macOS notebook built on an endless canvas, in the spirit o
 - Freehand ink, vector shapes, arrows, images, and PDF/Word file cards.
 - Notes generated from YouTube videos (transcript plus keyframes).
 
-Everything lives as plain files in a local folder. A chat panel sends messages to **Claude Code** or **Codex**. Both run inside the current workspace, read its files, and draw diagrams on the canvas through a local MCP server.
+Each inkboard the user creates is one plain folder on disk, with a flat list of tabs inside it. Files Inkboard generates are saved in that folder. Files the user drops in stay where they are and are linked; if one goes missing, the board shows it as deleted or moved. A chat panel sends messages to **Claude Code** or **Codex**. Both run inside the current inkboard folder, read its files, and draw diagrams on the canvas through a local MCP server.
+
+The visual design comes from a design system built with Claude Design. This plan fixes behavior, not looks.
 
 > **Status: planning.** This repository currently contains only the implementation plan. No application code exists yet.
 
@@ -26,14 +28,14 @@ Read the documents in order. Each one is self-contained enough to implement its 
 | # | Document | Covers |
 |---|---|---|
 | 00 | [Overview](docs/00-overview.md) | Goals, non-goals, every product decision made so far |
-| 01 | [UX specification](docs/01-ux-spec.md) | Window, toolbar, keys, sheets, typing, menus, settings, every interaction |
+| 01 | [UX specification](docs/01-ux-spec.md) | Design handoff (required vs. design-system owned), window, inkboards and tabs, toolbar, keys, resizing, sheets, typing, missing files, menus, settings |
 | 02 | [Architecture](docs/02-architecture.md) | Layers, processes, modules, repository layout, IPC |
-| 03 | [Data model](docs/03-data-model.md) | On-disk layout and every file schema |
-| 04 | [Canvas and editor](docs/04-canvas-and-editor.md) | tldraw setup, custom shapes, lined sheets, rich text, Docs-style typing |
+| 03 | [Data model](docs/03-data-model.md) | On-disk layout (one folder per inkboard), generated vs. linked files, every file schema |
+| 04 | [Canvas and editor](docs/04-canvas-and-editor.md) | tldraw setup, custom shapes, lined sheets, rich text, Docs-style typing, resize rules, missing-file rendering |
 | 05 | [Agents and MCP](docs/05-agents-and-mcp.md) | Chat panel, Claude Code and Codex drivers, MCP tools, diagram generation |
 | 06 | [YouTube import](docs/06-video-import.md) | yt-dlp, transcript, whisper fallback, keyframes, generated notes |
-| 07 | [File import](docs/07-file-import.md) | Drag and drop of images, PDF, and Word files |
+| 07 | [File import](docs/07-file-import.md) | Drag and drop and paste of images, PDF, and Word files; linking in place, re-resolving, missing files |
 | 08 | [Mac setup, build, distribution](docs/08-mac-setup-build-distribution.md) | Toolchain, sidecar binaries, unsigned build, install |
-| 09 | [Testing](docs/09-testing.md) | Unit, integration, and end-to-end strategy, plus the release checklist |
+| 09 | [Testing](docs/09-testing.md) | Unit, integration, end-to-end, feature-flag matrix, memory and speed tests, test tiers, code review, release checklist |
 | 10 | [Roadmap](docs/10-roadmap.md) | Phases, task breakdown, acceptance criteria |
 | 11 | [Risks and open questions](docs/11-risks-and-open-questions.md) | Known risks, mitigations, and items to verify in Phase 0 |

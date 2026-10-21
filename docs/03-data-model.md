@@ -1,6 +1,6 @@
 # 03 · Data model
 
-All persistent data is plain files. JSON files carry a `version` field. Migrations run on load, and the old file is first copied to `.inkboard/migrations/`.
+All persistent data is plain files. Each inkboard the user creates is exactly one folder under the root (a *workspace* in code and in file names such as `workspace.json`). JSON files carry a `version` field. Migrations run on load, and the old file is first copied to `.inkboard/migrations/`.
 
 ## 1. Locations
 
@@ -17,22 +17,22 @@ All persistent data is plain files. JSON files carry a `version` field. Migratio
 ## 2. Root folder layout
 
 ```
-~/Notes/
-  Physics 101/                       # workspace folder (name = workspace name)
-    workspace.json
-    AGENTS.md                        # how agents work with this workspace (generated, editable)
+~/Notes/                             # root folder: one subfolder per inkboard, nothing else
+  Physics 101/                       # one inkboard = one folder (name = inkboard name)
+    workspace.json                   # inkboard manifest: tab list, board settings
+    links.json                       # references to user files elsewhere on the Mac (§10)
+    AGENTS.md                        # how agents work with this inkboard (generated, editable)
     CLAUDE.md                        # one line: @AGENTS.md
-    tabs/
+    tabs/                            # flat list of tabs, one file each
       lecture-1.board.json           # tldraw document snapshot + metadata
       lecture-1.md                   # generated mirror (do not edit)
       video-entropy-explained.board.json
       video-entropy-explained.md
-    assets/
-      img-2026-10-21-1f3a.png
-      lecture-slides.pdf
-      lecture-slides.pdf.txt         # extracted text for agents
-      essay-draft.docx
-      essay-draft.docx.txt
+    assets/                          # files Inkboard generated (never user originals)
+      pasted/img-2026-10-21-1f3a.png # image data pasted from the clipboard
+      converted/l_7d21.jpg           # display copy of a linked HEIC image
+      text/l_3f2a.txt                # extracted text of a linked PDF/DOCX, for agents
+      previews/l_9c1e.jpg            # downscaled copy of a linked image, for agents
     videos/
       dQw4w9WgXcQ/
         meta.json
@@ -50,7 +50,9 @@ All persistent data is plain files. JSON files carry a `version` field. Migratio
       migrations/
 ```
 
-Workspace and tab names may contain any characters except `/` and `:`. Slugs are lowercase ASCII with `-` and are unique within a workspace (`-2`, `-3` on collision). Renaming a tab never renames its file, so paths that agents reference stay valid.
+**Generated vs. linked.** Every file Inkboard creates is generated and lives inside the inkboard folder: tab files, mirrors, `assets/`, `videos/`, and `.inkboard/`. Files the user drops or pastes from elsewhere are **linked**: they stay where they are, and the inkboard records them in `links.json`. Deleting an inkboard's linked item never touches the original.
+
+Inkboard and tab names may contain any characters except `/` and `:`. Slugs are lowercase ASCII with `-` and are unique within a workspace (`-2`, `-3` on collision). Renaming a tab never renames its file, so paths that agents reference stay valid.
 
 ## 3. `settings.json`
 
@@ -63,16 +65,20 @@ Workspace and tab names may contain any characters except `/` and `:`. Slugs are
   "defaultAgent": "claude",
   "allowAgentShell": false,
   "keymap": { "select": "v", "pen": "p", "eraser": "e", "text": "t", "shape": "s", "arrow": "a", "sheet": "l" },
-  "inkColors": ["#1d1d1f", "#d64545", "#3366cc", "#2e8b57", "#e0892b"],
+  "features": { "search": false },
   "whisperModel": "base.en",
   "ytDlpAutoUpdate": true
 }
 ```
 
+- `features` holds only overrides. The effective set is the build-time defaults in `config/features.json`, then these overrides, then the dependency rules ([09 §4](09-testing.md)). Keys: `chat`, `mcpCanvasTools`, `youtubeImport`, `whisperFallback`, `fileImport`, `search`, `export`. Changes apply on the next launch.
+- Ink, highlight, and background colors are not stored as hex values anywhere. Documents store color names (`black`, `red`, …) and preset ids, and the design system maps them to values.
+
 Validation:
 
 - `rootFolder` must be an existing, writable directory.
 - Keymap values are single letters a–z, and they must be unique.
+- Unknown `features` keys are ignored and logged. Non-boolean values fall back to the default.
 - Invalid values fall back to the defaults, and the problem is logged.
 
 ## 4. `workspace.json`
@@ -88,12 +94,12 @@ Validation:
     { "id": "t_2b9e", "title": "Formulas", "file": "tabs/formulas.board.json" }
   ],
   "lastTabId": "t_8c1d",
-  "board": { "background": "#fbfbfa", "pattern": "dots" },
+  "board": { "background": "bg-1", "pattern": "dots" },
   "agent": "claude"
 }
 ```
 
-`pattern` is one of `dots | grid | plain`. The order of `tabs` is the sidebar order.
+`background` is one of the preset ids `bg-1` … `bg-5`, whose colors come from the design system. `pattern` is one of `dots | grid | plain`. The order of `tabs` is the sidebar order. `tabs` is never empty.
 
 ## 5. Tab file `tabs/<slug>.board.json`
 
@@ -108,7 +114,11 @@ Validation:
 ```
 
 - `tldraw` is `getSnapshot(editor.store).document`, which holds the store records and the schema. Load it with `loadSnapshot`. tldraw's own schema migrations handle upgrades of tldraw itself.
-- **Assets.** Image assets use `src: "asset://assets/<file>"`. The UI resolves this through Tauri's asset protocol to the workspace's `assets/` folder. Images are never embedded as base64.
+- **Image sources.** An image asset record's `src` is either:
+  - `asset://assets/<path>` for a generated file inside the inkboard (for example `asset://assets/pasted/img-….png`), or a workspace-relative generated file such as a keyframe (`asset://videos/<id>/frames/00-12-40.jpg`), or
+  - `inklink://<linkId>` for a linked file ([§10](#10-linked-files-linksjson)).
+
+  The UI's `TLAssetStore` resolves both ([02 §7.5](02-architecture.md)). Images are never embedded as base64.
 
 ### Custom shape records
 
@@ -116,7 +126,7 @@ Validation:
 
 ```ts
 props: {
-  w: number            // rendered width; height = w * 1056/816
+  w: number            // rendered width; height = w * 1056/816; min 240
   chainId: string      // sheets that flow into each other
   index: number        // 0 = first sheet in the chain
   font: 'sans' | 'serif' | 'hand'
@@ -129,14 +139,17 @@ props: {
 
 ```ts
 props: {
-  w: number, h: number
+  w: number, h: number // min 160 × 48
   kind: 'pdf' | 'docx' | 'other'
-  name: string
-  path: string         // "assets/lecture-slides.pdf"
-  size: number         // bytes
-  textPath?: string    // "assets/lecture-slides.pdf.txt"
+  name: string         // display name at the time it was added
+  ref: { type: 'link', linkId: string }       // "l_3f2a", a file elsewhere on the Mac (§10)
+     | { type: 'asset', path: string }        // a generated file inside the inkboard
+  size: number         // bytes, last known
+  textPath?: string    // "assets/text/l_3f2a.txt"
 }
 ```
+
+**Missing state.** Whether a file is missing is not stored in the shape. It is derived at runtime from link resolution (§10) or the existence of the generated file, so a file that comes back recovers with no edit to the tab.
 
 Built-in tldraw shapes used:
 
@@ -144,7 +157,10 @@ Built-in tldraw shapes used:
 - `geo`: `ellipse`, `rectangle`, `diamond`, `triangle`.
 - `arrow`: with bindings.
 - `text`: rich text.
-- `image`: images.
+- `image`: images, rendered by `InkImageShapeUtil` so it can show the missing-file placeholder.
+- `group`: groups, including diagrams an agent groups.
+
+Every shape type, built-in or custom, is resizable with the rules in [01 §7.1](01-ux-spec.md).
 
 ## 6. Mirror `tabs/<slug>.md`
 
@@ -171,8 +187,11 @@ The mirror is generated on every save and is read-only for humans and agents. It
 - (text:t1) "remember units!"
 
 ## Images and files
-- (image:i1) assets/img-2026-10-21-1f3a.png 240×160
-- (filecard:f1) assets/lecture-slides.pdf (text: assets/lecture-slides.pdf.txt)
+- (image:i1) generated assets/pasted/img-2026-10-21-1f3a.png 240×160
+- (image:i2) linked ~/Pictures/carnot.png 320×200 (preview: assets/previews/l_9c1e.jpg)
+- (filecard:f1) linked ~/Documents/lecture-slides.pdf (text: assets/text/l_3f2a.txt)
+- (filecard:f2) MISSING (deleted or moved) essay-draft.docx · last seen ~/Downloads/essay-draft.docx
+- (image:i3) MISSING (drive not connected) scan.png · last seen /Volumes/USB/scan.png
 
 ## Ink
 - 3 freehand strokes (not transcribed)
@@ -193,7 +212,11 @@ Rich text to Markdown rules:
 
 Indentation is 2 spaces per nesting level. Colors and sizes are dropped.
 
+Paths under the home folder are written with `~`. A missing item keeps its line, marked `MISSING` with the reason, so agents never cite a file that is gone.
+
 ## 7. Videos
+
+Everything under `videos/<id>/` is generated by the import and stays inside the inkboard folder.
 
 **`videos/<id>/meta.json`**
 
@@ -247,3 +270,47 @@ Each line is one message:
 
 - Backups go to `.inkboard/history/<slug>/`: on the first save after opening, every 10 minutes while editing, and before any external merge. The last 20 per tab are kept.
 - A corrupt tab file (failed parse) is renamed `*.corrupt-<ts>.json`, and the UI offers to restore the newest backup.
+- A missing linked or generated file never blocks loading a tab. Its items render as placeholders ([01 §12.2](01-ux-spec.md)).
+
+## 10. Linked files `links.json`
+
+One file per inkboard. It maps a `linkId` to a file the user brought in from elsewhere on the Mac. Shapes reference the `linkId`, so one file used by several items, on several tabs, is resolved once.
+
+```json
+{
+  "version": 1,
+  "links": {
+    "l_3f2a": {
+      "name": "lecture-slides.pdf",
+      "kind": "pdf",
+      "path": "/Users/me/Documents/lecture-slides.pdf",
+      "relPath": null,
+      "bookmark": "<base64 NSURL bookmark data>",
+      "identity": { "volumeUuid": "6A1B…", "fileId": 31457280, "size": 482113, "mtime": "2026-10-20T18:02:11Z" },
+      "derived": { "text": "assets/text/l_3f2a.txt" },
+      "status": "ok",
+      "addedAt": "2026-10-21T09:12:00Z",
+      "resolvedAt": "2026-10-21T10:03:00Z"
+    }
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `kind` | `image`, `pdf`, `docx`, or `other`, from magic bytes |
+| `path` | Absolute path at the last successful resolution |
+| `relPath` | Set when the file is inside the inkboard folder, so the link survives moving the whole folder |
+| `bookmark` | macOS bookmark data (`NSURL bookmarkDataWithOptions`, not security-scoped because the app is not sandboxed). Tracks the file across moves and renames on the same volume |
+| `identity` | Volume UUID, file id (inode), size, and modification time. Used as a fallback lookup and to detect content changes |
+| `derived` | Generated files made from the original (`text`, `preview`, `converted`), all inside `assets/` |
+| `status` | `ok`, `missing`, or `offline` (the volume is not mounted), as of `resolvedAt`. Used by the mirror; the UI always re-resolves |
+
+Rules:
+
+- Resolution order and recovery are defined in [07 §2](07-file-import.md).
+- When a file is found at a new location, `path`, `bookmark`, and `identity` are updated.
+- When `size` or `mtime` changed, the derived files are regenerated.
+- Entries no item references any more are kept, together with their derived files, so a tab restored from the Trash, a restored backup, or an undo still finds its links. Only "Clean up unused assets" (v1.1) removes them ([07 §6](07-file-import.md)).
+- Pasting a linked item into another inkboard goes through `link_add` in the target with the source link record carried on the clipboard: the same file (volume and file id) reuses the target's existing `linkId`, otherwise a new `linkId` is created, and derived files are generated inside the target ([07 §4](07-file-import.md)).
+- `links.json` is ordinary workspace content and is treated as untrusted input like any other file in the inkboard folder: agents and folders added from Finder can edit it. Before serving an entry through `inklink://` or extracting from it, the core checks that the resolved path is absolute and is a regular file. An entry whose file is over 200 MB is not served through `inklink://` and gets no extraction ([07 §1](07-file-import.md)). A forged entry can still point at any file the user can read; that risk is accepted for this personal, single-user app because the local agents already have read access beyond the inkboard folder ([02 §8](02-architecture.md)).
