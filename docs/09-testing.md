@@ -16,8 +16,8 @@ Every change passes the **fast tier** (§5.4), which includes the feature-flag m
 | `mirror` | TipTap JSON → Markdown for every mark and node (golden files). Shapes, arrows, generated and linked files, and `MISSING` lines with each reason |
 | `watcher` | A self-write is ignored by its hash. External changes emit once after debounce. A deleted generated file emits `link-status-changed` |
 | `features` | Defaults load from `config/features.json`. Overrides apply. Unknown keys and non-boolean values are ignored. Dependency rules (`chat` off forces `mcpCanvasTools` off; `youtubeImport` off forces `whisperFallback` off). `require()` returns `feature_disabled` |
-| `links` | Bookmark create and resolve (behind a trait, with a fake for unit tests). Resolution order: `relPath` → bookmark → path → file id → `missing`/`offline`. Path updated after a move. Stale bookmark refreshed. Derived files regenerated when size or mtime change. Same file linked twice reuses the `linkId`. Pruning of unreferenced entries. `link_relocate` rejects a different kind |
-| `links::protocol` | `inklink://` serves a registered, resolved link. Unknown ids, path-like ids, and missing files return 404 |
+| `links` | Bookmark create and resolve (behind a trait, with a fake for unit tests). Resolution order: `relPath` → bookmark → path → file id → `missing`/`offline`. Path updated after a move. Stale bookmark refreshed. Derived files regenerated when size or mtime change. Same file linked twice reuses the `linkId`. Unreferenced entries and their derived files are kept when the inkboard opens, so a restored tab resolves its links. Entries over 200 MB are neither served nor extracted. `link_relocate` rejects a different kind |
+| `links::protocol` | `inklink://` serves a registered, resolved link. Unknown ids, path-like ids, missing files, entries that are not absolute paths or not regular files, and files over 200 MB are refused |
 | `agents::claude` / `codex` | Parse recorded JSONL fixtures into the expected events. Unknown event types are ignored. Session id extraction. Argv construction for first and resumed runs, with and without the shell setting, with and without `mcpCanvasTools` |
 | `mcp::auth` | Missing or wrong token → 401. Wrong Host → 403. Origin present → 403 |
 | `mcp::tools` | Schema validation errors for each tool. `add_diagram` limits. Tool registration per feature state. `place_image` rejects paths outside the inkboard and reports a missing file |
@@ -71,7 +71,7 @@ Tauri's WebDriver does not support macOS. E2E therefore runs the **UI in Chromiu
 | Tools and keys | V/P/E/T/S/A/L switch tools. S cycles shapes. 1–5 change color. Keys are inert while typing |
 | Items | Draw, move, delete. Undo and redo through the buttons and ⌘Z / ⌘⇧Z |
 | Resize | One case per item type in [01 §7.1](01-ux-spec.md): sheet keeps Letter ratio and its text does not reflow, chain resizes together, text box reflows from a side handle and scales from a corner, shape, arrow, stroke, image, file card, missing-file placeholder, group, and a multi-selection holding an agent diagram. Shift locks the ratio. Minimums clamp. One undo reverts each resize |
-| Clipboard | Copy in tab A, paste in tab B. Paste a linked image into another inkboard (link registered there). Duplicate. Right-click menu |
+| Clipboard | Copy in tab A, paste in tab B. Paste a linked image and a linked PDF card into another inkboard: the target reuses its existing link for the same file or creates a new `linkId`, never the source's id, and the target's `assets/` gets the preview and extracted text. Duplicate. Right-click menu |
 | Tabs | Create, inline rename (Enter, Esc), right-click delete (confirm), deleting the last tab leaves "Untitled", ⌘1–9, transition class applied |
 | Inkboards | New inkboard creates one folder with "Tab 1". Duplicate name rejected. Switch, chat note |
 | Chat | Send, stream renders, activity line, stop, collapse and reopen control, ⌘J |
@@ -106,7 +106,7 @@ Optional features sit behind flags so each can be built, tested, and shipped on 
 
 ### 4.2 Flag states under test
 
-Nine states: **all on**, **all off**, and **each flag off alone** (seven). Dependency rules make other combinations equivalent to one of these, so the matrix stays linear in the number of flags. A new flag adds one state.
+Nine states: **all on**, **all off**, and **each flag off alone** (seven). This is a deliberate linear sample, not complete coverage: it proves each feature works on and off on its own, but pairwise combinations (for example `chat` off together with `fileImport` off) are not exercised. Dependency rules only collapse the children of a parent that is off. The matrix stays linear in the number of flags, and a new flag adds one state.
 
 ### 4.3 What runs per state
 
@@ -192,7 +192,7 @@ Code review is a **required step for every change**, together with the fast tier
 - [ ] Behavior matches the spec document for the area. The doc is updated in the same change if behavior changed.
 - [ ] Tests were written first and cover the change, including both flag states for gated code (§4).
 - [ ] The fast tier passes, including the memory and speed smoke (§5).
-- [ ] No visual literals in UI code: colors, sizes, radii, shadows, and motion come from design tokens ([01 §1](01-ux-spec.md)).
+- [ ] No visual literals in UI code: colors, sizes, radii, shadows, and motion come from design tokens ([01 §1](01-ux-spec.md)). Functional constants the spec requires (sheet metrics, default item sizes, cascade, resize minimums) come from `src/app/constants.ts`, not inline literals.
 - [ ] New item types declare a resize policy ([04 §10](04-canvas-and-editor.md)).
 - [ ] Generated files go inside the inkboard folder. User files are linked, never copied or modified ([07](07-file-import.md)).
 - [ ] Missing files are handled wherever a file is read (no crash, placeholder or readable error).
@@ -208,7 +208,7 @@ Run `/security-review` and the `security-reviewer` agent when a change touches:
 | Area | What to check |
 |---|---|
 | MCP server and tools | Token auth, Host and Origin checks, localhost binding, input schemas, inkboard scoping, `place_image` path confinement |
-| File access | `paths::safe_join`, link resolution, the `inklink://` scheme (serves registered links only, after the entry checks), `links.json` parsing as untrusted input, Tauri `fs` and asset scopes, CSP |
+| File access | `paths::safe_join`, link resolution, the `inklink://` scheme (serves registered links only, after the entry checks: absolute path, regular file, at most 200 MB), `links.json` parsing as untrusted input, Tauri `fs` and asset scopes, CSP |
 | Process spawning | Agent and sidecar argv (no shell strings), environment passed to children, process-group kill, `allowAgentShell` |
 | URL handling | The YouTube URL regex and canonical rebuild, links opened from rich text, `opener` calls |
 | Parsing files from disk | Tab files, settings, manifests, and agent JSONL: malformed input must fail safely |

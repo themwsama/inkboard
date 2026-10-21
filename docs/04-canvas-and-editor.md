@@ -220,8 +220,8 @@ Available only when the `export` feature is on ([09 §4](09-testing.md)). A miss
   - Images: `png`, `jpg`, `jpeg`, `gif`, `webp`, `heic` (HEIC is converted to JPEG by the core using `sips`).
   - Documents: `pdf`, `docx`, `doc`.
   - Other files become a generic card.
-- Linking has no size limit. Text extraction skips files over 200 MB, and their card reads "too large to read" instead of "text readable by chat".
-- Pasting text from outside goes to the focused editor. Pasting tldraw content from another tab or inkboard works through tldraw's own clipboard format. Phase 0 spike S4 verifies cross-tab paste between separate stores. A paste into another inkboard carries the link records and copies generated files ([07 §4](07-file-import.md)).
+- Linking has no size limit. Files over 200 MB get no extraction and are not served through `inklink://`: an image shows a "Too large to display" state, and a card reads "too large to read" instead of "text readable by chat" and still opens with `asset_open`.
+- Pasting text from outside goes to the focused editor. Pasting tldraw content from another tab or inkboard works through tldraw's own clipboard format. Phase 0 spike S4 verifies cross-tab paste between separate stores. A paste into another inkboard calls `link_add` in the target for each linked item, rewrites the pasted `ref.linkId`, `textPath`, and `inklink://` asset `src` to the returned link, and copies generated files ([07 §4](07-file-import.md)).
 
 ## 8. Undo and redo
 
@@ -250,10 +250,10 @@ The behavior is specified in [01 §7.1](01-ux-spec.md). The implementation keeps
 - `resizePolicy.ts` exports one policy per shape type: `{ handles, aspect: 'locked' | 'free', content: 'scale' | 'reflow' | 'layout', min: { w, h } }`. Each shape util's `onResize` and `isAspectRatioLocked` read from it, and so does the MCP `update_shape` handler, so agents and the pointer obey the same rules.
 - Every registered shape util must have `canResize: () => true` and a policy entry. A unit test walks `customShapeUtils` plus the built-in utils in use and fails if any type lacks either, so a new item type cannot ship unresizable.
 - **Sheet:** `isAspectRatioLocked: true`. `onResize` clamps `w ≥ 240`. A side effect then sets the same `w` on every sheet in the chain and moves each following sheet to `previous.y + previous.h + 40 · (w / 816)`, inside the same `editor.run` so it is one undo step.
-- **Text:** tldraw's text shape already scales from corners (`scale` prop) and changes wrap width from the side handles (`autoSize: false`). Keep that and clamp the width to 32px.
-- **Geo:** tldraw resize; the label's font size is unchanged and it rewraps. Clamp to 24 × 24.
-- **Arrow:** tldraw handles endpoints and bindings. Selection-box resize scales unbound points only.
-- **Draw:** scale the points; keep the `size` style, so the stroke weight does not change. Clamp the longer side to 8px.
+- **Text:** tldraw's text shape already scales from corners (`scale` prop) and changes wrap width from the side handles (`autoSize: false`). Keep that, with a minimum width of 32px.
+- **Geo:** tldraw resize; the label's font size is unchanged and it rewraps. Minimum 24 × 24.
+- **Arrow:** tldraw handles endpoints and bindings. Selection-box resize scales unbound points only. Minimum length 24px.
+- **Draw:** scale the points; keep the `size` style, so the stroke weight does not change. Minimum 8px on the longer side.
 - **Image** (`InkImageShapeUtil`): free, Shift locks. The asset file is never resampled.
 - **File card:** free. Below the size that fits all details, hide the details line, then truncate the name.
 - **Group and multi-selection:** tldraw scales children proportionally. Each child's policy is then applied, so sheets stay Letter and minimums hold.

@@ -20,7 +20,7 @@ This whole document applies only when the `fileImport` feature is on ([09 §4](0
       - **DOCX / DOC:** `/usr/bin/textutil -convert txt -stdout <file>` → `assets/text/<linkId>.txt`.
       - **Image:** a downscaled JPEG (longest side 1024px) → `assets/previews/<linkId>.jpg`, so agents can look at it without leaving the inkboard folder.
       - **HEIC:** `/usr/bin/sips -s format jpeg <file> --out assets/converted/<linkId>.jpg`, which the canvas displays.
-      - Files over 200 MB get no text extraction.
+      - Files over 200 MB get no extraction, preview, or conversion, and `inklink://` does not serve them. An image over 200 MB shows a "Too large to display" state; a file card shows "too large to read" and still opens with `asset_open`.
    4. Saves `links.json` and returns `LinkRef { linkId, kind, name, size, width?, height?, textPath? }`.
 5. The UI creates shapes at the drop point:
    - **Image:** an asset record (`src: inklink://<linkId>`, natural width and height) plus an `image` shape 240px wide at the natural aspect ratio.
@@ -64,7 +64,8 @@ When a linked file resolves to `missing` or `offline`, or a generated file is go
 
 ## 4. Copy and paste between inkboards
 
-- Pasting a linked item into another inkboard copies its `links.json` entry into the target. The original file is still not copied.
+- Pasting a linked item into another inkboard runs `link_add` in the target with the source link's resolved path. If the target already links the same file (same volume and file id), its `linkId` is reused. Otherwise the target creates a new `linkId`; a source `linkId` is never carried over, so it cannot collide with an id already in the target. Derived files (text, preview, converted) are generated inside the target's `assets/`. The pasted items' `ref.linkId`, `textPath`, and `inklink://` asset `src` are rewritten to the target's link before they are created. The original file is still not copied.
+- If the source link is `missing` or `offline` at paste time, the target gets a new entry with the source's last known path, bookmark, and identity, and the pasted item shows the missing-file placeholder until it resolves or the user picks Locate….
 - Pasting an item backed by a generated file (a pasted image, a keyframe) copies that file into the target inkboard's `assets/`, because generated files always live inside their own inkboard.
 
 ## 5. Agents and files
@@ -76,5 +77,5 @@ When a linked file resolves to `missing` or `offline`, or a generated file is go
 ## 6. Deleting
 
 - Deleting an image or file card removes only the shape. A linked original is never touched.
-- A link entry no item uses any more is pruned from `links.json` when the inkboard opens, together with its derived files.
-- Generated files stay in `assets/` until "Clean up unused assets" (v1.1, under Settings → General) moves unreferenced generated files to the Trash.
+- A link entry no item uses any more stays in `links.json`, together with its derived files, so restoring a tab from the Trash, restoring a backup, or undoing a delete brings the item back with its link intact. Nothing is pruned when the inkboard opens.
+- Generated files and unreferenced link entries stay until "Clean up unused assets" (v1.1, under Settings → General) removes the unreferenced link entries and moves unreferenced generated files, including those entries' derived files, to the Trash.

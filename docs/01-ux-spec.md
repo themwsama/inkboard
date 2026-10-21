@@ -10,7 +10,7 @@ The visual design is produced with **Claude Design** from the Inkboard design sy
 
 - **Required** statements describe behavior, content, key bindings, layout regions, and functional constraints. The build must match them exactly.
 - **Visual** details (colors, radii, shadows, exact chrome sizes, spacing, typography of the chrome, iconography, motion values) belong to the design system. Where this plan names one, it is a **non-binding placeholder** that the design system replaces. Placeholders are marked *(placeholder)*.
-- Code reads every visual value from design tokens (CSS custom properties, see [02 §3](02-architecture.md)), never from literals, so the design system can change them without code changes.
+- Code reads every visual value from design tokens (CSS custom properties, see [02 §3](02-architecture.md)), never from literals, so the design system can change them without code changes. Required functional values (sheet metrics, default item sizes, resize minimums) live in one constants module instead ([02 §2](02-architecture.md)).
 
 ### 1.2 Design handoff
 
@@ -159,7 +159,7 @@ Holding **Shift** while dragging a handle locks the aspect ratio for every type 
 
   Right-clicking empty canvas offers Paste here and Add lined sheet here. Right-clicking a missing-file placeholder adds Locate… and Remove (§12.2).
 - **Clipboard:**
-  - Copied items paste at the pointer, in **any tab or inkboard**. Pasting a linked image or file card into another inkboard registers the same link there. Pasting an item whose file was generated inside the source inkboard copies that file into the target inkboard ([07 §4](07-file-import.md)).
+  - Copied items paste at the pointer, in **any tab or inkboard**. Pasting a linked image or file card into another inkboard links the same original file there: it reuses that inkboard's link if the file is already linked, and the text and previews chat reads are generated inside the target inkboard. Pasting an item whose file was generated inside the source inkboard copies that file into the target inkboard ([07 §4](07-file-import.md)).
   - Duplicate offsets the copy by 24px.
   - Pasting image data from the system clipboard (a screenshot) saves it inside the inkboard and places it.
 - **Multi-select** (shift-click and marquee) comes from tldraw for free and is kept.
@@ -270,6 +270,7 @@ Present only when the `fileImport` feature is on.
 - **Dropped files are linked, not copied.** The item points at the file where it already lives on the Mac. Inkboard never moves, copies, or modifies the original ([07](07-file-import.md)).
 - **Images** become image items at the drop point, sized 240px wide at their natural aspect ratio.
 - **PDF and DOCX** files become file cards (240 × 64) showing a type badge (`PDF`, `DOCX`, or `FILE`), the file name, the size, and "text readable by chat". Double-clicking a card opens the file in its default macOS app.
+- Files over 200 MB are still linked. An image that large shows "Too large to display" instead of the picture; a card reads "too large to read" and still opens on double-click.
 - Several files cascade by 28px each.
 - A toast reports "Added N files · linked from their current location".
 - **Pasted image data** (a screenshot) has no original file, so it is saved inside the inkboard folder and placed.

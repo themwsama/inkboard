@@ -28,7 +28,7 @@ Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` wi
 
 ## Phase 1 · Notebook core
 
-1. **Scaffold.** Tauri + React + TS, lint and format, Vitest, Playwright, CI-free local scripts, error type, logging. Feature flags (`config/features.json`, `features.rs`, `useFeature`, Settings toggles). Placeholder design tokens in `tokens.css` and a lint rule that rejects color and size literals in UI code. The fast tier `pnpm test` with the flag-state E2E projects and the perf smoke harness. *Spec:* [09 §4–5](09-testing.md). *Accept:* `pnpm tauri dev` shows an empty window. `pnpm test` runs in parallel, under 5 min, and exercises all 9 flag states.
+1. **Scaffold.** Tauri + React + TS, lint and format, Vitest, Playwright, CI-free local scripts, error type, logging. Feature flags (`config/features.json`, `features.rs`, `useFeature`, Settings toggles). Placeholder design tokens in `tokens.css` and a lint rule that rejects color and size literals in UI code, exempting `src/app/constants.ts`, which holds the functional constants the spec requires (sheet metrics, default item sizes, cascade, resize minimums; [02 §2](02-architecture.md)). The fast tier `pnpm test` with the flag-state E2E projects and the perf smoke harness. *Spec:* [09 §4–5](09-testing.md). *Accept:* `pnpm tauri dev` shows an empty window. `pnpm test` runs in parallel, under 5 min, and exercises all 9 flag states.
 2. **Settings and root folder.** `settings.rs`, first-launch Welcome inkboard, root picker. *Accept:* the root can be changed in Settings → General, and the app rescans.
 3. **Inkboards and tabs.** One folder per inkboard, manifest, create, rename, duplicate, delete to Trash, switcher popover, flat tab list, inline rename, right-click menu, ⌘1–9. *Spec:* [01 §3–4](01-ux-spec.md). *Accept:* the E2E "Tabs" and "Inkboards" flows pass.
 4. **Canvas host.** tldraw mounted with the store cache, hidden stock UI, custom toolbar (undo, redo, tools, shape picker, 5 colors), zoom control, background from the manifest, no scroll bars, tab transition. *Accept:* the E2E "Tools and keys" and "Zoom/pan" flows pass.
@@ -96,6 +96,6 @@ Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` wi
 
 - Drag to reorder tabs.
 - PDF and DOCX thumbnails on large file cards.
-- "Clean up unused assets".
+- "Clean up unused assets": removes unreferenced link entries and moves unreferenced generated files to the Trash.
 - Intel or universal build.
 - Per-tab persistent undo history.
