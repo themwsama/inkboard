@@ -1,0 +1,32 @@
+.paper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 816px;
+  height: 1056px;
+  box-sizing: border-box;
+  padding: 96px 96px 64px;
+  transform-origin: 0 0;
+  background-color: #fff;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 15px, #c9d8ea 15px 16px);
+  background-position: 0 96px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  font: 13px/16px -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  color: #111;
+}
+.sheet-writing,
+.sheet-writing .tiptap {
+  position: relative;
+  height: 896px;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.sheet-writing .tiptap > * { margin: 0; }
+.sheet-writing p { margin: 0; }
+.sheet-writing h1 { font-size: 26px; line-height: 32px; margin: 0; }
+.sheet-writing h2 { font-size: 17px; line-height: 32px; margin: 0; }
+.sheet-writing ul, .sheet-writing ol { padding-left: 20px; margin: 0; }
+.sheet-writing ul[data-type='taskList'] { list-style: none; padding-left: 0; }
+.sheet-writing ul[data-type='taskList'] li { display: flex; gap: 4px; }
+.page-label { position: absolute; right: 24px; bottom: 16px; font-size: 11px; color: #888; }

@@ -23,7 +23,7 @@ This whole document applies only when the `fileImport` feature is on ([09 §4](0
       - Files over 200 MB get no extraction, preview, or conversion, and `inklink://` does not serve them. An image over 200 MB shows a "Too large to display" state; a file card shows "too large to read" and still opens with `asset_open`.
    4. Saves `links.json` and returns `LinkRef { linkId, kind, name, size, width?, height?, textPath?, status }`.
 5. The UI creates shapes at the drop point:
-   - **Image:** an asset record (`src: inklink://<linkId>`, natural width and height) plus an `image` shape 240px wide at the natural aspect ratio.
+   - **Image:** an asset record (`src: asset://link/<linkId>`, `meta.linkId`, natural width and height; the asset store resolves it to `inklink://localhost/<linkId>`) plus an `image` shape 240px wide at the natural aspect ratio.
    - **PDF / DOCX / other:** a `filecard` shape (240 × 64) with `ref: { type: 'link', linkId }`.
    - Multiple files cascade by 28px each.
 6. One history mark is recorded per drop, and the toast "Added N files · linked from their current location" appears.
@@ -42,13 +42,15 @@ Each link in `links.json` ([03 §10](03-data-model.md)) stores the last known pa
 
 1. **Inside the inkboard.** If `relPath` is set, try `<inkboard>/<relPath>`. This keeps links working when the whole inkboard folder is moved or synced.
 2. **Bookmark.** Resolve the bookmark with `NSURLBookmarkResolutionWithoutUI | NSURLBookmarkResolutionWithoutMounting`. It follows the file across moves and renames on the same volume. If it resolves to a different path, update `path`. If the bookmark is stale, create a fresh one.
-3. **Last known path.** If the path exists, accept it. The user may have replaced the file in place.
-4. **File identity.** If the volume with `volumeUuid` is mounted, look the file id up on it (`fsgetpath`). This finds a file the bookmark lost, for example after an app saved it atomically.
-5. **Not found.** If the volume is not mounted, the status is `offline`. Otherwise it is `missing`.
+3. **Last known path.** If the path exists, accept it, and store its new file id and a fresh bookmark. This covers a file replaced in place, including an app's atomic save (writing a temporary file and renaming it over the original), which gives the file a new file id.
+4. **File identity.** If the volume with `volumeUuid` is mounted, look the file id up on it (`fsgetpath`). This finds a file that was moved or renamed when the bookmark did not resolve. It does not find a file after an atomic save, because the stored file id no longer exists.
+5. **Not found.** If the volume is not mounted, the status is `offline`. Otherwise it is `missing`. A file that was saved atomically and then moved before the next resolution ends here, and the user relinks it with Locate… ([§3](#3-missing-files)).
 
 After a successful resolution, if `size` or `mtime` differ from the stored identity, the core regenerates the derived text, preview, or converted image.
 
-Resolution runs when the inkboard opens, when a tab loads, when the window regains focus, and on `link_resolve` ([02 §7.5](02-architecture.md)). It never runs a broad file system watch outside the root folder. Phase 0 spike F1 proves steps 2 and 4 from Rust.
+Bookmark resolution reports a file on an unmounted volume with the same error as a deleted file, so `offline` is decided from the volume UUID, never from the bookmark error. `fsgetpath` takes a file id only, never the APFS document id.
+
+Resolution runs when the inkboard opens, when a tab loads, when the window regains focus, and on `link_resolve` ([02 §7.5](02-architecture.md)). It never runs a broad file system watch outside the root folder. Phase 0 spike F1 proved steps 2, 4, and 5 from Rust, and showed that atomic saves need step 3 ([F1](spikes/F1.md)).
 
 **Generated files** need no links: they are found by their path inside the inkboard. The watcher reports a deleted generated file immediately.
 
@@ -65,7 +67,7 @@ When a linked file resolves to `missing` or `offline`, or a generated file is go
 ## 4. Copy and paste between inkboards
 
 - For a linked item, the clipboard carries the source link record (`name`, `kind`, `path`, `bookmark`, `identity`) next to the shape ([04 §7](04-canvas-and-editor.md)), so the source inkboard need not be open.
-- Pasting a linked item into another inkboard runs `link_add { workspaceId, record }` in the target. The target stores the record and resolves it the normal way ([§2](#2-links-that-survive-moves-and-renames)). If the file resolves and the target already links the same file (same volume and file id), its `linkId` is reused. Otherwise the target creates a new `linkId`; a source `linkId` is never carried over, so it cannot collide with an id already in the target. Derived files (text, preview, converted) are generated inside the target's `assets/`. The pasted items' `ref.linkId`, `textPath`, and `inklink://` asset `src` are rewritten to the target's link before they are created. The original file is still not copied.
+- Pasting a linked item into another inkboard runs `link_add { workspaceId, record }` in the target. The target stores the record and resolves it the normal way ([§2](#2-links-that-survive-moves-and-renames)). If the file resolves and the target already links the same file (same volume and file id), its `linkId` is reused. Otherwise the target creates a new `linkId`; a source `linkId` is never carried over, so it cannot collide with an id already in the target. Derived files (text, preview, converted) are generated inside the target's `assets/`. The pasted items' `ref.linkId`, `textPath`, and asset `src` are rewritten to the target's link before they are created (the asset `src` is `asset://link/<linkId>`). The original file is still not copied.
 - If the record does not resolve (the file is missing or its volume is offline), it is stored as-is under a new `linkId` with no sniffing, identity computation, or derived files. The returned `LinkRef.size` is the carried record's `identity.size` (last known size), so no stat is needed. The pasted item shows the existing missing-file placeholder ("Item deleted or moved", or "On a drive that isn't connected") with Locate… and Remove ([§3](#3-missing-files)).
 - Pasting an item backed by a generated file (a pasted image, a keyframe) copies that file into the target inkboard's `assets/`, because generated files always live inside their own inkboard.
 

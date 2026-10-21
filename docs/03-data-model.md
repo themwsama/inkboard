@@ -116,9 +116,9 @@ Validation:
 - `tldraw` is `getSnapshot(editor.store).document`, which holds the store records and the schema. Load it with `loadSnapshot`. tldraw's own schema migrations handle upgrades of tldraw itself.
 - **Image sources.** An image asset record's `src` is either:
   - `asset://assets/<path>` for a generated file inside the inkboard (for example `asset://assets/pasted/img-….png`), or a workspace-relative generated file such as a keyframe (`asset://videos/<id>/frames/00-12-40.jpg`), or
-  - `inklink://<linkId>` for a linked file ([§10](#10-linked-files-linksjson)).
+  - `asset://link/<linkId>` for a linked file ([§10](#10-linked-files-linksjson)), with `meta.linkId` set to the same id. tldraw rejects other protocols such as `inklink:`.
 
-  The UI's `TLAssetStore` resolves both ([02 §7.5](02-architecture.md)). Images are never embedded as base64.
+  The UI's `TLAssetStore` resolves both: a linked file resolves to `inklink://localhost/<linkId>` ([02 §7.5](02-architecture.md#75-linked-and-generated-files)). Images are never embedded as base64.
 
 ### Custom shape records
 
@@ -301,8 +301,8 @@ One file per inkboard. It maps a `linkId` to a file the user brought in from els
 | `kind` | `image`, `pdf`, `docx`, or `other`, from magic bytes |
 | `path` | Absolute path at the last successful resolution |
 | `relPath` | Set when the file is inside the inkboard folder, so the link survives moving the whole folder |
-| `bookmark` | macOS bookmark data (`NSURL bookmarkDataWithOptions`, not security-scoped because the app is not sandboxed). Tracks the file across moves and renames on the same volume |
-| `identity` | Volume UUID, file id (inode), size, and modification time. Used as a fallback lookup and to detect content changes |
+| `bookmark` | macOS bookmark data (`NSURL bookmarkDataWithOptions`, not security-scoped because the app is not sandboxed). Tracks the file across moves and renames on the same volume. Re-created whenever it resolves as stale, which happens after every move or rename. An atomic save by another app breaks it ([07 §2](07-file-import.md#2-links-that-survive-moves-and-renames)) |
+| `identity` | Volume UUID, file id (inode), size, and modification time. Used as a fallback lookup and to detect content changes. An atomic save gives the file a new file id, so the id is updated whenever the file is found by path |
 | `derived` | Generated files made from the original (`text`, `preview`, `converted`), all inside `assets/` |
 | `status` | `ok`, `missing`, or `offline` (the volume is not mounted), as of `resolvedAt`. Used by the mirror; the UI always re-resolves |
 

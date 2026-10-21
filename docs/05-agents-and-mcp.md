@@ -53,10 +53,13 @@ claude -p "<prompt>"
   --resume <session_id>                       # omitted on first message
   --mcp-config <app-data>/run/mcp-claude.json --strict-mcp-config
   --permission-mode acceptEdits
+  --setting-sources project,local             # keep the user's global hooks and settings out
   --allowedTools "Read" "Glob" "Grep" "Edit" "Write" "mcp__inkboard__*"
   [--allowedTools "Bash"]                     # only if Settings → allow agent shell
   --append-system-prompt-file <app-data>/run/system-claude.md
 ```
+
+The child is spawned with its working directory set to the workspace and stdin set to null. With stdin open, the CLI waits 3 s for piped input first. Without `--model`, the CLI uses the user's default model.
 
 **MCP config file:** written at app start with mode 0600 and rewritten when the port or token changes.
 
@@ -67,29 +70,37 @@ claude -p "<prompt>"
     "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
-**Stream parsing** reads `stream-json` lines with `type` equal to `system` (init, which contains `session_id`), `assistant` (text and tool_use blocks), `stream_event` (partial text deltas when `--include-partial-messages` is on), `user` (tool results), and `result` (final, which contains `result`, `session_id`, and `is_error`). Unknown types are ignored. Tool uses become activity lines such as `read tabs/lecture-1.md` or `✓ add_diagram · mindmap · 6 shapes · 5 arrows`.
+**Stream parsing** reads `stream-json` lines with `type` equal to `system` (subtype `init`, which contains `session_id`, `mcp_servers`, and `tools`; other subtypes such as `status` and `thinking_tokens` are ignored), `assistant` (text and tool_use blocks), `stream_event` (partial text deltas when `--include-partial-messages` is on), `user` (tool results), and `result` (final, which contains `result`, `session_id`, `is_error`, and `permission_denials`). Unknown types, including `rate_limit_event`, are ignored. Tool uses become activity lines such as `read tabs/lecture-1.md` or `✓ add_diagram · mindmap · 6 shapes · 5 arrows`. Calls to Claude's `ToolSearch`, which it uses to load the deferred MCP tool schemas before the first MCP call, are not shown.
 
-**Phase 0 check A1:** confirm these flags against the installed version (`claude --help` showed all of them on 2.1.306). Record a real stream to `src-tauri/tests/fixtures/claude-stream.jsonl` for parser tests.
+**Phase 0 check A1 (done, [A1](spikes/A1.md)):** the flags work on Claude Code 2.1.306, including `--append-system-prompt-file` and `--resume`. A real stream is recorded in [`spikes/fixtures/claude-stream.jsonl`](spikes/fixtures/claude-stream.jsonl); Phase 1 copies it to `src-tauri/tests/fixtures/` for the parser tests.
 
 ## 3. Codex driver (`agents/codex.rs`)
 
 ```
 codex exec --json
-  --cd <workspace> --skip-git-repo-check
+  --cd <workspace> --skip-git-repo-check --ignore-user-config
   --sandbox workspace-write
   -c 'mcp_servers.inkboard.url="http://127.0.0.1:<port>/mcp"'
   -c 'mcp_servers.inkboard.bearer_token_env_var="INKBOARD_MCP_TOKEN"'
+  -c 'mcp_servers.inkboard.default_tools_approval_mode="approve"'
   "<prompt>"
-# follow-ups:
-codex exec resume <thread_id> --json … "<prompt>"
+# follow-ups (spawned with the workspace as working directory):
+codex exec resume <thread_id> --json --skip-git-repo-check --ignore-user-config
+  -c 'sandbox_mode="workspace-write"'
+  <the three mcp_servers.inkboard -c settings again>
+  "<prompt>"
 ```
+
+- `default_tools_approval_mode="approve"` is required. Without it, `codex exec` rejects every MCP call with "MCP tool call requires approval, but approval policy is never".
+- `exec resume` does not accept `--cd` or `--sandbox`, so the working directory comes from the spawn and the sandbox from `-c sandbox_mode`. `-c` settings apply only to the invocation they are given to, so each follow-up repeats them.
+- `--ignore-user-config` keeps the user's own `~/.codex/config.toml` (other MCP servers, model settings) out of agent runs. The login from `CODEX_HOME` still applies.
 
 - `INKBOARD_MCP_TOKEN` is set in the child's environment only.
 - `--skip-git-repo-check` is needed because inkboard folders are not git repos.
 - Shell access in Codex is governed by its sandbox: `workspace-write` allows commands but confines writes to the workspace. If "allow agent shell" is off, add `-c 'sandbox_workspace_write.network_access=false'` and the system prompt rule "do not run shell commands except to read files".
-- **Stream parsing:** `--json` emits JSONL events (thread started with an id, turn and item events, agent messages, tool and MCP calls, turn completed or failed). Map them to `StreamEvent`. Record a fixture.
+- **Stream parsing:** `--json` emits JSONL events: `thread.started` (`thread_id`), `turn.started`, `item.started` and `item.completed` (item types `agent_message` with `text`, and `mcp_tool_call` with `server`, `tool`, `arguments`, `result`, `error`, and `status`), and `turn.completed` (`usage`) or `turn.failed`. Map them to `StreamEvent`. A resumed run emits `thread.started` again with the same `thread_id`.
 
-**Phase 0 check A2:** verify `exec resume` argument order, the `bearer_token_env_var` key, and the event names on codex-cli 0.163.0. If streamable-HTTP MCP fails, fall back to a stdio bridge: a tiny Rust binary `inkboard-mcp-bridge`, shipped as a sidecar, that proxies stdio to HTTP. Configure it as `mcp_servers.inkboard.command`.
+**Phase 0 check A2 (done, [A2](spikes/A2.md)):** on codex-cli 0.163.0, streamable-HTTP MCP with `bearer_token_env_var` works and `exec resume` continues the thread, so the stdio bridge fallback is not needed. A real stream is recorded in [`spikes/fixtures/codex-stream.jsonl`](spikes/fixtures/codex-stream.jsonl).
 
 ## 4. Prompt assembly (`agents/prompt.rs`)
 
