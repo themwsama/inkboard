@@ -30,9 +30,8 @@ codex login       # log in once
 ```sh
 pnpm create tauri-app@latest inkboard -- --template react-ts --manager pnpm
 cd inkboard
-pnpm add tldraw @tiptap/core @tiptap/react @tiptap/starter-kit @tiptap/extension-underline \
-  @tiptap/extension-text-style @tiptap/extension-color @tiptap/extension-highlight \
-  @tiptap/extension-task-list @tiptap/extension-task-item @tiptap/extension-link \
+pnpm add tldraw@5.5.2 @tldraw/assets@5.5.2 @tiptap/core @tiptap/react @tiptap/pm @tiptap/starter-kit \
+  @tiptap/extension-text-style @tiptap/extension-highlight @tiptap/extension-list \
   @tiptap/extension-text-align zustand elkjs pdf-lib
 pnpm add -D vitest @testing-library/react @playwright/test typescript eslint prettier
 pnpm tauri add shell && pnpm tauri add dialog && pnpm tauri add fs && pnpm tauri add opener \
@@ -40,7 +39,7 @@ pnpm tauri add shell && pnpm tauri add dialog && pnpm tauri add fs && pnpm tauri
 cd src-tauri && cargo add tokio --features full && cargo add serde --features derive \
   && cargo add serde_json thiserror anyhow notify notify-debouncer-full sha2 uuid chrono \
   && cargo add rusqlite --features bundled && cargo add trash pdf-extract image schemars \
-  && cargo add axum && cargo add rmcp --features server,transport-streamable-http-server \
+  && cargo add axum subtle && cargo add rmcp --features server,macros,transport-streamable-http-server \
   && cargo add specta tauri-specta --features derive \
   && cargo add objc2 objc2-foundation libc \
   && cargo add --dev rstest dhat
@@ -49,7 +48,12 @@ cargo install cargo-nextest --locked
 
 Pin every version in the first commit. Use `pnpm-lock.yaml`, `Cargo.lock`, and exact versions in `package.json`.
 
-The tldraw version must match its TipTap major. Install the TipTap packages at the versions tldraw lists as dependencies (`npm view tldraw dependencies`), not newer ones, so there is a single TipTap copy.
+The tldraw version must match its TipTap major. Install the TipTap packages at the versions tldraw lists as dependencies (`npm view tldraw dependencies`), not newer ones, so there is a single TipTap copy. tldraw 5.5.2 asks for `@tiptap/*` `^3.12.1`; Phase 0 ran TipTap 3.32.0 with it ([S3](spikes/S3.md)). TipTap 3 moved `TaskList` and `TaskItem` into `extension-list`, `Color` and `FontSize` into `extension-text-style`, and `Underline` and `Link` into `starter-kit`.
+
+**Vite config** ([T1](spikes/T1.md)):
+
+- `build.assetsInlineLimit: 0`. tldraw `fetch()`es its self-hosted assets, and the CSP's `connect-src` does not allow inlined `data:` URLs.
+- `optimizeDeps.exclude: ['@tldraw/assets']`. The dev pre-bundler cannot follow the `?url` imports in `@tldraw/assets/imports.vite`.
 
 ## 3. `tauri.conf.json` essentials
 
@@ -63,7 +67,7 @@ The tldraw version must match its TipTap major. Install the TipTap packages at t
     "windows": [{ "title": "Inkboard", "width": 1280, "height": 800, "minWidth": 900, "minHeight": 600,
                   "titleBarStyle": "Overlay", "hiddenTitle": true, "dragDropEnabled": true }],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost inklink: blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost",
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost inklink: blob: data: https://i.ytimg.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost",
       "assetProtocol": { "enable": true, "scope": ["$HOME/Notes/**"] }
     }
   },
@@ -84,6 +88,7 @@ The tldraw version must match its TipTap major. Install the TipTap packages at t
 - `externalBin` entries are resolved as `binaries/<name>-aarch64-apple-darwin`. Tauri appends the target triple, so the files must be named that way.
 - The asset protocol scope is updated at runtime with `app.asset_protocol_scope().allow_directory(root, true)` when the root folder changes, because the static scope above is only the default. It covers generated files only.
 - Linked files elsewhere on the Mac are **not** added to the asset scope. The core registers the `inklink` scheme with `register_asynchronous_uri_scheme_protocol` and serves only resolved links that have an entry in `links.json` and pass the entry checks (absolute path, regular file, at most 200 MB). `links.json` is untrusted workspace content, so this is not a sandbox; the accepted risk is stated in [02 §8](02-architecture.md).
+- `connect-src 'self'` lets tldraw fetch its self-hosted translations. Phase 0 verified this CSP, without the `i.ytimg.com` thumbnail source, in a production bundle ([F2](spikes/F2.md), [T1](spikes/T1.md)). tldraw's license tracking pixel on `cdn.tldraw.com` is blocked by it, which does not affect the license check.
 - `signingIdentity: "-"` asks Tauri to **ad-hoc sign** the bundle. Apple Silicon requires every executable to be signed at least ad-hoc, and the Rust linker already ad-hoc signs sidecars built locally.
 - **Hardened runtime is off.** It is only required for notarization, which is not used.
 
@@ -118,12 +123,19 @@ pnpm e2e:flags          # feature-flag smoke, one project per flag state
 ## 6. Build and install (no Apple Developer account)
 
 ```sh
-pnpm tauri build --target aarch64-apple-darwin
+'/Applications/Automic Vault.app/Contents/MacOS/av' inject +tldraw_key -- \
+  sh -c 'VITE_TLDRAW_LICENSE_KEY="$tldraw_key" pnpm tauri build --target aarch64-apple-darwin'
 # output:
 #   src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Inkboard.app
 #   src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/Inkboard_<ver>_aarch64.dmg
 ./scripts/install-local.sh
 ```
+
+**tldraw license key** ([T1](spikes/T1.md)). The UI reads `import.meta.env.VITE_TLDRAW_LICENSE_KEY` and passes it to `<Tldraw licenseKey>`. Vite inlines it into the bundle at build time, so the key must be present when building:
+
+- **Preferred:** the captain's vault. `av inject +tldraw_key` exposes the secret `tldraw_key` as `$tldraw_key` to the one command it wraps, which maps it to `VITE_TLDRAW_LICENSE_KEY` (above). The vault asks the captain to approve each access, so run the build in the foreground.
+- **Fallback:** a git-ignored `.env.local` in the project root with `VITE_TLDRAW_LICENSE_KEY=<key>`, then a plain `pnpm tauri build --target aarch64-apple-darwin`. A variable already set in the environment takes precedence over the file.
+- Never commit the key, `.env.local`, or a built bundle, and never print the key in logs. Without a valid key, a production build shows the canvas for about 5 s and then tldraw hides it.
 
 `scripts/install-local.sh` does the following:
 

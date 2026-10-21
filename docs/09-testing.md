@@ -16,7 +16,7 @@ Every change passes the **fast tier** (§5.4), which includes the feature-flag m
 | `mirror` | TipTap JSON → Markdown for every mark and node (golden files). Shapes, arrows, generated and linked files, and `MISSING` lines with each reason |
 | `watcher` | A self-write is ignored by its hash. External changes emit once after debounce. A deleted generated file emits `link-status-changed` |
 | `features` | Defaults load from `config/features.json`. Overrides apply. Unknown keys and non-boolean values are ignored. Dependency rules (`chat` off forces `mcpCanvasTools` off; `youtubeImport` off forces `whisperFallback` off). `require()` returns `feature_disabled` |
-| `links` | Bookmark create and resolve (behind a trait, with a fake for unit tests). Resolution order: `relPath` → bookmark → path → file id → `missing`/`offline`. Path updated after a move. Stale bookmark refreshed. Derived files regenerated when size or mtime change. Same file linked twice reuses the `linkId`. Unreferenced entries and their derived files are kept when the inkboard opens, so a restored tab resolves its links. Entries over 200 MB are neither served nor extracted. `link_relocate` rejects a different kind |
+| `links` | Bookmark create and resolve (behind a trait, with a fake for unit tests). Resolution order: `relPath` → bookmark → path → file id → `missing`/`offline`. Path updated after a move. Stale bookmark refreshed. A file found by path with a new file id gets its identity and bookmark updated. `offline` comes from the volume UUID check, not from the bookmark error. Derived files regenerated when size or mtime change. Same file linked twice reuses the `linkId`. Unreferenced entries and their derived files are kept when the inkboard opens, so a restored tab resolves its links. Entries over 200 MB are neither served nor extracted. `link_relocate` rejects a different kind |
 | `links::protocol` | `inklink://` serves a registered, resolved link. Unknown ids, path-like ids, missing files, entries that are not absolute paths or not regular files, and files over 200 MB are refused |
 | `agents::claude` / `codex` | Parse recorded JSONL fixtures into the expected events. Unknown event types are ignored. Session id extraction. Argv construction for first and resumed runs, with and without the shell setting, with and without `mcpCanvasTools` |
 | `mcp::auth` | Missing or wrong token → 401. Wrong Host → 403. Origin present → 403 |
@@ -53,7 +53,9 @@ Every change passes the **fast tier** (§5.4), which includes the feature-flag m
 5. **File links:** PDF, DOCX, PNG, and HEIC fixtures in a temp folder outside the inkboard. Assert that nothing is copied, `links.json` is written, and derived text, previews, and conversions land in `assets/`. Then, on real APFS in a temp directory:
    - rename the original → resolves via bookmark, `path` updated
    - move it to another folder → resolves, `path` updated
-   - replace it in place (atomic save) → resolves, derived text regenerated
+   - write it in place → resolves, file id unchanged, derived text regenerated
+   - save it atomically (temporary file renamed over it, and `NSFileManager replaceItemAtURL`) → resolves via the last known path, new file id stored, derived text regenerated
+   - save it atomically, then move it before the next resolve → `missing` (expected; [F1](spikes/F1.md))
    - delete it → `missing`, mirror line marked `MISSING`
    - restore it → back to `ok` on the next resolve
    - move the whole inkboard folder with a file inside it → resolves via `relPath`
@@ -136,11 +138,11 @@ Memory must stay **minimal and stable**: low at idle, and back to a steady state
 | Area | Scenario | Budget |
 |---|---|---|
 | Startup | App not running, files in the OS cache, last tab 2 MB → first canvas paint with that tab interactive | < 1.5 s |
-| Idle memory | Welcome inkboard, chat closed, 60 s after launch | Core RSS ≤ 60 MB. WebKit WebContent footprint ≤ 250 MB. JS heap used ≤ 80 MB. No sidecar running |
+| Idle memory | Welcome inkboard, chat closed, 60 s after launch | Core `phys_footprint` ≤ 60 MB (RSS is not used: an empty Tauri app already shows 90–97 MB of RSS from shared system frameworks; [P1](spikes/P1.md)). WebKit WebContent footprint ≤ 250 MB. JS heap used ≤ 80 MB. No sidecar running |
 | Tab switching | 200 switches across 10 tabs of 500 KB each | After the run and GC: JS heap ≤ warm-up baseline + 15 MB, WebContent footprint ≤ baseline + 40 MB. The store cache never holds more than 5 tabs |
 | Long editing session | Scripted typing, formatting, overflow, and undo in a 5-sheet chain (2 min in the fast tier, 30 min in soak) | JS heap growth after GC ≤ 10 MB over the run. DOM node and listener counts return to baseline after leaving the tab |
-| Video import | Full pipeline on the 60 s fixture (fast tier) or a real 20 min video (soak) | Within 30 s of the job ending: core RSS ≤ pre-import baseline + 20 MB, zero child processes, no temporary files |
-| Agent run | A fake-agent run (fast) or a real one (soak) | After the run: zero child processes, core RSS ≤ baseline + 10 MB |
+| Video import | Full pipeline on the 60 s fixture (fast tier) or a real 20 min video (soak) | Within 30 s of the job ending: core `phys_footprint` ≤ pre-import baseline + 20 MB, zero child processes, no temporary files |
+| Agent run | A fake-agent run (fast) or a real one (soak) | After the run: zero child processes, core `phys_footprint` ≤ baseline + 10 MB |
 | Missing-file resolution | Resolve 500 links, half of them missing | < 200 ms total. No memory retained after it finishes |
 | Soak stability | 60 min mixed scenario (soak tier) | Sampling both processes every 30 s: the slope over the last 30 min ≤ 1 MB per 10 min, and the peak ≤ baseline + 60 MB |
 | Latency | The budgets in [04 §9](04-canvas-and-editor.md): tab switch, cold load, typing, save, pinch zoom | As listed there |
@@ -149,15 +151,15 @@ Memory must stay **minimal and stable**: low at idle, and back to a steady state
 
 | Process | Fast tier (Playwright, Chromium) | Soak tier (real app, WebKit) |
 |---|---|---|
-| UI (JS) | CDP `HeapProfiler.collectGarbage`, then `Runtime.getHeapUsage` for the heap and `Memory.getDOMCounters` for DOM nodes and listeners. Take the baseline after a warm-up pass | The perf build (`INKBOARD_PERF=1`) runs scripted scenarios inside the UI. WebKit cannot be forced to GC, so sample after 10 s idle and use the minimum of 3 samples. Measure the `com.apple.WebKit.WebContent` process owned by the app with `footprint -p <pid>` |
-| Rust core | `dhat` heap profiling in `tests/perf_smoke.rs` (`cargo test --release`) asserts peak and retained bytes for save, mirror, link resolution, and the video job with stubs | The perf build samples `phys_footprint` (`proc_pid_rusage`) and RSS every 5 s to `perf.jsonl`. `ps -o rss=` cross-checks it |
+| UI (JS) | CDP `HeapProfiler.collectGarbage`, then `Runtime.getHeapUsage` for the heap and `Memory.getDOMCounters` for DOM nodes and listeners. Take the baseline after a warm-up pass | The perf build (`INKBOARD_PERF=1`) runs scripted scenarios inside the UI. WebKit cannot be forced to GC, so sample after 10 s idle and use the minimum of 3 samples. Measure the app's `com.apple.WebKit.WebContent` process with `footprint -p <pid>`. That process is a child of `launchd`, not of the core, so the perf build finds it as the WebContent process that appeared after launch ([P1](spikes/P1.md)) |
+| Rust core | `dhat` heap profiling in `tests/perf_smoke.rs` (`cargo test --release`) asserts peak and retained bytes for save, mirror, link resolution, and the video job with stubs | The perf build samples `phys_footprint` (`proc_pid_rusage`) every 5 s to `perf.jsonl`; budgets use it. RSS is logged next to it as a cross-check only |
 | Children | Count child processes of the core after each scenario | Same, plus `lsof` to confirm no temporary file stays open |
 
 A leak is any measurement above its bound. The test prints the samples so the regression can be bisected.
 
 ### 5.3 How speed is measured
 
-- Latency budgets run in Playwright with `performance.now()` marks around tab switch, keystroke-to-paint (`requestAnimationFrame` after input), and zoom frame times. The fast tier allows 2× the budget to absorb CI noise; soak uses the real budgets in the real app.
+- Latency budgets run in Playwright with `performance.now()` marks around tab switch, keystroke input handling (from the key event through the ProseMirror transaction, store write, and re-flow measure), and zoom frame times. Keystroke-to-next-frame (`requestAnimationFrame` after input) is reported, not budgeted: it cannot be shorter than one display frame, and headless WebKit runs at 30 fps ([S2](spikes/S2.md)). The fast tier allows 2× the budget to absorb CI noise; soak uses the real budgets in the real app.
 - Core save, mirror, and link resolution use `criterion` benchmarks in soak and simple timed assertions in the fast tier.
 - Startup is measured in soak by launching the real app and reading the perf log's `first-paint` mark.
 

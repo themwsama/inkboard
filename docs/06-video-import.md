@@ -23,17 +23,17 @@ Jobs run one at a time, and the rest wait in a queue. Each step emits `video-pro
 |---|---|---|---|
 | 0 | Validate URL and extract the 11-character id | regex | `id`, canonical URL |
 | 1 | Metadata | `yt-dlp --dump-single-json --skip-download --no-playlist <url>` | `meta.json` (title, channel, duration, chapters, subtitle availability) |
-| 2a | Captions (preferred) | `yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs "en.*,en" --sub-format vtt --convert-subs vtt -o "videos/<id>/transcript.%(ext)s" <url>` | `transcript.en.vtt` |
-| 2b | Whisper fallback (no captions; only when `whisperFallback` is on) | `yt-dlp -f bestaudio -x --audio-format wav --postprocessor-args "ffmpeg:-ar 16000 -ac 1" -o audio.%(ext)s <url>`, then `whisper-cli -m <models>/ggml-base.en.bin -f audio.wav -oj -of transcript` | `transcript.json`, which is converted to VTT. `audio.wav` is deleted afterwards |
+| 2a | Captions (preferred) | `yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs "en.*,en" --sub-format vtt --convert-subs vtt -o "videos/<id>/transcript.%(ext)s" <url>` | One or more `transcript.en*.vtt` files. Keep `transcript.en.vtt` (uploaded captions) if it exists, else `transcript.en-orig.vtt` (automatic captions), else any other `transcript.en*.vtt`; delete the rest ([V1](spikes/V1.md)) |
+| 2b | Whisper fallback (no captions; only when `whisperFallback` is on) | `yt-dlp -f bestaudio -x --audio-format wav --postprocessor-args "ffmpeg:-ar 16000 -ac 1" -o audio.%(ext)s <url>`, then `whisper-cli -m <models>/ggml-base.en.bin -f audio.wav -oj -of transcript` | `transcript.json`, which is converted to VTT from `transcription[].offsets` (milliseconds) and `text` (leading space trimmed). `audio.wav` is deleted afterwards |
 | 3 | Clean transcript | Rust | `transcript.md` with `[hh:mm:ss] text` lines. Auto-caption rolling duplicates are merged and lines are joined into sentences |
-| 4 | Low-res video for frames | `yt-dlp -f "bv*[height<=480][ext=mp4]/bv*[height<=480]" -o video.%(ext)s <url>` | `video.mp4` (temporary) |
+| 4 | Low-res video for frames | `yt-dlp -f "bv*[height<=480][vcodec^=avc1]/bv*[height<=480][ext=mp4]/bv*[height<=480]" -o video.%(ext)s <url>` (H.264 first; without `vcodec^=avc1` YouTube's mp4 pick is often AV1) | `video.mp4` (temporary) |
 | 5 | Scene scores | `ffmpeg -i video.mp4 -vf "scale=320:-1,select='gte(scene,0)',metadata=print:file=scores.txt" -an -f null -` | Per-frame `lavfi.scene_score` with `pts_time` |
 | 6 | Pick keyframes | Rust (§2) | List of timestamps |
 | 7 | Extract frames | For each t: `ffmpeg -ss <t> -i video.mp4 -frames:v 1 -vf scale=960:-1 -q:v 3 frames/HH-MM-SS.jpg` (run 4 at a time) | `frames/*.jpg`, `frames.json` |
 | 8 | Context file | Rust | `context.md` ([03 §7](03-data-model.md)). `video.mp4` is deleted |
 | 9 | Notes (if "Write notes" is checked) | Agent run (§3) | New tab with sheets, built through MCP `add_sheet` |
 
-Every tool call uses the bundled sidecar path and an argument vector, with `--ffmpeg-location <sidecar dir>` passed to yt-dlp. A Cancel kills the current child process and keeps whatever outputs already exist.
+Every tool call uses the bundled sidecar path and an argument vector, with `--ffmpeg-location <sidecar dir>` and `--js-runtimes deno:<sidecar dir>/deno` passed to yt-dlp. A Cancel kills the current child process and keeps whatever outputs already exist.
 
 ## 2. Keyframe selection
 
@@ -89,10 +89,10 @@ Keep body text at the default size.
 - **yt-dlp:** use the official standalone `yt-dlp_macos` universal binary.
   - On first run, copy it from the app bundle to `~/Library/Application Support/Inkboard/bin/yt-dlp`, because updating inside the bundle would break the ad-hoc signature.
   - If `ytDlpAutoUpdate` is on, run `yt-dlp -U` in the background at launch, at most once a day.
-- **JS runtime:** current yt-dlp needs a JavaScript runtime (Deno) for full YouTube support. Bundle the `deno` standalone binary and pass `--js-runtimes deno:<path>`. Phase 0 check V1 confirms the flag name on the pinned yt-dlp version.
+- **JS runtime:** current yt-dlp needs a JavaScript runtime (Deno) for full YouTube support. Bundle the `deno` standalone binary and pass `--js-runtimes deno:<path>`. Phase 0 check V1 confirmed the flag on yt-dlp 2026.08.19 with deno 2.9.7 ([V1](spikes/V1.md)). Without it, yt-dlp warns that no JavaScript runtime was found and some formats may be missing.
 - **ffmpeg / ffprobe:** static arm64 builds (LGPL/GPL static builds from a reputable source such as `ffmpeg.martin-riedl.de` or evermeet; record the URL and SHA-256 in `scripts/fetch-sidecars.sh`).
-- **whisper-cli:** build whisper.cpp from source in `scripts/fetch-sidecars.sh` (`cmake -B build -DGGML_METAL=ON && cmake --build build -j --config Release`). Copy `build/bin/whisper-cli` and embed the Metal shaders (`-DGGML_METAL_EMBED_LIBRARY=ON`).
-- **Whisper model:** `ggml-base.en.bin` (about 142 MB), downloaded on first use from `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin` with progress in the dialog. The SHA-256 is verified.
+- **whisper-cli:** build whisper.cpp from source in `scripts/fetch-sidecars.sh` (`cmake -B build -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DBUILD_SHARED_LIBS=OFF && cmake --build build -j --config Release`). Copy `build/bin/whisper-cli`. The static build links only system frameworks, and the Metal shaders are embedded; with shared libraries it would depend on dylibs in the build folder ([V2](spikes/V2.md)).
+- **Whisper model:** `ggml-base.en.bin` (147,964,211 bytes, SHA-256 `a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002`), downloaded on first use from `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin` with progress in the dialog. The SHA-256 is verified.
 
 ## 5. Errors
 

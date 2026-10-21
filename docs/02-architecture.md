@@ -47,8 +47,8 @@ An inkboard (a *workspace* in code) is one folder. Everything the app generates 
 |---|---|---|
 | App shell | Tauri 2.12+ | Rust core with the system WKWebView. The app is about 15 MB plus sidecars |
 | UI | React 19, TypeScript 5, Vite | tldraw requires React 18/19 |
-| Canvas | `tldraw` 5.x (pin the exact version in Phase 0) | Non-commercial license key (see [11](11-risks-and-open-questions.md)) |
-| Rich text | TipTap 3.x (`@tiptap/core`, `starter-kit`, `extension-highlight`, `extension-text-style`, `extension-color`, `extension-task-list`, `extension-task-item`, `extension-link`, `extension-text-align`, `extension-underline`) | The same engine tldraw uses for its text |
+| Canvas | `tldraw` 5.5.2 plus `@tldraw/assets` 5.5.2 (fonts, icons, and translations self-hosted, because the CSP blocks tldraw's CDN; [T1](spikes/T1.md)) | Non-commercial license key (see [11](11-risks-and-open-questions.md)) |
+| Rich text | TipTap 3.x (`@tiptap/core`, `react`, `pm`, `starter-kit` (includes Underline and Link), `extension-text-style` (TextStyle, FontSize, Color), `extension-highlight`, `extension-list` (TaskList, TaskItem), `extension-text-align`) | The same engine tldraw uses for its text ([S3](spikes/S3.md)) |
 | UI state | Zustand | Workspace, tabs, chat, settings, import jobs |
 | Styling | Plain CSS with custom properties, CSS modules per component | No component kit. All visual values come from design-system tokens in `src/app/tokens.css` |
 | Graph layout | `elkjs` (layered/mrtree/radial) | Used by `add_diagram` |
@@ -57,9 +57,9 @@ An inkboard (a *workspace* in code) is one folder. Everything the app generates 
 | JSON | `serde`, `serde_json` | |
 | SQLite | `rusqlite` (feature `bundled`) with FTS5 | Search index only |
 | Trash | `trash` crate | Tab and file deletion |
-| File links | `objc2-foundation` (`NSURL` bookmark data), `libc` (`fsgetpath`, `getattrlist`) | Linked-file references that survive moves and renames ([07 §2](07-file-import.md)) |
+| File links | `objc2-foundation` (`NSURL` bookmark data), `libc` (`statfs`, `getattrlist`; `fsgetpath` declared by hand, the crate lacks it) | Linked-file references that survive moves and renames ([07 §2](07-file-import.md), [F1](spikes/F1.md)) |
 | Feature flags | `config/features.json` compiled into both halves | Build-time defaults, overridden by `settings.json` ([09 §4](09-testing.md)) |
-| MCP | `rmcp` 3.x (official Rust SDK), streamable-HTTP server | |
+| MCP | `rmcp` 3.6 (official Rust SDK), streamable-HTTP server | Features `server`, `macros`, `transport-streamable-http-server` ([M1](spikes/M1.md)) |
 | HTTP server | `axum` (rmcp transport mounts on it) | Bound to 127.0.0.1 only |
 | PDF text | `pdf-extract` | For file cards |
 | DOCX text | macOS `/usr/bin/textutil -convert txt` | Built into macOS |
@@ -97,7 +97,7 @@ inkboard/
 │  │  ├─ keymap.ts                # remappable tool keys -> tldraw overrides
 │  │  ├─ background.tsx           # Background/Grid components (color + dots/grid/plain)
 │  │  ├─ dropFiles.ts             # drag/drop + paste of files
-│  │  ├─ assetStore.ts            # tldraw TLAssetStore: resolves asset:// and inklink:// sources
+│  │  ├─ assetStore.ts            # tldraw TLAssetStore: resolves asset:// sources; asset://link/<id> -> inklink://localhost/<id>
 │  │  ├─ resizePolicy.ts          # per-type resize rules (01 §7.1), shared by shape utils and MCP
 │  │  └─ uiOverrides.ts           # hide default tldraw UI, map actions
 │  ├─ shapes/
@@ -241,7 +241,7 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 1. On `workspace_open`, on `board_load`, and whenever the window regains focus, the UI calls `link_resolve` for the links its loaded tabs use. The core re-resolves each link ([07 §2](07-file-import.md)) and updates `links.json` when a file moved.
 2. The watcher covers generated files inside the inkboard folder. A deleted generated file emits `link-status-changed` right away.
 3. Image and file-card shapes read their status from `linkStatusStore`. A `missing` or `offline` status renders the missing-file placeholder ([01 §12.2](01-ux-spec.md)). The mirror is regenerated so agents see it too.
-4. Image bytes reach the webview through `assetStore.ts`: generated files through the asset protocol (`asset://assets/…`), linked files through the core's `inklink://localhost/<linkId>` scheme, which serves only files registered in the open inkboard's `links.json`.
+4. Image bytes reach the webview through `assetStore.ts`: generated files through the asset protocol (`asset://assets/…`), linked files through the core's `inklink://localhost/<linkId>` scheme, which serves only files registered in the open inkboard's `links.json`. A linked image's asset record stores `src: "asset://link/<linkId>"`, because tldraw accepts only `http:`, `https:`, `data:`, and `asset:` sources; `assetStore.ts` maps it to the `inklink://` URL ([S4](spikes/S4.md), [F2](spikes/F2.md)).
 
 ## 8. Security model
 
@@ -252,5 +252,5 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | URLs | Only YouTube URLs are accepted, matched by a strict regex on `youtube.com/watch?v=`, `youtu.be/`, and `youtube.com/shorts/` with an 11-character id. The canonical URL is rebuilt from the id before it is passed to yt-dlp |
 | File links | Dropped files are linked, not copied. Originals are opened read-only and never modified, moved, or deleted. Extracted text and previews are written inside the inkboard folder. `links.json` holds paths and bookmarks for one user on one Mac and is never sent anywhere. It is ordinary workspace content, not a trust boundary: agents and folders added from Finder can edit it, so the core treats it as untrusted input like any other file in the inkboard folder. Before serving or extracting an entry, the core checks that its resolved path is absolute and is a regular file. An entry whose file is over 200 MB is not served through `inklink://` and gets no extraction ([07 §1](07-file-import.md)) |
 | `inklink://` scheme | Serves only a `linkId` that has an entry in the open inkboard's `links.json`, after resolution and the entry checks above. The URL never carries a path. Because `links.json` is editable, a forged entry can point the scheme at any file the user can read. This is an accepted risk for a personal, single-user app: the local agents already have read access beyond the inkboard folder, so a forged entry grants nothing new |
-| Webview | Strict CSP: `default-src 'self'; img-src 'self' asset: inklink: blob: data: https://i.ytimg.com; connect-src ipc: http://ipc.localhost`. No remote scripts. External links open in the default browser |
+| Webview | Strict CSP: `default-src 'self'; img-src 'self' asset: http://asset.localhost inklink: blob: data: https://i.ytimg.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost` (`'self'` lets tldraw fetch its self-hosted translations, [T1](spikes/T1.md)). No remote scripts. External links open in the default browser |
 | Tauri capabilities | Only the needed plugin permissions. `fs` is scoped to the root folder and the app data directory. Linked files outside the root are read by the core only, never through a widened `fs` scope |

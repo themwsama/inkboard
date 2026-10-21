@@ -1,0 +1,9 @@
+[package]
+name = "inkboard-f1"
+version = "0.0.1"
+edition = "2021"
+
+[dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSURL", "NSData", "NSString", "NSError", "NSFileManager", "NSArray", "NSDictionary", "NSObject", "NSValue"] }
+libc = "0.2"

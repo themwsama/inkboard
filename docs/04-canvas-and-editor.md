@@ -5,10 +5,10 @@
 ```tsx
 <Tldraw
   key={tabId}
-  store={store}                       // from storeCache, created via createTLStore + loadSnapshot
-  licenseKey={TLDRAW_LICENSE_KEY}     // non-commercial key, from build env
+  store={store}                       // from storeCache: createTLStore({ shapeUtils, bindingUtils, assets: inkAssetStore }) + loadSnapshot
+  licenseKey={TLDRAW_LICENSE_KEY}     // import.meta.env.VITE_TLDRAW_LICENSE_KEY, set at build time (spikes/T1.md)
+  assetUrls={getAssetUrlsByImport()}  // self-hosted fonts, icons, translations from @tldraw/assets/imports.vite
   shapeUtils={customShapeUtils}       // SheetShapeUtil, FileCardShapeUtil, InkImageShapeUtil (replaces image)
-  assets={inkAssetStore}              // resolves asset:// and inklink:// sources (02 §7.5)
   overrides={uiOverrides(keymap)}     // tool kbd shortcuts, action shortcuts
   components={{
     Background: BoardBackground,      // color + dots/grid/plain from workspace.json
@@ -21,7 +21,7 @@
 />
 ```
 
-Phase 0 verifies the exact prop names against the pinned tldraw 5.x API: `textOptions.tipTapConfig`, `components` keys, and `cameraOptions`. Adapt this document if they differ.
+Phase 0 checked these props against tldraw 5.5.2 ([S1](spikes/S1.md), [S3](spikes/S3.md), [S4](spikes/S4.md), [T1](spikes/T1.md)). With a `store` prop, tldraw ignores `<Tldraw assets>`, so the asset store goes to `createTLStore`. The custom select tool is passed through the `tools` prop (§3.2). `assetUrls` needs `build.assetsInlineLimit: 0` in the Vite config, and the dev server needs `optimizeDeps.exclude: ['@tldraw/assets']` ([08 §2](08-mac-setup-build-distribution.md#2-project-bootstrap-phase-1-first-commit)).
 
 ### `onEditorMount`
 
@@ -90,7 +90,8 @@ Inkboard renders its own minimal chrome (`Toolbar`, `ZoomControl`, `ContextMenu`
 
   Lists use 20px padding. Bullet styles cycle by level.
 - `canResize: true`. `isAspectRatioLocked: true`, enforced in `onResize` with a minimum width of 240. Resizing one sheet of a chain applies the same width to every sheet in the chain (§10).
-- `indicator` draws a rect for the selection outline.
+- `getIndicatorPath()` returns a `Path2D` rect for the selection outline. tldraw 5 has no `indicator()` method on shape utils.
+- `canCull()` returns false. tldraw hides culled shapes with `display: none`, and the overflow code must measure off-screen sheets ([S2](spikes/S2.md)).
 - `toSvg` renders lines and text for PNG/PDF export (see §6).
 
 ### 3.2 Editing model: click to type
@@ -98,24 +99,27 @@ Inkboard renders its own minimal chrome (`Toolbar`, `ZoomControl`, `ContextMenu`
 tldraw normally enters edit mode on double-click. Sheets need Google-Docs behavior instead, set up as follows:
 
 1. `canEdit = () => true`.
-2. A custom select-tool child state, `SheetAwareIdle`, overrides `onPointerDown`. When the pointer hits a sheet **inside its writing rect** (the page minus margins, converted to page space), it:
+2. `InkSelectTool`, a `SelectTool` subclass passed through the `tools` prop, replaces the `idle` and `editing_shape` children with versions whose `onPointerDown` checks sheets first. When the pointer hits a sheet **inside its writing rect** (the page minus margins, converted to page space), it:
    - calls `editor.setEditingShape(sheetId)`
-   - stores the screen point
-   - lets the `SheetEditor` place the caret with `document.caretPositionFromPoint(x, y)`, falling back to `caretRangeFromPoint`.
+   - sends the screen point to that sheet's `SheetEditor`
+   - the `SheetEditor` places the caret with ProseMirror's `view.posAtCoords({ left, top })` and focuses the editor synchronously, in the same event.
+
+   While a sheet is editing, a `focusin` guard on the tldraw container hands focus back to ProseMirror, because the browser's default `mousedown` action can focus the container after the pointer handler ran. Sheet TipTap editors pass `enableCoreExtensions: { textDirection: false }`, because tldraw already registers a text-direction extension.
 3. A pointer down on the sheet **margin** follows the normal select-and-drag path.
 4. `SheetEditor` renders a TipTap `EditorContent` that is read-only when not editing and editable while `editor.getEditingShapeId() === id`.
 5. Each TipTap `update` writes `props.doc` through `editor.updateShape`, which saves immediately through the store listener. Typing bursts are coalesced into one history entry with `editor.markHistoryStoppingPoint()` on blur or on 1 s idle, so ⌘Z undoes per word or burst rather than per keystroke.
 6. Esc or a click outside sets `editor.setEditingShape(null)`.
 
-**Phase 0 spike S1** must prove points 2 and 3 work with tldraw 5.x, including trackpad and pen input. The fallback, if overriding Idle is not viable, is a transparent overlay div above the sheet's writing rect that captures `pointerdown` and calls the same functions.
+**Phase 0 spike S1** proved points 2 and 3 with tldraw 5.5.2 for mouse, trackpad, and pen input; the caret is ready 7–28 ms after `pointerdown` ([S1](spikes/S1.md)). The overlay fallback is not needed.
 
 ### 3.3 Rich text extensions (`richtext/extensions.ts`)
 
 Shared by sheets and tldraw text shapes:
 
-- **StarterKit:** paragraph, heading levels 1–2, bold, italic, strike, bulletList, orderedList, listItem, history disabled (tldraw owns undo), and hardBreak.
-- **Underline.**
-- **TextStyle** plus a **FontSize** custom mark (`fontSize: '13px'`). Commands are `setFontSize(px)` and `unsetFontSize`, with bigger and smaller stepping ±1 px and a range of 6–96.
+TipTap 3 package layout ([S3](spikes/S3.md)): `TaskList` and `TaskItem` come from `@tiptap/extension-list`; `TextStyle`, `FontSize`, and `Color` from `@tiptap/extension-text-style`; `Underline` and `Link` are part of `@tiptap/starter-kit`.
+
+- **StarterKit:** paragraph, heading levels 1–2, bold, italic, strike, underline, bulletList, orderedList, listItem, hardBreak, and link (options below). `undoRedo: false` (tldraw owns undo). For text shapes, turn `trailingNode` off or strip a trailing empty paragraph: even with tldraw's `notAfter` list it appends a blank last line ([S3](spikes/S3.md)).
+- **TextStyle** plus the built-in **FontSize** (`fontSize: '13px'`). Commands are `setFontSize(px)` and `unsetFontSize`, with bigger and smaller stepping ±1 px and a range of 6–96.
 - **Color**, limited to the 5 ink colors.
 - **Highlight** with `multicolor: true`, limited to the 4 highlight colors.
 - **TaskList** and **TaskItem** (`nested: true`). The checkbox is drawn by CSS, and a click toggles `checked`.
@@ -134,8 +138,8 @@ Shared by sheets and tldraw text shapes:
 | `/^\[( ?)\]\s$/` | taskList |
 | `/^#\s$/` | heading level 1 |
 | `/^##\s$/` | heading level 2 |
-| `/->$/` | replace with `→` |
-| `/--$/` | replace with `—` (not inside code) |
+| `/->$/` | replace with `→` (tldraw's Typography extension already does this) |
+| `/--$/` | replace with `—` (not inside code; also from tldraw's Typography extension) |
 
 StarterKit's own markdown rules (for example `>` for blockquote and backticks) are disabled so only the rules above fire.
 
@@ -158,17 +162,18 @@ StarterKit's own markdown rules (for example `>` for blockquote and backticks) a
 ### 3.5 Overflow and sheet chains (`overflow.ts`, `chain.ts`)
 
 1. After each doc update, measure the content height: `editorDom.scrollHeight` against the writing-area height (`1056 − 96 − 64 = 896px`).
-2. If it overflows, find the first top-level block whose bottom exceeds the limit, using `view.coordsAtPos` per block. Split the doc there:
-   - This sheet keeps blocks `[0, k)`.
-   - Blocks `[k, n)` are prepended to the next sheet in the chain (same `chainId`, `index + 1`).
+2. If it overflows, find the split position with a binary search over document positions using `view.coordsAtPos`, which works for sheets outside the viewport (`posAtCoords` does not). Split the doc there:
+   - A block that starts more than one line (16px) above the limit is split at the first line below the limit. A block that starts lower moves whole.
+   - This sheet keeps the content before the split.
+   - The rest is prepended to the next sheet in the chain (same `chainId`, `index + 1`).
    - If no next sheet exists, create one 40px below this sheet's bottom with the same width and font.
-3. If a single block (a long paragraph) is taller than the page, split it at the text position whose coordinates cross the limit, using `view.posAtCoords`.
-4. **Underflow.** When content shrinks, pull blocks back from the next sheet while they fit. Delete an empty trailing sheet in the chain (never index 0).
-5. **Caret continuity.** When the caret's block moves to the next sheet, move editing to that sheet and restore the caret at the same relative position.
+3. A paragraph split across two sheets carries a continuation attribute on its second half, so underflow rejoins the halves into one paragraph. S2 did not build this; it is Phase 1 work.
+4. **Underflow.** When content shrinks, pull blocks back from the next sheet while they fit. Delete an empty trailing sheet in the chain (never index 0, and never a sheet that holds the caret or is the target of a caret handoff).
+5. **Caret continuity.** When the caret's block moves to the next sheet, move editing to that sheet and restore the caret at the same relative position. The new sheet's editor mounts a frame later; keys typed in that gap are buffered and replayed through ProseMirror's `handleTextInput`, so input rules still fire.
 6. **Moving a chain.** When the user drags the first sheet, a side effect (`editor.sideEffects.registerAfterChangeHandler('shape', …)`) translates the following sheets by the same delta. Dragging a later sheet moves only that sheet.
 7. All of this runs inside `editor.run(() => …, { history: 'record' })` so one undo reverts the whole re-flow.
 
-**Phase 0 spike S2** proves this algorithm on 3 or more pages of mixed content (lists, headings, a long paragraph) with no caret loss.
+**Phase 0 spike S2** proved this algorithm on 4 or more pages of mixed content (lists, headings, a long paragraph) with no caret loss or lost keys in Chromium and WebKit ([S2](spikes/S2.md)).
 
 ### 3.6 Font per sheet
 
@@ -215,13 +220,13 @@ Available only when the `export` feature is on ([09 §4](09-testing.md)). A miss
 - Registered only when the `fileImport` feature is on. With it off, drops and file pastes do nothing and no drop zone appears.
 - tldraw's external content handlers are overridden with `editor.registerExternalContentHandler('files', handler)`. The handler:
   1. Calls `link_add` for each file that has a path. The core records a link and extracts text into the inkboard; the file is not copied ([07](07-file-import.md)). Image data without a path (a screenshot) goes to `asset_save` instead and becomes a generated file.
-  2. Creates an `image` shape (with an asset record whose `src` is `inklink://<linkId>` or `asset://assets/pasted/…`) or a `filecard` shape at the drop point, cascading 28px per file.
+  2. Creates an `image` shape (with an asset record whose `src` is `asset://link/<linkId>` with `meta.linkId`, or `asset://assets/pasted/…`) or a `filecard` shape at the drop point, cascading 28px per file. tldraw accepts only `http:`, `https:`, `data:`, and `asset:` sources, so a linked image is never stored as `inklink://`; the asset store resolves it to `inklink://localhost/<linkId>` ([S4](spikes/S4.md)).
 - **Accepted types:**
   - Images: `png`, `jpg`, `jpeg`, `gif`, `webp`, `heic` (HEIC is converted to JPEG by the core using `sips`).
   - Documents: `pdf`, `docx`, `doc`.
   - Other files become a generic card.
 - Linking has no size limit. Files over 200 MB get no extraction and are not served through `inklink://`: an image shows a "Too large to display" state, and a card reads "too large to read" instead of "text readable by chat" and still opens with `asset_open`.
-- Pasting text from outside goes to the focused editor. Pasting tldraw content from another tab or inkboard works through tldraw's own clipboard format. Phase 0 spike S4 verifies cross-tab paste between separate stores. For linked items the clipboard payload also carries the source link record (`name`, `kind`, `path`, `bookmark`, `identity`). A paste into another inkboard calls `link_add { workspaceId, record }` in the target for each linked item, rewrites the pasted `ref.linkId`, `textPath`, and `inklink://` asset `src` to the returned link, and copies generated files ([07 §4](07-file-import.md)).
+- Pasting text from outside goes to the focused editor. Pasting tldraw content from another tab or inkboard works through tldraw's own clipboard format; Phase 0 spike S4 verified cross-tab paste between separate stores. tldraw's copy inlines image assets as `data:` URLs, so a `registerExternalContentHandler('tldraw', …)` handler restores `src` from `meta.linkId` before the shapes are created. For linked items the clipboard payload also carries the source link record (`name`, `kind`, `path`, `bookmark`, `identity`). A paste into another inkboard calls `link_add { workspaceId, record }` in the target for each linked item, rewrites the pasted `ref.linkId`, `textPath`, and `asset://link/` asset `src` to the returned link, and copies generated files ([07 §4](07-file-import.md#4-copy-and-paste-between-inkboards)).
 
 ## 8. Undo and redo
 
@@ -237,7 +242,7 @@ Available only when the `export` feature is on ([09 §4](09-testing.md)). A miss
 |---|---|
 | Tab switch (cached) | < 100 ms to first paint, plus the design system's transition (at most 300 ms) |
 | Tab switch (cold, 2 MB file) | < 400 ms |
-| Typing latency in a sheet | < 16 ms per keystroke with 5 sheets in a chain |
+| Typing latency in a sheet | < 16 ms input handling time per keystroke with 5 sheets in a chain (time to the next frame is reported, not budgeted; [S2](spikes/S2.md)) |
 | Save of a 2 MB snapshot | < 50 ms (off the main thread in the core) |
 | Pinch zoom | 60 fps with 2,000 shapes |
 

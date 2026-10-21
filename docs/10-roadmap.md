@@ -6,7 +6,7 @@ Every task, in every phase, also has these implicit acceptance criteria ([09](09
 
 ## Phase 0 · Spikes and verification (de-risk before building)
 
-Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` with its result and any plan changes.
+Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` with its result and any plan changes. **Done:** results and the plan changes they caused are indexed in [spikes/README.md](spikes/README.md).
 
 | ID | Spike | Exit criteria |
 |---|---|---|
