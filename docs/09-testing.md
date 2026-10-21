@@ -208,7 +208,7 @@ Run `/security-review` and the `security-reviewer` agent when a change touches:
 | Area | What to check |
 |---|---|
 | MCP server and tools | Token auth, Host and Origin checks, localhost binding, input schemas, inkboard scoping, `place_image` path confinement |
-| File access | `paths::safe_join`, link resolution, the `inklink://` scheme (serves registered links only), `links.json` parsing, Tauri `fs` and asset scopes, CSP |
+| File access | `paths::safe_join`, link resolution, the `inklink://` scheme (serves registered links only, after the entry checks), `links.json` parsing as untrusted input, Tauri `fs` and asset scopes, CSP |
 | Process spawning | Agent and sidecar argv (no shell strings), environment passed to children, process-group kill, `allowAgentShell` |
 | URL handling | The YouTube URL regex and canonical rebuild, links opened from rich text, `opener` calls |
 | Parsing files from disk | Tab files, settings, manifests, and agent JSONL: malformed input must fail safely |

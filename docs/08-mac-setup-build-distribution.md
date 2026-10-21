@@ -83,7 +83,7 @@ The tldraw version must match its TipTap major. Install the TipTap packages at t
 
 - `externalBin` entries are resolved as `binaries/<name>-aarch64-apple-darwin`. Tauri appends the target triple, so the files must be named that way.
 - The asset protocol scope is updated at runtime with `app.asset_protocol_scope().allow_directory(root, true)` when the root folder changes, because the static scope above is only the default. It covers generated files only.
-- Linked files elsewhere on the Mac are **not** added to the asset scope. The core registers the `inklink` scheme with `register_asynchronous_uri_scheme_protocol` and serves only resolved, registered links ([02 §8](02-architecture.md)).
+- Linked files elsewhere on the Mac are **not** added to the asset scope. The core registers the `inklink` scheme with `register_asynchronous_uri_scheme_protocol` and serves only resolved links that have an entry in `links.json` and pass the entry checks (absolute path, regular file, size limit). `links.json` is untrusted workspace content, so this is not a sandbox; the accepted risk is stated in [02 §8](02-architecture.md).
 - `signingIdentity: "-"` asks Tauri to **ad-hoc sign** the bundle. Apple Silicon requires every executable to be signed at least ad-hoc, and the Rust linker already ad-hoc signs sidecars built locally.
 - **Hardened runtime is off.** It is only required for notarization, which is not used.
 

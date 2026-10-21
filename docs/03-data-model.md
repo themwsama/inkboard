@@ -313,3 +313,4 @@ Rules:
 - When `size` or `mtime` changed, the derived files are regenerated.
 - Entries no item references any more are pruned when the inkboard opens.
 - Pasting a linked item into another inkboard copies its entry into that inkboard's `links.json`.
+- `links.json` is ordinary workspace content and is treated as untrusted input like any other file in the inkboard folder: agents and folders added from Finder can edit it. Before serving an entry through `inklink://` or extracting from it, the core checks that the resolved path is absolute, is a regular file, and is within the size limits of [07 §1](07-file-import.md). A forged entry can still point at any file the user can read; that risk is accepted for this personal, single-user app because the local agents already have read access beyond the inkboard folder ([02 §8](02-architecture.md)).
