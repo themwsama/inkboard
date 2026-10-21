@@ -8,9 +8,9 @@ Inkboard is a minimal macOS notebook built on an endless canvas, in the spirit o
 
 Each inkboard the user creates is one plain folder on disk, with a flat list of tabs inside it. Files Inkboard generates are saved in that folder. Files the user drops in stay where they are and are linked; if one goes missing, the board shows it as deleted or moved. A chat panel sends messages to **Claude Code** or **Codex**. Both run inside the current inkboard folder, read its files, and draw diagrams on the canvas through a local MCP server.
 
-The visual design comes from a design system built with Claude Design. This plan fixes behavior, not looks.
+The visual design lives in [design-system/](design-system/README.md): tokens, fonts, icons, logo, and reference components with live previews. This plan fixes behavior; the design system fixes looks. Agents building the UI start with [design-system/IMPLEMENTATION.md](design-system/IMPLEMENTATION.md).
 
-> **Status: planning.** This repository currently contains only the implementation plan. No application code exists yet.
+> **Status: planning.** This repository contains the implementation plan and the design system. No application code exists yet.
 
 ## Target
 

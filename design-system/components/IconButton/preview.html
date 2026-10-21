@@ -1,0 +1,12 @@
+<!-- @dsCard group="Actions" height=70 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>IconButton</title></head>
+<body>
+<div id="root"></div>
+<script>
+  var I = window.Inkboard, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{className:'ib-demo',style:{alignItems:'center'}}, h(I.IconButton,{icon:'sliders',label:'Settings (⌘,)'}), h(I.IconButton,{icon:'close',label:'Hide chat (⌘J)'}), h(I.IconButton,{icon:'sidebar',label:'Toggle sidebar (⌘\\)',active:true}), h(I.IconButton,{icon:'minus',label:'Zoom out',disabled:true})));
+</script>
+</body>
+</html>

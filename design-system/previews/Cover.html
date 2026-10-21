@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head><link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../components/bundle.css"><script>document.documentElement.dataset.theme=new URLSearchParams(location.search).get("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")</script><script src="../components/lib/react.production.min.js"></script><script src="../components/lib/react-dom.production.min.js"></script><script src="../components/bundle.js"></script>
+<meta charset="utf-8">
+<title>Inkboard</title>
+<style>
+  html, body { margin:0; height:100%; }
+  body { background:var(--surface); color:var(--ink); font-family:var(--font-ui); overflow:hidden; }
+  .cover { position:relative; width:960px; height:288px; overflow:hidden; }
+  .art { position:absolute; top:0; left:480px; width:480px; height:288px; overflow:hidden; }
+  .art svg { display:block; width:480px; height:288px; overflow:visible; }
+  .marker { fill:var(--marker); }
+  .paper { fill:var(--paper); stroke:var(--paper-edge); stroke-width:1; }
+  .deep { fill:var(--ink); }
+  .blue { fill:var(--ink-blue); }
+  .orange { fill:var(--ink-orange); }
+  .rule { stroke:var(--sheet-rule); stroke-width:2; }
+  .margin { stroke:var(--sheet-margin); stroke-width:2; }
+  .loop { fill:none; stroke:var(--ink-blue); stroke-width:4; stroke-linecap:round; stroke-linejoin:round; }
+  .blk { rx:var(--radius-md); }
+  .sheet { rx:var(--radius-sm); }
+  .pill { rx:16px; }
+  .words { position:absolute; left:var(--space-6); bottom:var(--space-6); max-width:440px; }
+  .name { margin:0; font-family:var(--font-doodle); font-size:96px; line-height:.92; font-weight:600; color:var(--ink); }
+  .tag { margin:var(--space-2) 0 0 4px; font-size:14px; line-height:20px; color:var(--ink-muted); }
+</style>
+</head>
+<body>
+<div class="cover">
+<div class="art" aria-hidden="true">
+<svg viewBox="0 0 480 288" width="480" height="288">
+<!--
+  blocks      marker 144×232 bled off the top (the identity accent, largest) · paper 208×216 (the sheet, the tint) · ink 96×168 bleeding off the right edge · ink-blue pill 64×32 · ink-orange disc r16 — ≈30% of 960×288
+  arrangement one tall marker slab with satellites, bottoms on one line space-6 above the edge, space-4 gutters
+  pattern     ruled paper, from "sheets always read as paper": six sheet-rule lines at the 16px sheet pitch plus the sheet-margin line, crossed once by one ink-blue loop (the mark's stroke) — the doodle on the page
+  scales      sides in space-2 multiples; gutters space-4; rule pitch 16px (sheet line pitch); corners radius-md, the sheet radius-sm, pill and disc half their short side
+-->
+<rect class="marker blk" x="16" y="-16" width="144" height="232" rx="11"/>
+<rect class="paper sheet" x="176" y="48" width="208" height="216" rx="7"/>
+<line class="rule" x1="177" y1="104" x2="383" y2="104"/>
+<line class="rule" x1="177" y1="120" x2="383" y2="120"/>
+<line class="rule" x1="177" y1="136" x2="383" y2="136"/>
+<line class="rule" x1="177" y1="152" x2="383" y2="152"/>
+<line class="rule" x1="177" y1="168" x2="383" y2="168"/>
+<line class="rule" x1="177" y1="184" x2="383" y2="184"/>
+<line class="margin" x1="200" y1="49" x2="200" y2="263"/>
+<path class="loop" d="M218 214c12-40 38-72 62-69 19 3 4 47-19 56-15 6-4-34 26-43 25-7 42 12 37 41"/>
+<rect class="deep blk" x="400" y="96" width="96" height="168" rx="11"/>
+<rect class="blue pill" x="16" y="232" width="64" height="32" rx="16"/>
+<circle class="orange" cx="112" cy="248" r="16"/>
+</svg>
+</div>
+<div class="words">
+<h1 class="name">Inkboard</h1>
+<p class="tag">A quiet notebook on an endless canvas.</p>
+</div>
+</div>
+</body>
+</html>

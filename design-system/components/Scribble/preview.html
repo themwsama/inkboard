@@ -1,0 +1,12 @@
+<!-- @dsCard group="Foundations" height=80 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Scribble</title></head>
+<body>
+<div id="root"></div>
+<script>
+  var I = window.Inkboard, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{className:'ib-demo',style:{alignItems:'center',gap:'24px'}}, h(I.Scribble,{width:28}), h(I.Scribble,{width:56}), h('span',{style:{position:'relative',fontWeight:600}},'Active',h('span',{style:{position:'absolute',left:0,bottom:'-8px'}},h(I.Scribble,{width:44})))));
+</script>
+</body>
+</html>

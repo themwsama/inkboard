@@ -1,0 +1,12 @@
+<!-- @dsCard group="Canvas" height=90 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ToolButton</title></head>
+<body>
+<div id="root"></div>
+<script>
+  var I = window.Inkboard, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{className:'ib-demo',style:{alignItems:'center',paddingBottom:'30px'}}, h(I.ToolButton,{icon:'select',label:'Select',keyHint:'V'}), h(I.ToolButton,{icon:'pen',label:'Pen',keyHint:'P',active:true}), h(I.ToolButton,{icon:'eraser',label:'Eraser',keyHint:'E'}), h(I.ToolButton,{icon:'undo',label:'Undo',keyHint:'⌘Z',showKey:false,disabled:true})));
+</script>
+</body>
+</html>

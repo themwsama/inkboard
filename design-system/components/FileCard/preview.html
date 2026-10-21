@@ -1,0 +1,12 @@
+<!-- @dsCard group="Canvas" height=110 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>FileCard</title></head>
+<body>
+<div id="root"></div>
+<script>
+  var I = window.Inkboard, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{className:'ib-demo ib-board ib-board-dots'}, h(I.FileCard,{name:'Lecture 3 slides.pdf',bytes:2400000}), h(I.FileCard,{name:'Lab report draft.docx',bytes:182000,selected:true}), h(I.FileCard,{name:'dataset.csv',bytes:980000000,tooLarge:true}), h(I.FileCard,{name:'Syllabus.pdf',width:160,height:48})));
+</script>
+</body>
+</html>

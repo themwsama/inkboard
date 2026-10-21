@@ -1,0 +1,12 @@
+<!-- @dsCard group="Shell" height=500 width=1240 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>AppWindow</title></head>
+<body>
+<div id="root"></div>
+<script>
+  var I = window.Inkboard, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{style:{padding:'20px',background:'var(--surface-sunken)'}}, h(I.AppWindow,null)));
+</script>
+</body>
+</html>
