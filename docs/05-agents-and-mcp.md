@@ -87,13 +87,13 @@ codex exec --json
 # follow-ups (spawned with the workspace as working directory):
 codex exec resume <thread_id> --json --skip-git-repo-check --ignore-user-config
   -c 'sandbox_mode="workspace-write"'
-  <the three mcp_servers.inkboard -c settings again>
+  <every other -c setting from the first run again, including the shell-off one>
   "<prompt>"
 ```
 
 - `default_tools_approval_mode="approve"` is required. Without it, `codex exec` rejects every MCP call with "MCP tool call requires approval, but approval policy is never".
-- `exec resume` does not accept `--cd` or `--sandbox`, so the working directory comes from the spawn and the sandbox from `-c sandbox_mode`. `-c` settings apply only to the invocation they are given to, so each follow-up repeats them.
-- `--ignore-user-config` keeps the user's own `~/.codex/config.toml` (other MCP servers, model settings) out of agent runs. The login from `CODEX_HOME` still applies.
+- `exec resume` does not accept `--cd` or `--sandbox`, so the working directory comes from the spawn and the sandbox from `-c sandbox_mode`. `-c` settings apply only to the invocation they are given to, so each follow-up repeats every `-c` setting from the first run, including the conditional shell-off `sandbox_workspace_write.network_access=false`.
+- `--ignore-user-config` keeps the user's own `~/.codex/config.toml` (other MCP servers, model settings) out of agent runs. The login from `CODEX_HOME` still applies, and so do the user's global Codex instructions (`AGENTS.md`), as A2 found.
 
 - `INKBOARD_MCP_TOKEN` is set in the child's environment only.
 - `--skip-git-repo-check` is needed because inkboard folders are not git repos.
