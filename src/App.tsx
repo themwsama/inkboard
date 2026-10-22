@@ -1,0 +1,98 @@
+import { useEffect, useState } from 'react'
+import { CanvasHost } from './canvas/CanvasHost'
+import { DEFAULT_KEYMAP } from './canvas/keymap'
+import { externalChange } from './canvas/storeCache'
+import { events } from './ipc/commands'
+import { errorMessage, logError } from './ipc/errors'
+import { NewInkboardDialog } from './shell/NewInkboardDialog'
+import { RootPicker } from './shell/RootPicker'
+import { SettingsModal } from './shell/settings/SettingsModal'
+import { Sidebar } from './shell/Sidebar'
+import { TitleBar } from './shell/TitleBar'
+import { runCommand } from './shell/commands'
+import { installShortcuts } from './shell/shortcuts'
+import { startApp } from './shell/startup'
+import { useSettings } from './state/settingsStore'
+import { useUi } from './state/uiStore'
+import { activeTab, useWorkspace } from './state/workspaceStore'
+import { Tour } from './tour/Tour'
+import { ConfirmDialog } from './ui/ConfirmDialog'
+import { Toasts } from './ui/Toasts'
+import { cx } from './ui/cx'
+
+type Boot = { status: 'loading' } | { status: 'ready' } | { status: 'error'; message: string }
+
+function useCoreEvents() {
+  useEffect(() => {
+    const subscriptions = [
+      events.listen('menu-action', ({ id }) => {
+        if (!runCommand(id, 'menu')) logError('menu', `unknown menu action ${id}`)
+      }),
+      events.listen('board-changed', ({ workspaceId, tabId }) => {
+        externalChange(workspaceId, tabId).then(
+          (merged) => merged && useUi.getState().toast('Updated from disk'),
+          (e) => logError('reload tab from disk', e),
+        )
+      }),
+      events.listen('workspace-changed', ({ workspaceId }) => {
+        if (useWorkspace.getState().manifest?.id !== workspaceId) return
+        useWorkspace
+          .getState()
+          .reloadManifest()
+          .catch((e) => logError('reload inkboard', e))
+      }),
+    ]
+    return () => subscriptions.forEach((s) => void s.then((unlisten) => unlisten()))
+  }, [])
+}
+
+export function App() {
+  const [boot, setBoot] = useState<Boot>({ status: 'loading' })
+  const view = useSettings((s) => s.view)
+  const manifest = useWorkspace((s) => s.manifest)
+  const tab = useWorkspace(activeTab)
+  const ui = useUi()
+
+  useEffect(() => {
+    startApp().then(
+      () => setBoot({ status: 'ready' }),
+      (e) => {
+        logError('start', e)
+        setBoot({ status: 'error', message: errorMessage(e) })
+      },
+    )
+  }, [])
+  useEffect(installShortcuts, [])
+  useCoreEvents()
+
+  if (boot.status === 'loading') return <div className="ib-app-empty" />
+  if (boot.status === 'error') return <div className="ib-app-empty">Inkboard couldn't start: {boot.message}</div>
+
+  const rootMissing = view !== null && !view.rootOk
+  return (
+    <div className={cx('ib-app', !ui.sidebarOpen && 'no-sidebar')}>
+      <TitleBar />
+      <div className="ib-app-main">
+        <div className="ib-app-sidebar">
+          <Sidebar />
+        </div>
+        {manifest && tab ? (
+          <CanvasHost
+            key={`${manifest.id}/${tab.id}`}
+            workspaceId={manifest.id}
+            tab={tab}
+            keymap={view?.keymap ?? DEFAULT_KEYMAP}
+          />
+        ) : (
+          <div className="ib-app-empty">{rootMissing ? '' : 'No inkboard is open'}</div>
+        )}
+      </div>
+      {rootMissing && <RootPicker />}
+      {ui.settingsSection && <SettingsModal section={ui.settingsSection} />}
+      {ui.newInkboardOpen && <NewInkboardDialog />}
+      <ConfirmDialog />
+      {ui.tourOpen && !rootMissing && tab && <Tour />}
+      <Toasts />
+    </div>
+  )
+}

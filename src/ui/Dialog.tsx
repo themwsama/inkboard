@@ -4,7 +4,8 @@ import { IconButton } from './Button'
 interface DialogProps {
   title: string
   width?: number
-  onClose(): void
+  /** Omit for a dialog that can't be dismissed. */
+  onClose?(): void
   footer?: ReactNode
   children: ReactNode
   testId?: string
@@ -28,14 +29,14 @@ export function Dialog({ title, width = 440, onClose, footer, children, testId }
     e.stopPropagation()
     if (e.key === 'Escape') {
       e.preventDefault()
-      onClose()
+      onClose?.()
     }
   }
 
   return (
     <div
       className="ib-scrim is-open"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
       onKeyDown={onKeyDown}
       data-testid={testId}
     >
@@ -49,7 +50,7 @@ export function Dialog({ title, width = 440, onClose, footer, children, testId }
       >
         <div className="ib-dialog-head">
           <span className="ib-dialog-title">{title}</span>
-          <IconButton icon="close" label="Close" size={16} onClick={onClose} />
+          {onClose && <IconButton icon="close" label="Close" size={16} onClick={onClose} />}
         </div>
         <div className="ib-dialog-body">{children}</div>
         {footer && <div className="ib-dialog-foot">{footer}</div>}

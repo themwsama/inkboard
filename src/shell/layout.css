@@ -1,0 +1,41 @@
+/* The app window (design-system AppWindow, without the preview frame). */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+.ib-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface);
+}
+.ib-app-main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.ib-app-sidebar {
+  flex: none;
+  overflow: hidden;
+  width: var(--sidebar-width);
+  transition: width var(--dur-base) var(--ease-out);
+}
+.ib-app.no-sidebar .ib-app-sidebar {
+  width: 0;
+}
+.ib-app-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--ink-muted);
+}
