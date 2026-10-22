@@ -1,0 +1,38 @@
+#!/bin/sh
+# Fake Claude Code for integration test 3 (09 §2): replays the A1 fixture. Words in the prompt pick
+# other behavior: FAKE_AUTH fails like a logged-out CLI, FAKE_SLOW waits until SIGINT, FAKE_STUBBORN
+# ignores SIGINT so only SIGKILL ends it.
+here=$(cd "$(dirname "$0")" && pwd)
+fixture="$here/../fixtures/claude-stream.jsonl"
+case "$1" in
+  --version) echo "2.1.308 (Claude Code)"; exit 0 ;;
+  auth) echo '{"loggedIn": true, "authMethod": "fake"}'; exit 0 ;;
+esac
+prompt=""
+prev=""
+for arg in "$@"; do
+  [ "$prev" = "-p" ] && prompt=$arg
+  prev=$arg
+done
+mkdir -p .inkboard
+echo $$ > .inkboard/fake-pid
+printf '%s\n' "$@" > .inkboard/fake-argv.txt
+env | grep -E '^(VITE_|INKBOARD_)' > .inkboard/fake-env.txt
+case "$prompt" in
+  *FAKE_AUTH*)
+    echo "Invalid API key · Please run /login" >&2
+    exit 1 ;;
+  *FAKE_SLOW*)
+    head -n 1 "$fixture"
+    trap 'echo "interrupted" >&2; exit 130' INT
+    while :; do sleep 1; done ;;
+  *FAKE_STUBBORN*)
+    head -n 1 "$fixture"
+    trap '' INT
+    while :; do sleep 1; done ;;
+esac
+echo "fake claude: replaying" >&2
+while IFS= read -r line; do
+  printf '%s\n' "$line"
+  sleep 0.01
+done < "$fixture"

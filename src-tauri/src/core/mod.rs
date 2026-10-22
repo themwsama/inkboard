@@ -1,4 +1,5 @@
 //! The core service: settings, inkboards, tabs and boards, independent of Tauri so it is testable.
+mod agents;
 mod boards;
 mod files;
 
@@ -17,6 +18,7 @@ use crate::watcher::{self, KnownHashes, WatchHandle};
 use crate::workspace::manifest::{TabMeta, WorkspaceManifest, MANIFEST_FILE};
 use crate::workspace::{self, tabs, WorkspacePatch, WorkspaceSummary};
 
+pub use agents::RunStarted;
 pub use boards::{SaveResult, TabSaveState};
 pub use files::{ClipRecord, OpenAction, OpenTarget};
 
@@ -34,6 +36,7 @@ pub struct Core {
     locator: Arc<dyn Locator>,
     /// Serializes read-modify-write of `links.json`.
     links_lock: Mutex<()>,
+    agents: agents::Agents,
 }
 
 struct OpenWorkspace {
@@ -59,6 +62,7 @@ impl Core {
             root_reported_ok: AtomicBool::new(true),
             locator: Arc::new(MacLocator::default()),
             links_lock: Mutex::new(()),
+            agents: agents::Agents::new(app_support),
         };
         if first_launch {
             core.first_launch();

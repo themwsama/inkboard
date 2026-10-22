@@ -1,4 +1,5 @@
 //! Inkboard core: builder, plugins, state, and command registration.
+pub mod agents;
 pub mod assets;
 pub mod board;
 mod commands;
@@ -103,7 +104,17 @@ pub fn run() {
             commands::asset_path,
             commands::asset_open,
             commands::clipboard_files,
+            commands::agent_send,
+            commands::agent_stop,
+            commands::agent_history,
+            commands::agent_check,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Inkboard");
+        .build(tauri::generate_context!())
+        .expect("error while building Inkboard")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                // No agent outlives the app (05 §1).
+                app.state::<Core>().agent_shutdown();
+            }
+        });
 }

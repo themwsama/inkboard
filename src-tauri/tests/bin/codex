@@ -1,0 +1,27 @@
+#!/bin/sh
+# Fake Codex for integration test 3 (09 §2): replays the first run of the A2 fixture. Words in the
+# prompt pick other behavior, as in the fake claude.
+here=$(cd "$(dirname "$0")" && pwd)
+fixture="$here/../fixtures/codex-stream.jsonl"
+case "$1" in
+  --version) echo "codex-cli 0.163.0"; exit 0 ;;
+  login) echo "Logged in using ChatGPT"; exit 0 ;;
+esac
+for arg in "$@"; do prompt=$arg; done
+mkdir -p .inkboard
+echo $$ > .inkboard/fake-pid
+printf '%s\n' "$@" > .inkboard/fake-argv.txt
+env | grep -E '^(VITE_|INKBOARD_)' > .inkboard/fake-env.txt
+case "$prompt" in
+  *FAKE_AUTH*)
+    echo '{"type":"error","message":"Not logged in. Run `codex login`."}'
+    exit 1 ;;
+  *FAKE_SLOW*)
+    head -n 2 "$fixture"
+    trap 'exit 130' INT
+    while :; do sleep 1; done ;;
+esac
+head -n 9 "$fixture" | while IFS= read -r line; do
+  printf '%s\n' "$line"
+  sleep 0.01
+done

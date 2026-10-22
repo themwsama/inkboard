@@ -4,9 +4,12 @@ use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::agents::history::ChatMessage;
+use crate::agents::prompt::ChatContext;
+use crate::agents::AgentStatus;
 use crate::board::history::BackupInfo;
 use crate::board::BoardFile;
-use crate::core::{ClipRecord, Core, OpenAction, OpenTarget, SaveResult};
+use crate::core::{ClipRecord, Core, OpenAction, OpenTarget, RunStarted, SaveResult};
 use crate::error::{AppError, AppResult};
 use crate::links::model::{AssetRef, FileStatus, LinkKind, LinkRecord, LinkRef};
 use crate::settings::{Settings, SettingsView};
@@ -258,4 +261,30 @@ mod tests {
         assert_eq!(percent_decode("%2FUsers%2Fme%2FF%C3%ADsica.pdf").as_deref(), Some("/Users/me/Física.pdf"));
         assert_eq!(percent_decode("%zz"), None);
     }
+}
+
+#[tauri::command(async)]
+pub fn agent_send(
+    core: State<'_, Core>,
+    workspace_id: String,
+    agent: String,
+    text: String,
+    context: Option<ChatContext>,
+) -> AppResult<RunStarted> {
+    core.agent_send(&workspace_id, &agent, &text, &context.unwrap_or_default())
+}
+
+#[tauri::command(async)]
+pub fn agent_stop(core: State<'_, Core>, run_id: String) -> AppResult<()> {
+    core.agent_stop(&run_id)
+}
+
+#[tauri::command(async)]
+pub fn agent_history(core: State<'_, Core>, workspace_id: String, agent: String) -> AppResult<Vec<ChatMessage>> {
+    core.agent_history(&workspace_id, &agent)
+}
+
+#[tauri::command(async)]
+pub fn agent_check(core: State<'_, Core>, agent: String) -> AppResult<AgentStatus> {
+    core.agent_check(&agent)
 }

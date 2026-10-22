@@ -28,6 +28,8 @@ pub struct WorkspacePatch {
     pub board: Option<BoardSettings>,
     pub tab_order: Option<Vec<String>>,
     pub last_tab_id: Option<String>,
+    /// The agent the chat panel shows for this inkboard: `claude` or `codex`.
+    pub agent: Option<String>,
 }
 
 /// Every folder under `root` with a valid `workspace.json`, sorted by name. Others are ignored.
@@ -104,8 +106,7 @@ fn populate(folder: &Path, name: &str, tab_title: &str, template: &str) -> AppRe
     for dir in ["tabs", ".inkboard"] {
         std::fs::create_dir_all(folder.join(dir)).map_err(|e| AppError::io("create the inkboard folder", &e))?;
     }
-    atomic::write_atomic(&folder.join("AGENTS.md"), templates::agents_md(name).as_bytes())?;
-    atomic::write_atomic(&folder.join("CLAUDE.md"), templates::CLAUDE_MD.as_bytes())?;
+    templates::ensure_agent_files(folder, name)?;
     let empty = WorkspaceManifest::empty(uuid::Uuid::new_v4().to_string(), name.to_string(), crate::board::now_iso());
     let tab = tabs::write_new_tab(folder, &empty, tab_title, template)?;
     let manifest = WorkspaceManifest { last_tab_id: Some(tab.id.clone()), tabs: vec![tab], ..empty };
@@ -143,7 +144,11 @@ pub fn update(root: &Path, id: &str, patch: &WorkspacePatch) -> AppResult<(PathB
         Some(tab_id) => Some(renamed.tab(tab_id)?.id.clone()),
         None => renamed.last_tab_id.clone(),
     };
-    let next = WorkspaceManifest { board, tabs, last_tab_id, ..renamed };
+    let agent = match &patch.agent {
+        Some(agent) => crate::agents::AgentId::parse(agent)?.key().to_string(),
+        None => renamed.agent.clone(),
+    };
+    let next = WorkspaceManifest { board, tabs, last_tab_id, agent, ..renamed };
     manifest::write(&folder, &next)?;
     Ok((folder, next))
 }
@@ -215,6 +220,17 @@ mod tests {
         assert_eq!(next.name, "New");
         assert!(folder.join("tabs/tab-1.board.json").is_file());
         assert!(!root.path().join("Old").exists());
+    }
+
+    #[test]
+    fn agent_patch_is_validated_and_stored() {
+        let root = tempfile::tempdir().unwrap();
+        let (_, m) = create(root.path(), "P").unwrap();
+        let bad = WorkspacePatch { agent: Some("gpt".into()), ..Default::default() };
+        assert!(update(root.path(), &m.id, &bad).is_err());
+        let good = WorkspacePatch { agent: Some("codex".into()), ..Default::default() };
+        let (folder, _) = update(root.path(), &m.id, &good).unwrap();
+        assert_eq!(manifest::read(&folder).unwrap().agent, "codex");
     }
 
     #[test]
