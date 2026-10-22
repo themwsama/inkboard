@@ -98,8 +98,10 @@ function TabItem({ tab, index, active, editing, onEditingChange, onMenu }: TabIt
   )
 }
 
+const NO_TABS: TabMeta[] = []
+
 export function TabList() {
-  const tabs = useWorkspace((s) => s.manifest?.tabs ?? [])
+  const tabs = useWorkspace((s) => s.manifest?.tabs ?? NO_TABS)
   const activeTabId = useWorkspace((s) => s.activeTabId)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ tab: TabMeta; x: number; y: number } | null>(null)

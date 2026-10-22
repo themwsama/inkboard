@@ -1,8 +1,8 @@
 // Tool and action shortcuts for tldraw (04 §2). Inkboard keeps only the tools it shows; every other
 // tldraw shortcut is stripped so stray keys do nothing.
-import { duplicateSelection } from './actions'
 import { GeoShapeGeoStyle, type Editor, type TLUiOverrides } from 'tldraw'
 import type { Keymap, ToolKey } from '../ipc/types'
+import { duplicateSelection } from './actions'
 
 export const DEFAULT_KEYMAP: Keymap = {
   select: 'v',
@@ -76,15 +76,19 @@ export function buildOverrides(keymap: Keymap): TLUiOverrides {
     tools(editor, tools) {
       const kept = Object.fromEntries(
         (Object.keys(TOOL_IDS) as ToolKey[])
-          .filter((key) => key !== 'sheet' && tools[TOOL_IDS[key]])
-          .map((key) => {
-            const id = TOOL_IDS[key]
-            const onSelect = key === 'shape' ? () => selectShapeTool(editor) : tools[id].onSelect
-            return [id, { ...tools[id], kbd: keymap[key], onSelect }]
-          }),
+          .filter((key) => key !== 'sheet' && key !== 'shape' && tools[TOOL_IDS[key]])
+          .map((key) => [TOOL_IDS[key], { ...tools[TOOL_IDS[key]], kbd: keymap[key] }]),
       )
       return {
         ...kept,
+        // tldraw has one tool per geo kind; Inkboard has one shape tool that cycles them.
+        geo: {
+          id: 'geo',
+          label: 'Shape',
+          icon: 'geo-rectangle',
+          kbd: keymap.shape,
+          onSelect: () => selectShapeTool(editor),
+        },
         sheet: {
           id: 'sheet',
           label: 'Lined sheet',
