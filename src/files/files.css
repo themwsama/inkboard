@@ -148,10 +148,15 @@
   background: var(--selection-fill);
   color: var(--ink);
   text-align: center;
-  animation: ib-breathe var(--loop-breathe) var(--ease-in-out) infinite;
 }
 .ib-dropzone-inner .ib-icon {
   color: var(--selection);
+}
+/* It breathes only while files hover the board: a hidden loop would redraw the canvas every frame. */
+.ib-dropzone.is-active .ib-dropzone-inner {
+  animation: ib-breathe var(--loop-breathe) var(--ease-in-out) infinite;
+}
+.ib-dropzone.is-active .ib-dropzone-inner .ib-icon {
   animation: ib-bob var(--loop-breathe) var(--ease-in-out) infinite;
 }
 .ib-dropzone-title {
