@@ -98,7 +98,7 @@ export class FakeCore implements CoreApi, CoreEventsApi {
     }
     const { effectiveFeatures: _e, rootOk: _r, ...plain } = next as Settings & Partial<SettingsView>
     const rootChanged = plain.rootFolder !== this.settings.rootFolder
-    this.settings = clone(plain)
+    this.settings = { ...clone(plain), lastWorkspace: this.settings.lastWorkspace }
     // Choosing a folder in the fake always picks a writable one.
     if (rootChanged || !this.rootOk) {
       if (rootChanged) this.workspaces.clear()

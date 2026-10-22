@@ -180,3 +180,16 @@ fn first_launch_creates_the_welcome_inkboard_and_settings() {
     assert!(support.path().join("settings.json").is_file());
     assert_eq!(core.workspace_list().unwrap()[0].name, "Welcome");
 }
+
+#[test]
+fn a_settings_save_from_the_ui_keeps_the_last_inkboard() {
+    let f = fixture();
+    let stale = f.core.settings_get().settings;
+    let summary = f.core.workspace_create("Physics").unwrap();
+    f.core.workspace_open(&summary.id).unwrap();
+    let view = f.core.settings_set(inkboard_lib::settings::Settings { tour_seen: true, ..stale }).unwrap();
+    assert!(view.settings.tour_seen);
+    assert_eq!(view.settings.last_workspace.as_deref(), Some("Physics"));
+    let reloaded = Core::new(f._dirs.1.path(), Box::new(NoTrash), f.sink.clone());
+    assert_eq!(reloaded.settings_get().settings.last_workspace.as_deref(), Some("Physics"));
+}

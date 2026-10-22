@@ -1,6 +1,6 @@
 //! Watches the open inkboard folder. Self-writes are filtered by hash; external changes to a tab
 //! file emit `board-changed` once after a 150 ms debounce (02 §7.2).
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -16,14 +16,23 @@ use crate::workspace::manifest::{self, MANIFEST_FILE};
 
 pub const DEBOUNCE: Duration = Duration::from_millis(150);
 
-/// The last content hash the core wrote or saw for each file, so unchanged content never re-emits.
+/// How many of the core's own writes per file are recognised when the watcher reads them late.
+const RECENT_WRITES: usize = 8;
+
+/// The recent content hashes the core wrote for each file, or the last one it saw, so its own writes
+/// and unchanged content never emit.
 #[derive(Default)]
-pub struct KnownHashes(Mutex<HashMap<PathBuf, String>>);
+pub struct KnownHashes(Mutex<HashMap<PathBuf, VecDeque<String>>>);
 
 impl KnownHashes {
     pub fn remember(&self, path: &Path, hash: String) {
         if let Ok(mut map) = self.0.lock() {
-            map.insert(normalize(path), hash);
+            let recent = map.entry(normalize(path)).or_default();
+            recent.retain(|known| *known != hash);
+            recent.push_back(hash);
+            if recent.len() > RECENT_WRITES {
+                recent.pop_front();
+            }
         }
     }
 
@@ -33,14 +42,15 @@ impl KnownHashes {
         }
     }
 
-    /// True if `hash` is new for `path`; it is then remembered.
+    /// True if `hash` is none of the recent ones for `path`; it then replaces them, since an
+    /// external change supersedes everything the core wrote before.
     fn is_new(&self, path: &Path, hash: &str) -> bool {
         let Ok(mut map) = self.0.lock() else { return true };
         let key = normalize(path);
-        if map.get(&key).is_some_and(|known| known == hash) {
+        if map.get(&key).is_some_and(|recent| recent.iter().any(|known| known == hash)) {
             return false;
         }
-        map.insert(key, hash.to_string());
+        map.insert(key, VecDeque::from([hash.to_string()]));
         true
     }
 }
@@ -130,5 +140,31 @@ impl Context {
         let rev = serde_json::from_slice::<serde_json::Value>(&bytes).ok().and_then(|v| v["rev"].as_u64()).unwrap_or(0);
         (self.before_merge)(manifest::slug_of(&file));
         self.sink.emit("board-changed", json!({ "workspaceId": self.workspace_id, "tabId": tab.id, "rev": rev }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_older_own_write_read_late_is_not_external() {
+        let known = KnownHashes::default();
+        let path = Path::new("/tmp/tabs/tab-1.board.json");
+        known.remember(path, "first".into());
+        known.remember(path, "second".into());
+        assert!(!known.is_new(path, "first"));
+        assert!(!known.is_new(path, "second"));
+        assert!(known.is_new(path, "theirs"));
+        assert!(!known.is_new(path, "theirs"));
+    }
+
+    #[test]
+    fn an_external_change_supersedes_older_own_writes() {
+        let known = KnownHashes::default();
+        let path = Path::new("/tmp/tabs/tab-1.board.json");
+        known.remember(path, "mine".into());
+        assert!(known.is_new(path, "theirs"));
+        assert!(known.is_new(path, "mine"));
     }
 }

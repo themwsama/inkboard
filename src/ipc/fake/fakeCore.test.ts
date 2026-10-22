@@ -125,6 +125,14 @@ describe('FakeCore', () => {
     expect(core.board(ws.manifest.id, tab)!.rev).toBe(2)
   })
 
+  test('a settings save from the UI keeps the last inkboard the core remembered', async () => {
+    const core = new FakeCore()
+    const stale = await core.settingsGet()
+    await core.workspaceOpen(core.workspaceByName('Welcome')!.manifest.id)
+    const next = await core.settingsSet({ ...stale, tourSeen: true })
+    expect(next.lastWorkspace).toBe('Welcome')
+  })
+
   test('saved flag overrides apply on the next launch, not now', async () => {
     const core = new FakeCore()
     const s = await core.settingsGet()

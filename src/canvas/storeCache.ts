@@ -118,7 +118,7 @@ export async function externalChange(workspaceId: string, tabId: string): Promis
   const entry = cachedBoard(workspaceId, tabId)
   if (!entry) return false
   const board = await core.boardLoad(workspaceId, tabId)
-  if (board.rev <= entry.persister.rev || !board.tldraw) return false // our own write coming back
-  entry.persister.rev = board.rev
+  if (!board.tldraw) return false
+  entry.persister.rev = Math.max(entry.persister.rev, board.rev)
   return mergeFromDisk(entry.store, board.tldraw, entry.persister.unsaved)
 }

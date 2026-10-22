@@ -92,9 +92,11 @@ impl Core {
         SettingsView { settings, effective_features: self.features, root_ok }
     }
 
-    /// Validates and saves. Changing the root closes the open inkboard; the UI then rescans.
+    /// Validates and saves; the last inkboard is the core's and is kept. Changing the root closes the
+    /// open inkboard; the UI then rescans.
     pub fn settings_set(&self, next: Settings) -> AppResult<SettingsView> {
         settings::validate(&next)?;
+        let next = Settings { last_workspace: self.settings_snapshot().last_workspace, ..next };
         let previous_root = self.root();
         let previous_ok = self.root_reported_ok.load(Ordering::Relaxed);
         settings::save(&self.settings_file, &next)?;
