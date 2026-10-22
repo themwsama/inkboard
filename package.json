@@ -20,7 +20,9 @@
     "e2e:flags": "playwright test --grep @flags",
     "perf": "PERF_ONLY=1 playwright test --project=perf",
     "e2e:build": "vite build --mode e2e --outDir dist-e2e",
-    "tokens": "node design-system/scripts/build.mjs && node scripts/copy-tokens.mjs"
+    "tokens": "node design-system/scripts/build.mjs && node scripts/copy-tokens.mjs",
+    "app:build": "sh scripts/build-app.sh",
+    "app:install": "sh scripts/install-local.sh"
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.4",
