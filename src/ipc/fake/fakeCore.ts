@@ -61,7 +61,8 @@ export class FakeCore implements CoreApi, CoreEventsApi {
       defaultAgent: 'claude',
       allowAgentShell: false,
       keymap: { ...KEYMAP_DEFAULTS },
-      features: {},
+      // A flag state reads as saved overrides, so this session and the next launch agree.
+      features: options.features ? { ...options.features } : {},
       whisperModel: 'base.en',
       ytDlpAutoUpdate: true,
       tourSeen: options.tourSeen ?? false,
@@ -98,9 +99,10 @@ export class FakeCore implements CoreApi, CoreEventsApi {
     const { effectiveFeatures: _e, rootOk: _r, ...plain } = next as Settings & Partial<SettingsView>
     const rootChanged = plain.rootFolder !== this.settings.rootFolder
     this.settings = clone(plain)
-    if (rootChanged) {
+    // Choosing a folder in the fake always picks a writable one.
+    if (rootChanged || !this.rootOk) {
+      if (rootChanged) this.workspaces.clear()
       this.rootOk = true
-      this.workspaces.clear()
       this.ensureWelcome()
     }
     return this.view()

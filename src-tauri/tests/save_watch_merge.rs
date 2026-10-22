@@ -151,6 +151,24 @@ fn changing_the_root_rescans_and_creates_welcome_in_an_empty_root() {
 }
 
 #[test]
+fn choosing_the_same_root_again_after_it_comes_back_creates_welcome() {
+    let f = fixture();
+    let notes = f.root.join("Notes");
+    std::fs::create_dir_all(&notes).unwrap();
+    let mut next = f.core.settings_get().settings;
+    next.root_folder = notes.clone();
+    f.core.settings_set(next.clone()).unwrap();
+    std::fs::remove_dir_all(&notes).unwrap();
+    assert!(!f.core.settings_get().root_ok);
+
+    std::fs::create_dir_all(&notes).unwrap();
+    let view = f.core.settings_set(next).unwrap();
+    assert!(view.root_ok);
+    let names: Vec<String> = f.core.workspace_list().unwrap().into_iter().map(|w| w.name).collect();
+    assert_eq!(names, vec!["Welcome"]);
+}
+
+#[test]
 fn first_launch_creates_the_welcome_inkboard_and_settings() {
     let root = tempfile::tempdir().unwrap();
     let support = tempfile::tempdir().unwrap();

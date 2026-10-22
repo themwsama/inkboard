@@ -3,6 +3,7 @@ mod boards;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use crate::error::{AppError, AppResult};
@@ -25,6 +26,8 @@ pub struct Core {
     known: Arc<KnownHashes>,
     tab_states: Arc<Mutex<HashMap<PathBuf, TabSaveState>>>,
     open: Mutex<Option<OpenWorkspace>>,
+    /// False once `settings_get` reported the root unusable, until a settings save fixes it.
+    root_reported_ok: AtomicBool,
 }
 
 struct OpenWorkspace {
@@ -47,6 +50,7 @@ impl Core {
             known: Arc::new(KnownHashes::default()),
             tab_states: Arc::new(Mutex::new(HashMap::new())),
             open: Mutex::new(None),
+            root_reported_ok: AtomicBool::new(true),
         };
         if first_launch {
             core.first_launch();
@@ -84,6 +88,7 @@ impl Core {
     pub fn settings_get(&self) -> SettingsView {
         let settings = self.settings_snapshot();
         let root_ok = crate::paths::check_writable_dir(&settings.root_folder).is_ok();
+        self.root_reported_ok.store(root_ok, Ordering::Relaxed);
         SettingsView { settings, effective_features: self.features, root_ok }
     }
 
@@ -91,12 +96,17 @@ impl Core {
     pub fn settings_set(&self, next: Settings) -> AppResult<SettingsView> {
         settings::validate(&next)?;
         let previous_root = self.root();
+        let previous_ok = self.root_reported_ok.load(Ordering::Relaxed);
         settings::save(&self.settings_file, &next)?;
         let root_changed = previous_root != next.root_folder;
         *self.settings.write().map_err(|_| AppError::new("state", "Settings are unavailable"))? = next;
         if root_changed {
             self.close_workspace();
-            workspace::ensure_welcome(&self.root())?;
+        }
+        // A new root, or the missing one chosen again once it is back, gets a Welcome inkboard if empty.
+        let root = self.root();
+        if (root_changed || !previous_ok) && crate::paths::check_writable_dir(&root).is_ok() {
+            workspace::ensure_welcome(&root)?;
         }
         Ok(self.settings_get())
     }
