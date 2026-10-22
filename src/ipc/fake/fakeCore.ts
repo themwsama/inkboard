@@ -8,12 +8,16 @@ import type {
   BoardTemplate,
   CoreEvents,
   FeatureSet,
+  FileDragEvent,
+  LinkSource,
+  OpenTarget,
   Settings,
   SettingsView,
   TabMeta,
   WorkspaceManifest,
   WorkspaceSummary,
 } from '../types'
+import { FakeLinks } from './fakeLinks'
 import { invalid, slugify, uniqueSlug, validateName } from './names'
 
 const ROOT = '/Users/you/Notes'
@@ -42,9 +46,17 @@ export class FakeCore implements CoreApi, CoreEventsApi {
   private rootOk: boolean
   private workspaces = new Map<string, FakeWorkspace>()
   private listeners = new Map<string, Set<(payload: unknown) => void>>()
+  private dragListeners = new Set<(event: FileDragEvent) => void>()
   private nextId = 1
+  private openWorkspaceId: string | null = null
+  /** The pretend Mac file system and each inkboard's links and generated files. */
+  readonly links = new FakeLinks(
+    () => this.features.fileImport,
+    (workspaceId, status) => this.emit('link-status-changed', { workspaceId, ...status }),
+  )
   /** Test controls. */
   nextFolder: string | null = null
+  nextFile: string | null = null
   nextSavePath: string | null = null
   exports: { path: string; size: number; head: number[] }[] = []
   saveCount = 0
@@ -80,6 +92,20 @@ export class FakeCore implements CoreApi, CoreEventsApi {
 
   emit<K extends keyof CoreEvents>(event: K, payload: CoreEvents[K]) {
     this.listeners.get(event)?.forEach((h) => h(payload))
+  }
+
+  async onFileDrag(handler: (event: FileDragEvent) => void): Promise<Unlisten> {
+    this.dragListeners.add(handler)
+    return () => this.dragListeners.delete(handler)
+  }
+
+  /** Drags files from the pretend Finder over the window point (x, y), then drops, leaves or stays. */
+  dragFiles(paths: string[], x: number, y: number, end: 'drop' | 'leave' | 'hover' = 'drop') {
+    const send = (event: FileDragEvent) => this.dragListeners.forEach((h) => h(event))
+    send({ type: 'enter', x, y })
+    send({ type: 'over', x, y })
+    if (end === 'drop') send({ type: 'drop', x, y, paths })
+    if (end === 'leave') send({ type: 'leave' })
   }
 
   // ---- settings ----
@@ -179,6 +205,7 @@ export class FakeCore implements CoreApi, CoreEventsApi {
 
   async workspaceOpen(id: string) {
     const ws = this.ws(id)
+    this.openWorkspaceId = id
     this.settings = { ...this.settings, lastWorkspace: ws.manifest.name }
     return clone(ws.manifest)
   }
@@ -322,6 +349,57 @@ export class FakeCore implements CoreApi, CoreEventsApi {
 
   async pickFolder() {
     return this.nextFolder
+  }
+
+  async pickFile() {
+    return this.nextFile
+  }
+
+  // ---- linked and generated files ----
+  async linkAdd(workspaceId: string, source: LinkSource) {
+    this.ws(workspaceId)
+    return this.links.linkAdd(workspaceId, source)
+  }
+
+  async linkResolve(workspaceId: string, linkIds?: string[], assetPaths?: string[]) {
+    this.ws(workspaceId)
+    return this.links.linkResolve(workspaceId, linkIds, assetPaths)
+  }
+
+  async linkRelocate(workspaceId: string, linkId: string, newPath: string) {
+    this.ws(workspaceId)
+    return this.links.linkRelocate(workspaceId, linkId, newPath)
+  }
+
+  async linkRecords(workspaceId: string, linkIds: string[]) {
+    return this.links.linkRecords(workspaceId, linkIds)
+  }
+
+  async assetSave(workspaceId: string, bytes: Uint8Array, name: string) {
+    this.ws(workspaceId)
+    return this.links.assetSave(workspaceId, bytes, name)
+  }
+
+  async assetCopy(workspaceId: string, fromWorkspaceId: string, path: string) {
+    this.ws(workspaceId)
+    this.ws(fromWorkspaceId)
+    return this.links.assetCopy(workspaceId, fromWorkspaceId, path)
+  }
+
+  async assetOpen(workspaceId: string, target: OpenTarget) {
+    return this.links.assetOpen(workspaceId, target)
+  }
+
+  async clipboardFiles() {
+    return this.links.clipboardFiles()
+  }
+
+  linkUrl(linkId: string) {
+    return this.links.linkUrl(this.openWorkspaceId, linkId)
+  }
+
+  async assetUrl(workspaceId: string, path: string) {
+    return this.links.assetUrl(workspaceId, path)
   }
 
   async pickSavePath(defaultName: string) {

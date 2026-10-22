@@ -1,4 +1,5 @@
 //! The generated, read-only Markdown mirror `tabs/<slug>.md` (03 §6).
+pub mod files_md;
 pub mod richtext_md;
 pub mod shapes_md;
 
@@ -6,19 +7,21 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+pub use files_md::FileContext;
 use shapes_md::{num_at, props_of, short_id, str_at, Records};
 
-pub fn render(tab_id: &str, title: &str, rev: u64, tldraw: &Value) -> String {
+pub fn render(tab_id: &str, title: &str, rev: u64, tldraw: &Value, files: &FileContext) -> String {
     let mut out = vec![
         format!("<!-- inkboard mirror · generated · do not edit · tab {tab_id} · rev {rev} -->"),
         format!("# {title}"),
     ];
     let empty = Value::Null;
-    let records = Records::from_store(tldraw.get("store").unwrap_or(&empty));
+    let store = tldraw.get("store").unwrap_or(&empty);
+    let records = Records::from_store(store);
     out.extend(sheet_sections(&records));
     section(&mut out, "Shapes", records.shape_lines());
     section(&mut out, "Text boxes", records.text_lines());
-    section(&mut out, "Images and files", records.image_lines());
+    section(&mut out, "Images and files", files_md::lines(&records, store, files));
     let strokes = records.stroke_count();
     if strokes > 0 {
         let noun = if strokes == 1 { "stroke" } else { "strokes" };
@@ -73,24 +76,56 @@ fn sheet_lines(number: usize, sheet: &Value) -> Vec<String> {
 mod tests {
     use super::*;
 
+    use crate::links::model::LinksFile;
+
+    /// The `files` golden needs `assets/pasted/img-2026-10-21-1f3a.png` to exist and the links of
+    /// `files.links.json` (`{HOME}` is the home folder); the generated `img-gone.png` does not exist.
+    fn golden_context(name: &str) -> (tempfile::TempDir, LinksFile) {
+        let dir = tempfile::tempdir().unwrap();
+        let pasted = dir.path().join("assets/pasted");
+        std::fs::create_dir_all(&pasted).unwrap();
+        std::fs::write(pasted.join("img-2026-10-21-1f3a.png"), b"png").unwrap();
+        let links_json = dir.path().join("links.json");
+        if name == "files" {
+            let home = crate::paths::home_dir().to_string_lossy().into_owned();
+            let text = include_str!("../../tests/golden/files.links.json").replace("{HOME}", &home);
+            std::fs::write(&links_json, text).unwrap();
+        }
+        let links = crate::links::store::load(dir.path());
+        (dir, links)
+    }
+
     #[test]
     fn golden_files_match() {
-        let cases = [(
-            "lecture",
-            include_str!("../../tests/golden/lecture.board.json"),
-            include_str!("../../tests/golden/lecture.md"),
-        )];
-        for (name, board, expected) in cases {
+        let cases = [
+            (
+                "lecture",
+                "Lecture 1",
+                include_str!("../../tests/golden/lecture.board.json"),
+                include_str!("../../tests/golden/lecture.md"),
+            ),
+            (
+                "files",
+                "Sources",
+                include_str!("../../tests/golden/files.board.json"),
+                include_str!("../../tests/golden/files.md"),
+            ),
+        ];
+        for (name, title, board, expected) in cases {
             let board: Value = serde_json::from_str(board).unwrap();
-            let got = render(str_at(&board, "tabId"), "Lecture 1", board["rev"].as_u64().unwrap(), &board["tldraw"]);
+            let (dir, links) = golden_context(name);
+            let files = FileContext { folder: dir.path(), links: &links };
+            let got = render(str_at(&board, "tabId"), title, board["rev"].as_u64().unwrap(), &board["tldraw"], &files);
             assert_eq!(got, expected, "golden {name}");
         }
     }
 
     #[test]
     fn empty_tab_has_only_the_header() {
+        let links = LinksFile::default();
+        let files = FileContext { folder: std::path::Path::new("/nonexistent"), links: &links };
         assert_eq!(
-            render("t_1", "Untitled", 0, &Value::Null),
+            render("t_1", "Untitled", 0, &Value::Null, &files),
             "<!-- inkboard mirror · generated · do not edit · tab t_1 · rev 0 -->\n# Untitled\n"
         );
     }

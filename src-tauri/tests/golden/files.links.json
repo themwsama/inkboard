@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "links": {
+    "l_9c1e": {
+      "name": "carnot.png", "kind": "image", "path": "{HOME}/Pictures/carnot.png", "relPath": null, "bookmark": null,
+      "identity": { "volumeUuid": "V", "fileId": 1, "size": 2048, "mtime": "2026-10-20T18:02:11Z" },
+      "derived": { "preview": "assets/previews/l_9c1e.jpg" }, "status": "ok", "addedAt": "2026-10-21T09:12:00Z", "resolvedAt": "2026-10-21T10:03:00Z"
+    },
+    "l_3f2a": {
+      "name": "lecture-slides.pdf", "kind": "pdf", "path": "{HOME}/Documents/lecture-slides.pdf", "relPath": null, "bookmark": null,
+      "identity": { "volumeUuid": "V", "fileId": 2, "size": 482113, "mtime": "2026-10-20T18:02:11Z" },
+      "derived": { "text": "assets/text/l_3f2a.txt" }, "status": "ok", "addedAt": "2026-10-21T09:12:00Z", "resolvedAt": "2026-10-21T10:03:00Z"
+    },
+    "l_e55a": {
+      "name": "essay-draft.docx", "kind": "docx", "path": "{HOME}/Downloads/essay-draft.docx", "relPath": null, "bookmark": null,
+      "identity": { "volumeUuid": "V", "fileId": 3, "size": 20480, "mtime": "2026-10-20T18:02:11Z" },
+      "derived": {}, "status": "missing", "addedAt": "2026-10-21T09:12:00Z", "resolvedAt": "2026-10-21T10:03:00Z"
+    },
+    "l_5ca7": {
+      "name": "scan.png", "kind": "image", "path": "/Volumes/USB/scan.png", "relPath": null, "bookmark": null,
+      "identity": { "volumeUuid": "USB", "fileId": 4, "size": 5120, "mtime": "2026-10-20T18:02:11Z" },
+      "derived": {}, "status": "offline", "addedAt": "2026-10-21T09:12:00Z", "resolvedAt": "2026-10-21T10:03:00Z"
+    }
+  }
+}

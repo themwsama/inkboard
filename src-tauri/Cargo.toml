@@ -30,6 +30,13 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 trash = "5"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+base64 = "0.22"
+imagesize = "0.15"
+pdf-extract = "0.12"
+libc = "0.2"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSURL", "NSData", "NSString", "NSError", "NSFileManager", "NSArray", "NSDictionary", "NSObject", "NSValue"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem"] }
 
 [dev-dependencies]
 rstest = "0.28"

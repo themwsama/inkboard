@@ -1,13 +1,14 @@
 //! Tauri commands: thin wrappers over `Core`. Every command returns `Result<T, AppError>`.
 use serde_json::Value;
 use tauri::ipc::{InvokeBody, Request};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::board::history::BackupInfo;
 use crate::board::BoardFile;
-use crate::core::{Core, SaveResult};
+use crate::core::{ClipRecord, Core, OpenAction, OpenTarget, SaveResult};
 use crate::error::{AppError, AppResult};
+use crate::links::model::{AssetRef, FileStatus, LinkKind, LinkRecord, LinkRef};
 use crate::settings::{Settings, SettingsView};
 use crate::workspace::manifest::{TabMeta, WorkspaceManifest};
 use crate::workspace::{WorkspacePatch, WorkspaceSummary};
@@ -117,6 +118,107 @@ pub fn export_write(core: State<'_, Core>, request: Request<'_>) -> AppResult<()
     let encoded = request.headers().get("x-path").and_then(|v| v.to_str().ok()).unwrap_or_default();
     let path = percent_decode(encoded).ok_or_else(|| AppError::invalid("Export path is malformed"))?;
     core.export_write(std::path::Path::new(&path), bytes)
+}
+
+#[tauri::command(async)]
+pub fn link_add(
+    core: State<'_, Core>,
+    workspace_id: String,
+    source_path: Option<String>,
+    record: Option<LinkRecord>,
+    replaces: Option<LinkKind>,
+) -> AppResult<LinkRef> {
+    match (source_path.as_deref(), replaces) {
+        (Some(path), Some(kind)) => core.link_add_replacement(&workspace_id, std::path::Path::new(path), kind),
+        _ => core.link_add(&workspace_id, source_path.as_deref().map(std::path::Path::new), record.as_ref()),
+    }
+}
+
+#[tauri::command(async)]
+pub fn link_resolve(
+    core: State<'_, Core>,
+    workspace_id: String,
+    link_ids: Option<Vec<String>>,
+    asset_paths: Option<Vec<String>>,
+) -> AppResult<Vec<FileStatus>> {
+    core.link_resolve(&workspace_id, link_ids.as_deref(), asset_paths.as_deref())
+}
+
+#[tauri::command(async)]
+pub fn link_relocate(
+    core: State<'_, Core>,
+    workspace_id: String,
+    link_id: String,
+    new_path: String,
+) -> AppResult<FileStatus> {
+    core.link_relocate(&workspace_id, &link_id, std::path::Path::new(&new_path))
+}
+
+#[tauri::command(async)]
+pub fn link_records(core: State<'_, Core>, workspace_id: String, link_ids: Vec<String>) -> AppResult<Vec<ClipRecord>> {
+    core.link_records(&workspace_id, &link_ids)
+}
+
+/// Raw body: the image bytes. Headers `x-workspace` and `x-name` (URI-encoded).
+#[tauri::command(async)]
+pub fn asset_save(core: State<'_, Core>, request: Request<'_>) -> AppResult<AssetRef> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(AppError::invalid("Image data is missing"));
+    };
+    let header = |name: &str| {
+        let encoded = request.headers().get(name).and_then(|v| v.to_str().ok()).unwrap_or_default();
+        percent_decode(encoded).ok_or_else(|| AppError::invalid("A request header is malformed"))
+    };
+    core.asset_save(&header("x-workspace")?, bytes, &header("x-name")?)
+}
+
+#[tauri::command(async)]
+pub fn asset_copy(
+    core: State<'_, Core>,
+    workspace_id: String,
+    from_workspace_id: String,
+    path: String,
+) -> AppResult<AssetRef> {
+    core.asset_copy(&workspace_id, &from_workspace_id, &path)
+}
+
+#[tauri::command(async)]
+pub fn asset_path(app: AppHandle, core: State<'_, Core>, workspace_id: String, path: String) -> AppResult<String> {
+    let path = core.asset_path(&workspace_id, &path)?;
+    // The root folder can be anywhere, so the asset protocol is opened file by file, only for
+    // generated files inside an inkboard.
+    app.asset_protocol_scope()
+        .allow_file(&path)
+        .map_err(|e| AppError::new("scope", "The file can't be shown").with_detail(e.to_string()))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Opens a file in its default app and answers `opened`, or shows it in Finder and answers `revealed`.
+#[tauri::command(async)]
+pub fn asset_open(
+    app: AppHandle,
+    core: State<'_, Core>,
+    workspace_id: String,
+    target: OpenTarget,
+) -> AppResult<&'static str> {
+    match core.open_target(&workspace_id, &target)? {
+        OpenAction::Open(path) => app
+            .opener()
+            .open_path(path.to_string_lossy(), None::<&str>)
+            .map(|()| "opened")
+            .map_err(|e| AppError::new("open", "Could not open the file").with_detail(e.to_string())),
+        OpenAction::Reveal(path) => app
+            .opener()
+            .reveal_item_in_dir(&path)
+            .map(|()| "revealed")
+            .map_err(|e| AppError::new("reveal", "Could not show the file in Finder").with_detail(e.to_string())),
+    }
+}
+
+/// The paths of files copied in Finder, for a file paste.
+#[tauri::command(async)]
+pub fn clipboard_files(core: State<'_, Core>) -> AppResult<Vec<String>> {
+    core.clipboard_files()
 }
 
 fn percent_decode(input: &str) -> Option<String> {

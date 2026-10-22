@@ -4,7 +4,7 @@ import { STORE_CACHE_SIZE } from '../app/constants'
 import { core } from '../ipc/commands'
 import type { BoardFile, BoardTemplate } from '../ipc/types'
 import { SHAPE_UTILS } from '../shapes'
-import { inkAssetStore } from './assetStore'
+import { createAssetStore } from './assetStore'
 import { mergeFromDisk } from './externalMerge'
 import { BoardPersister, type SaveObserver } from './persistence'
 
@@ -36,8 +36,12 @@ export function setSaveObserver(next: SaveObserver) {
 
 const keyOf = (workspaceId: string, tabId: string) => `${workspaceId}/${tabId}`
 
-export function createBoardStore(board: BoardFile): TLStore {
-  const store = createTLStore({ shapeUtils: ALL_SHAPE_UTILS, bindingUtils: defaultBindingUtils, assets: inkAssetStore })
+export function createBoardStore(workspaceId: string, board: BoardFile): TLStore {
+  const store = createTLStore({
+    shapeUtils: ALL_SHAPE_UTILS,
+    bindingUtils: defaultBindingUtils,
+    assets: createAssetStore(workspaceId),
+  })
   if (board.tldraw) store.loadStoreSnapshot(board.tldraw as Parameters<TLStore['loadStoreSnapshot']>[0])
   return store
 }
@@ -71,7 +75,7 @@ export async function openBoard(workspaceId: string, tabId: string): Promise<Cac
 export function adoptBoard(workspaceId: string, tabId: string, board: BoardFile): CachedBoard {
   const old = cachedBoard(workspaceId, tabId)
   if (old) evict(old)
-  const store = createBoardStore(board)
+  const store = createBoardStore(workspaceId, board)
   const entry: CachedBoard = {
     key: keyOf(workspaceId, tabId),
     workspaceId,
@@ -104,6 +108,11 @@ export function forgetBoard(workspaceId: string, tabId: string) {
   if (!entry) return
   cache.delete(entry.key)
   entry.persister.dispose()
+}
+
+/** The open tabs of an inkboard, for resolving the files they use. */
+export function cachedBoardsOf(workspaceId: string): CachedBoard[] {
+  return [...cache.values()].filter((e) => e.workspaceId === workspaceId)
 }
 
 export async function flushAll(): Promise<void> {

@@ -1,5 +1,6 @@
 //! The core service: settings, inkboards, tabs and boards, independent of Tauri so it is testable.
 mod boards;
+mod files;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use crate::error::{AppError, AppResult};
 use crate::events::EventSink;
 use crate::features::FeatureSet;
+use crate::links::locator::{Locator, MacLocator};
 use crate::settings::{self, Settings, SettingsView};
 use crate::trash::Trasher;
 use crate::watcher::{self, KnownHashes, WatchHandle};
@@ -16,6 +18,7 @@ use crate::workspace::manifest::{TabMeta, WorkspaceManifest, MANIFEST_FILE};
 use crate::workspace::{self, tabs, WorkspacePatch, WorkspaceSummary};
 
 pub use boards::{SaveResult, TabSaveState};
+pub use files::{ClipRecord, OpenAction, OpenTarget};
 
 pub struct Core {
     settings_file: PathBuf,
@@ -28,6 +31,9 @@ pub struct Core {
     open: Mutex<Option<OpenWorkspace>>,
     /// False once `settings_get` reported the root unusable, until a settings save fixes it.
     root_reported_ok: AtomicBool,
+    locator: Arc<dyn Locator>,
+    /// Serializes read-modify-write of `links.json`.
+    links_lock: Mutex<()>,
 }
 
 struct OpenWorkspace {
@@ -51,6 +57,8 @@ impl Core {
             tab_states: Arc::new(Mutex::new(HashMap::new())),
             open: Mutex::new(None),
             root_reported_ok: AtomicBool::new(true),
+            locator: Arc::new(MacLocator::default()),
+            links_lock: Mutex::new(()),
         };
         if first_launch {
             core.first_launch();

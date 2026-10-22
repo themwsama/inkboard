@@ -269,7 +269,7 @@ Present only when the `fileImport` feature is on.
 - Dragging files over the canvas shows a drop zone over the whole canvas: "Drop images, PDFs or Word docs onto the board".
 - **Dropped files are linked, not copied.** The item points at the file where it already lives on the Mac. Inkboard never moves, copies, or modifies the original ([07](07-file-import.md)).
 - **Images** become image items at the drop point, sized 240px wide at their natural aspect ratio.
-- **PDF and DOCX** files become file cards (240 × 64) showing a type badge (`PDF`, `DOCX`, or `FILE`), the file name, the size, and "text readable by chat". Double-clicking a card opens the file in its default macOS app.
+- **PDF and DOCX** files become file cards (240 × 64) showing a type badge (`PDF`, `DOCX`, or `FILE`), the file name, the size, and "text readable by chat". Double-clicking a card, or **Open** in its context menu, opens the file in its default macOS app. Only an accepted file whose type matches the card is opened; anything else (a script, an app, an executable, a generic `FILE`) is shown in Finder instead, with the toast "Shown in Finder · not a file Inkboard opens" ([07 §1](07-file-import.md)).
 - Files over 200 MB are still linked. An image that large shows "Too large to display" instead of the picture; a card reads "too large to read" and still opens on double-click.
 - Several files cascade by 28px each.
 - A toast reports "Added N files · linked from their current location".

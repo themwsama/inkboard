@@ -1,19 +1,37 @@
-// Asset records keep `asset://link/<id>` (tldraw accepts only http, https, data and asset sources);
-// the store resolves them to the core's `inklink://` protocol when an image is drawn (04 §7, S4).
+// Image bytes for one inkboard's boards (02 §7.5, 04 §7). Asset records keep `asset://link/<id>` for
+// a linked image (tldraw accepts only http, https, data and asset sources) and `asset://assets/…` for a
+// generated one; the store turns them into the core's `inklink://` URL or an asset-protocol URL.
 import type { TLAssetStore } from 'tldraw'
+import { core } from '../ipc/commands'
+import { logError } from '../ipc/errors'
+import { useLinkStatus } from '../files/linkStatusStore'
+import { refOfSrc, srcOfRef } from '../files/refs'
+import { useSettings } from '../state/settingsStore'
 
-const LINK_PREFIX = 'asset://link/'
-
-export function resolveAssetSrc(src: string | null | undefined): string | null {
-  if (!src) return null
-  if (src.startsWith(LINK_PREFIX)) return `inklink://localhost/${encodeURIComponent(src.slice(LINK_PREFIX.length))}`
-  return src
-}
-
-export const inkAssetStore: TLAssetStore = {
-  // File import arrives with the fileImport feature (Phase 3); until then nothing uploads.
-  upload: async () => {
-    throw new Error('Adding files to a board is not available yet')
-  },
-  resolve: (asset) => resolveAssetSrc(asset.props.src),
+export function createAssetStore(workspaceId: string): TLAssetStore {
+  return {
+    // tldraw uploads image data it is given directly (a data: image in pasted tldraw content). It
+    // becomes a generated file inside the inkboard, like a pasted screenshot (07 §1).
+    async upload(_asset, file) {
+      if (!useSettings.getState().features.fileImport) throw new Error('File import is turned off')
+      const saved = await core.assetSave(
+        workspaceId,
+        new Uint8Array(await file.arrayBuffer()),
+        file.name || 'image.png',
+      )
+      return { src: srcOfRef({ type: 'asset', path: saved.path }) }
+    },
+    async resolve(asset) {
+      const src = asset.props.src
+      const ref = refOfSrc(src)
+      if (!ref) return src
+      if (ref.type === 'link') return core.linkUrl(ref.linkId, useLinkStatus.getState().links[ref.linkId]?.version ?? 0)
+      try {
+        return await core.assetUrl(workspaceId, ref.path)
+      } catch (e) {
+        logError(`show ${ref.path}`, e)
+        return null
+      }
+    },
+  }
 }

@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "tabId": "t_f11e",
+  "rev": 7,
+  "savedAt": "2026-10-21T10:03:00Z",
+  "tldraw": {
+    "schema": {},
+    "store": {
+      "document:document": { "typeName": "document", "id": "document:document", "name": "" },
+      "page:page": { "typeName": "page", "id": "page:page", "name": "Page 1", "index": "a1" },
+      "asset:pasted": {
+        "typeName": "asset", "id": "asset:pasted", "type": "image", "meta": {},
+        "props": { "name": "Screenshot.png", "src": "asset://assets/pasted/img-2026-10-21-1f3a.png", "w": 480, "h": 320, "mimeType": "image/png", "isAnimated": false }
+      },
+      "asset:carnot": {
+        "typeName": "asset", "id": "asset:carnot", "type": "image", "meta": { "linkId": "l_9c1e" },
+        "props": { "name": "carnot.png", "src": "asset://link/l_9c1e", "w": 640, "h": 400, "mimeType": "image/png", "isAnimated": false }
+      },
+      "asset:scan": {
+        "typeName": "asset", "id": "asset:scan", "type": "image", "meta": { "linkId": "l_5ca7" },
+        "props": { "name": "scan.png", "src": "asset://link/l_5ca7", "w": 300, "h": 300, "mimeType": "image/png", "isAnimated": false }
+      },
+      "asset:gone": {
+        "typeName": "asset", "id": "asset:gone", "type": "image", "meta": {},
+        "props": { "name": "img-gone.png", "src": "asset://assets/pasted/img-gone.png", "w": 10, "h": 10, "mimeType": "image/png", "isAnimated": false }
+      },
+      "shape:i1": {
+        "typeName": "shape", "id": "shape:i1", "type": "image", "x": 0, "y": 0, "parentId": "page:page", "index": "a1",
+        "props": { "w": 240, "h": 160, "assetId": "asset:pasted" }
+      },
+      "shape:i2": {
+        "typeName": "shape", "id": "shape:i2", "type": "image", "x": 300, "y": 0, "parentId": "page:page", "index": "a2",
+        "props": { "w": 320, "h": 200, "assetId": "asset:carnot" }
+      },
+      "shape:f1": {
+        "typeName": "shape", "id": "shape:f1", "type": "filecard", "x": 0, "y": 400, "parentId": "page:page", "index": "a3",
+        "props": { "w": 240, "h": 64, "kind": "pdf", "name": "lecture-slides.pdf", "ref": { "type": "link", "linkId": "l_3f2a" }, "size": 482113, "textPath": "assets/text/l_3f2a.txt" }
+      },
+      "shape:f2": {
+        "typeName": "shape", "id": "shape:f2", "type": "filecard", "x": 300, "y": 400, "parentId": "page:page", "index": "a4",
+        "props": { "w": 240, "h": 64, "kind": "docx", "name": "essay-draft.docx", "ref": { "type": "link", "linkId": "l_e55a" }, "size": 20480 }
+      },
+      "shape:i3": {
+        "typeName": "shape", "id": "shape:i3", "type": "image", "x": 0, "y": 600, "parentId": "page:page", "index": "a5",
+        "props": { "w": 240, "h": 240, "assetId": "asset:scan" }
+      },
+      "shape:i4": {
+        "typeName": "shape", "id": "shape:i4", "type": "image", "x": 300, "y": 600, "parentId": "page:page", "index": "a6",
+        "props": { "w": 100, "h": 100, "assetId": "asset:gone" }
+      },
+      "shape:f3": {
+        "typeName": "shape", "id": "shape:f3", "type": "filecard", "x": 0, "y": 900, "parentId": "page:page", "index": "a7",
+        "props": { "w": 240, "h": 64, "kind": "other", "name": "old.key", "ref": { "type": "link", "linkId": "l_0dd5" }, "size": 1 }
+      }
+    }
+  }
+}

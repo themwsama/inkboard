@@ -1,14 +1,13 @@
 // tldraw's own shape utils with Inkboard's resize minimums (04 §10). Same types, so they replace the defaults.
+// The image util, which also draws missing files, is in image/InkImageShapeUtil.tsx.
 import {
   ArrowShapeUtil,
   DrawShapeUtil,
   GeoShapeUtil,
-  ImageShapeUtil,
   TextShapeUtil,
   type TLArrowShape,
   type TLDrawShape,
   type TLGeoShape,
-  type TLImageShape,
   type TLResizeInfo,
   type TLTextShape,
 } from 'tldraw'
@@ -35,11 +34,5 @@ export class InkArrowShapeUtil extends ArrowShapeUtil {
 export class InkDrawShapeUtil extends DrawShapeUtil {
   override onResize(shape: TLDrawShape, info: TLResizeInfo<TLDrawShape>) {
     return super.onResize(shape, clampResizeInfo(info, RESIZE_POLICIES.draw))
-  }
-}
-
-export class InkImageShapeUtil extends ImageShapeUtil {
-  override onResize(shape: TLImageShape, info: TLResizeInfo<TLImageShape>) {
-    return super.onResize(shape, clampResizeInfo(info, RESIZE_POLICIES.image))
   }
 }

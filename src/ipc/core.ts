@@ -1,7 +1,15 @@
 import type {
+  AssetRef,
   BackupInfo,
   BoardFile,
+  ClipRecord,
   CoreEvents,
+  FileDragEvent,
+  FileStatus,
+  LinkSource,
+  LinkRef,
+  OpenResult,
+  OpenTarget,
   SaveResult,
   Settings,
   SettingsView,
@@ -31,13 +39,29 @@ export interface CoreApi {
   revealInFinder(workspaceId: string, tabId?: string): Promise<void>
   exportWrite(path: string, bytes: Uint8Array): Promise<void>
   logWrite(level: 'error' | 'warn' | 'info', message: string): Promise<void>
+  // Linked and generated files (07).
+  linkAdd(workspaceId: string, source: LinkSource): Promise<LinkRef>
+  linkResolve(workspaceId: string, linkIds?: string[], assetPaths?: string[]): Promise<FileStatus[]>
+  linkRelocate(workspaceId: string, linkId: string, newPath: string): Promise<FileStatus>
+  linkRecords(workspaceId: string, linkIds: string[]): Promise<ClipRecord[]>
+  assetSave(workspaceId: string, bytes: Uint8Array, name: string): Promise<AssetRef>
+  assetCopy(workspaceId: string, fromWorkspaceId: string, path: string): Promise<AssetRef>
+  assetOpen(workspaceId: string, target: OpenTarget): Promise<OpenResult>
+  /** Paths of files copied in Finder. */
+  clipboardFiles(): Promise<string[]>
+  /** A URL the webview can draw: a linked image (`version` busts the cache) or a generated file. */
+  linkUrl(linkId: string, version: number): string
+  assetUrl(workspaceId: string, path: string): Promise<string>
   /** Native dialogs: the fake core answers them from test fixtures. */
   pickFolder(defaultPath?: string): Promise<string | null>
   pickSavePath(defaultName: string, extension: 'pdf' | 'png'): Promise<string | null>
+  pickFile(defaultPath?: string): Promise<string | null>
 }
 
 export type Unlisten = () => void
 
 export interface CoreEventsApi {
   listen<K extends keyof CoreEvents>(event: K, handler: (payload: CoreEvents[K]) => void): Promise<Unlisten>
+  /** Files dragged from Finder over the window (Tauri's webview drag-and-drop, 07 §1). */
+  onFileDrag(handler: (event: FileDragEvent) => void): Promise<Unlisten>
 }

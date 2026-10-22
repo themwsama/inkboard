@@ -36,6 +36,8 @@ This whole document applies only when the `fileImport` feature is on ([09 §4](0
 
 **Accepted types:** images (`png`, `jpg`, `jpeg`, `gif`, `webp`, `heic`), documents (`pdf`, `docx`, `doc`). Any other file becomes a generic `FILE` card.
 
+**Opening.** `asset_open` hands a file to its default macOS app only when it is a plain file of an accepted type: its sniffed type matches the item's kind, its extension names that type, and it is not executable. Scripts (`.command`, `.sh`, `.tool`, `.terminal`, …), Mach-O binaries, files with an execute bit, symlinks, app bundles and other folders, and generic `FILE` cards are never opened, whatever the item or a pasted record says. In each of those cases the file is shown in Finder instead, and the toast "Shown in Finder · not a file Inkboard opens" appears. `asset_open` answers `opened` or `revealed`.
+
 ## 2. Links that survive moves and renames
 
 Each link in `links.json` ([03 §10](03-data-model.md)) stores the last known path, a `relPath` for files inside the inkboard folder, a macOS bookmark, and the file identity (volume UUID, file id, size, mtime). `links/resolve.rs` re-resolves a link in this order:
@@ -59,7 +61,7 @@ Resolution runs when the inkboard opens, when a tab loads, when the window regai
 When a linked file resolves to `missing` or `offline`, or a generated file is gone, every item that uses it shows the missing-file placeholder ([01 §12.2](01-ux-spec.md), [04 §11](04-canvas-and-editor.md)):
 
 - "Item deleted or moved" with the last known location, or "On a drive that isn't connected".
-- **Locate…** picks a replacement. `link_relocate` checks that it is the same kind (image or document), stores a new path, bookmark, and identity, regenerates derived files, and every item using that link recovers at once.
+- **Locate…** picks a replacement. `link_relocate` checks that it is the same kind (image or document), stores a new path, bookmark, and identity, regenerates derived files, and every item using that link recovers at once. The items take the new file's name, type badge, and size, and an image keeps its width and takes the new picture's aspect ratio. For an item whose generated file is gone, `link_add { sourcePath, replaces }` refuses a pick of the other kind before anything is linked.
 - **Remove** deletes the item.
 - A file that comes back (the drive reconnects, or the file is restored from the Trash) recovers on the next resolution, with no user action.
 - Agents see the same state: the mirror marks the item `MISSING` with the reason ([03 §6](03-data-model.md)), and `read_tab` reports `status: missing` ([05 §5.1](05-agents-and-mcp.md)).
@@ -67,7 +69,7 @@ When a linked file resolves to `missing` or `offline`, or a generated file is go
 ## 4. Copy and paste between inkboards
 
 - For a linked item, the clipboard carries the source link record (`name`, `kind`, `path`, `bookmark`, `identity`) next to the shape ([04 §7](04-canvas-and-editor.md)), so the source inkboard need not be open.
-- Pasting a linked item into another inkboard runs `link_add { workspaceId, record }` in the target. The target stores the record and resolves it the normal way ([§2](#2-links-that-survive-moves-and-renames)). If the file resolves and the target already links the same file (same volume and file id), its `linkId` is reused. Otherwise the target creates a new `linkId`; a source `linkId` is never carried over, so it cannot collide with an id already in the target. Derived files (text, preview, converted) are generated inside the target's `assets/`. The pasted items' `ref.linkId`, `textPath`, and asset `src` are rewritten to the target's link before they are created (the asset `src` is `asset://link/<linkId>`). The original file is still not copied.
+- Pasting a linked item into another inkboard runs `link_add { workspaceId, record }` in the target. The target stores the record and resolves it the normal way ([§2](#2-links-that-survive-moves-and-renames)). If the file resolves and the target already links the same file (same volume and file id), its `linkId` is reused. Otherwise the target creates a new `linkId`; a source `linkId` is never carried over, so it cannot collide with an id already in the target. Derived files (text, preview, converted) are generated inside the target's `assets/`. The pasted items' `ref.linkId` and asset `src` are rewritten to the target's link before they are created (the asset `src` is `asset://link/<linkId>`), and a pasted card takes its `textPath`, type badge, and size from the `LinkRef` the target returned, so it has no `textPath` when the target has no text for it. The original file is still not copied.
 - If the record does not resolve (the file is missing or its volume is offline), it is stored as-is under a new `linkId` with no sniffing, identity computation, or derived files. The returned `LinkRef.size` is the carried record's `identity.size` (last known size), so no stat is needed. The pasted item shows the existing missing-file placeholder ("Item deleted or moved", or "On a drive that isn't connected") with Locate… and Remove ([§3](#3-missing-files)).
 - Pasting an item backed by a generated file (a pasted image, a keyframe) copies that file into the target inkboard's `assets/`, because generated files always live inside their own inkboard.
 
