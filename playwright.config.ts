@@ -5,6 +5,14 @@ const PORT = 1431
 /** The nine flag states of 09 §4.2; names match FLAG_STATES in src/features/flags.ts. */
 const FLAG_STATE_NAMES = ['all-on', 'all-off', ...FEATURES.map((f) => `no-${f}`)]
 const chrome = { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } }
+/** Visual regression is soak-tier only (09 §3), so its projects exist only under `pnpm test:visual`. */
+const visualProjects = process.env.VISUAL
+  ? (['light', 'dark'] as const).map((colorScheme) => ({
+      name: `visual-${colorScheme}`,
+      testMatch: 'visual/**/*.spec.ts',
+      use: { ...chrome, colorScheme },
+    }))
+  : []
 
 /**
  * E2E runs the UI in Chromium against the in-memory fake core (09 §3). `chromium` runs every flow
@@ -41,5 +49,6 @@ export default defineConfig({
       dependencies: process.env.PERF_ONLY ? [] : ['chromium', ...FLAG_STATE_NAMES.map((s) => `flags-${s}`)],
       use: chrome,
     },
+    ...visualProjects,
   ],
 })

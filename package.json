@@ -19,6 +19,7 @@
     "e2e": "playwright test --project=chromium",
     "e2e:flags": "playwright test --grep @flags",
     "perf": "PERF_ONLY=1 playwright test --project=perf",
+    "test:visual": "VISUAL=1 playwright test --project=visual-light --project=visual-dark",
     "e2e:build": "vite build --mode e2e --outDir dist-e2e",
     "tokens": "node design-system/scripts/build.mjs && node scripts/copy-tokens.mjs",
     "app:build": "sh scripts/build-app.sh",
