@@ -43,7 +43,7 @@ test.each([
   expect(entry.persister.rev).toBe(4)
 
   boardSave.mockResolvedValue({ rev: 5, savedAt: 'now' })
-  entry.store.update(shape, (r) => ({ ...r, y: 10 }) as TLRecord)
+  entry.store.update(shape, (r) => ({ ...r, y: 10 }) as typeof r)
   await entry.persister.flush()
   expect(boardSave.mock.calls[0][3]).toBe(5)
   expect((boardSave.mock.calls[0][2] as { store: Record<string, { x: number }> }).store[shape].x).toBe(300)
