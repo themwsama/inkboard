@@ -177,9 +177,13 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | `board_load` | `{ workspaceId, tabId }` | `BoardFile` |
 | `board_save` | `{ workspaceId, tabId, snapshot, rev }` | `{ rev, savedAt }` |
 | `link_add` | `{ workspaceId, sourcePath }` or `{ workspaceId, record: { name, kind, path, bookmark, identity } }` (a pasted link record, [07 §4](07-file-import.md)) | `LinkRef` (linkId, kind, name, size, width?, height?, textPath?, status). For an unresolved pasted record, `size` is the record's `identity.size` (last known size). The file is not copied |
-| `link_resolve` | `{ workspaceId, linkIds? }` | `LinkStatus[]` (`ok \| missing \| offline`, current path) |
+| `link_resolve` | `{ workspaceId, linkIds?, assetPaths? }` | `FileStatus[]` (`ok \| missing \| offline`, current location; generated files by `assetPath`) |
 | `link_relocate` | `{ workspaceId, linkId, newPath }` | `LinkStatus` (rejects a file of a different kind) |
-| `asset_save` | `{ workspaceId, bytes, name }` | `AssetRef` (a generated file inside the inkboard, e.g. pasted image data) |
+| `link_records` | `{ workspaceId, linkIds }` | `ClipRecord[]` (the records a copy carries to another inkboard, [07 §4](07-file-import.md)) |
+| `asset_save` | Raw body: the bytes; headers `x-workspace`, `x-name` (URI-encoded) | `AssetRef` (a generated file inside the inkboard, e.g. pasted image data) |
+| `asset_copy` | `{ workspaceId, fromWorkspaceId, path }` | `AssetRef` (a generated file pasted from another inkboard is copied into this one) |
+| `asset_path` | `{ workspaceId, path }` | Absolute path of a generated file. The asset protocol scope is opened for that one file, since the root folder can be anywhere |
+| `clipboard_files` | none | Paths of the files on the macOS pasteboard (a Finder copy), so ⌘V links them instead of pasting their names |
 | `asset_open` | `{ workspaceId, target: { linkId } \| { assetPath } }` | `()` (opens in the default app) |
 | `agent_send` | `{ workspaceId, agent, text, context }` | `{ runId }` (stream follows by events) |
 | `agent_stop` | `{ runId }` | `()` |

@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { useLinkStatus } from '../files/linkStatusStore'
 import { core } from '../ipc/commands'
 import { logError } from '../ipc/errors'
 import type { BoardSettings, TabMeta, WorkspaceManifest, WorkspaceSummary } from '../ipc/types'
@@ -47,6 +48,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
 
   async open(id) {
     const manifest = await core.workspaceOpen(id)
+    if (get().manifest?.id !== id) useLinkStatus.getState().reset(id)
     set({ manifest, activeTabId: pickTab(manifest, manifest.lastTabId) })
   },
 

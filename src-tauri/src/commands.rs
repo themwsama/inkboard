@@ -1,7 +1,7 @@
 //! Tauri commands: thin wrappers over `Core`. Every command returns `Result<T, AppError>`.
 use serde_json::Value;
 use tauri::ipc::{InvokeBody, Request};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::board::history::BackupInfo;
@@ -179,8 +179,14 @@ pub fn asset_copy(
 }
 
 #[tauri::command(async)]
-pub fn asset_path(core: State<'_, Core>, workspace_id: String, path: String) -> AppResult<String> {
-    Ok(core.asset_path(&workspace_id, &path)?.to_string_lossy().into_owned())
+pub fn asset_path(app: AppHandle, core: State<'_, Core>, workspace_id: String, path: String) -> AppResult<String> {
+    let path = core.asset_path(&workspace_id, &path)?;
+    // The root folder can be anywhere, so the asset protocol is opened file by file, only for
+    // generated files inside an inkboard.
+    app.asset_protocol_scope()
+        .allow_file(&path)
+        .map_err(|e| AppError::new("scope", "The file can't be shown").with_detail(e.to_string()))?;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 #[tauri::command(async)]

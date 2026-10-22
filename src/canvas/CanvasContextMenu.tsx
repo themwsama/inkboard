@@ -1,6 +1,9 @@
 // Right-click on the board (01 §7): item menu, or Paste / Add lined sheet on empty canvas.
 import { useEffect, useState } from 'react'
-import { useEditor, useMenuClipboardEvents, type VecLike } from 'tldraw'
+import { useEditor, useMenuClipboardEvents, type TLShapeId, type VecLike } from 'tldraw'
+import { locateFile, openFile, removeItem } from '../files/fileActions'
+import { entryOf, isGone, useLinkStatus } from '../files/linkStatusStore'
+import { refOfShape } from '../files/refs'
 import { logError } from '../ipc/errors'
 import { createSheetAt } from '../shapes/sheet/chain'
 import { ContextMenu, type MenuEntry } from '../ui/ContextMenu'
@@ -9,7 +12,7 @@ import { bringSelectionToFront, deleteSelection, duplicateSelection, shapeAt } f
 interface MenuState {
   screen: VecLike
   page: VecLike
-  onItem: boolean
+  item: TLShapeId | null
 }
 
 export function CanvasContextMenu({ sheetKey }: { sheetKey: string }) {
@@ -26,7 +29,7 @@ export function CanvasContextMenu({ sheetKey }: { sheetKey: string }) {
       const hit = shapeAt(editor, page)
       if (hit && !editor.getSelectedShapeIds().includes(hit)) editor.select(hit)
       if (!hit) editor.selectNone()
-      setMenu({ screen: { x: e.clientX, y: e.clientY }, page, onItem: hit !== null })
+      setMenu({ screen: { x: e.clientX, y: e.clientY }, page, item: hit })
     }
     container.addEventListener('contextmenu', onContextMenu)
     return () => container.removeEventListener('contextmenu', onContextMenu)
@@ -50,8 +53,9 @@ export function CanvasContextMenu({ sheetKey }: { sheetKey: string }) {
     testId: 'ctx-add-sheet',
     onSelect: () => createSheetAt(editor, menu.page),
   }
-  const items: MenuEntry[] = menu.onItem
+  const items: MenuEntry[] = menu.item
     ? [
+        ...fileEntries(editor, menu.item),
         {
           label: 'Copy',
           keyHint: '⌘C',
@@ -78,4 +82,19 @@ export function CanvasContextMenu({ sheetKey }: { sheetKey: string }) {
     : [pasteItem, sheetItem]
 
   return <ContextMenu x={menu.screen.x} y={menu.screen.y} items={items} label="Board" onClose={() => setMenu(null)} />
+}
+
+/** Open for a file item; Locate… and Remove when its file is gone (04 §11). */
+function fileEntries(editor: ReturnType<typeof useEditor>, id: TLShapeId): MenuEntry[] {
+  const shape = editor.getShape(id)
+  const ref = shape ? refOfShape(editor, shape) : null
+  if (!ref) return []
+  if (isGone(entryOf(useLinkStatus.getState(), ref))) {
+    return [
+      { label: 'Locate…', icon: 'locate', testId: 'ctx-locate', onSelect: () => void locateFile(editor, id) },
+      { label: 'Remove', testId: 'ctx-remove', onSelect: () => removeItem(editor, id) },
+      '-',
+    ]
+  }
+  return [{ label: 'Open', testId: 'ctx-open', onSelect: () => void openFile(ref) }, '-']
 }

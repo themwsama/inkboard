@@ -1,0 +1,278 @@
+// Linked and generated files (09 §3: Drop, Missing files, Clipboard between inkboards).
+import { expect, test, type App } from './app'
+
+const PNG = '/Users/you/Pictures/carnot.png'
+const PDF = '/Users/you/Documents/lecture-slides.pdf'
+const OTHER_PNG = '/Users/you/Pictures/diagram.png'
+
+/** Window point of the middle of the canvas. */
+async function canvasMiddle(app: App) {
+  const box = (await app.page.getByTestId('canvas').first().boundingBox())!
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
+async function drop(app: App, paths: string[]) {
+  const p = await canvasMiddle(app)
+  await app.fake((f, a) => f.dragFiles(a.paths, a.x, a.y), { paths, ...p })
+}
+
+/** The window regains focus, which re-resolves every linked file (02 §7.5). */
+function refocus(app: App) {
+  return app.page.evaluate(() => window.dispatchEvent(new Event('focus')))
+}
+
+function welcomeId(app: App) {
+  return app.fake((f) => f.workspaceByName('Welcome')!.manifest.id)
+}
+
+test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
+
+test.beforeEach(async ({ app }) => {
+  await app.open()
+  await app.ready()
+  await app.editor((e) => void e.setCamera({ x: 0, y: 0, z: 0.5 }))
+})
+
+test.describe('Drop', () => {
+  test('dropped files are linked in place: an image and a file card, cascading, one undo step', async ({
+    app,
+    page,
+  }) => {
+    const p = await canvasMiddle(app)
+    await app.fake((f, a) => f.dragFiles([], a.x, a.y, 'hover'), p)
+    await expect(page.getByTestId('dropzone')).toHaveClass(/is-active/)
+    await expect(page.getByTestId('dropzone')).toContainText('Drop images, PDFs or Word docs onto the board')
+
+    await drop(app, [PNG, PDF])
+    await expect(page.getByTestId('dropzone')).not.toHaveClass(/is-active/)
+    await expect.poll(() => app.shapeCount('image')).toBe(1)
+    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+    await expect(
+      page.locator('.ib-toast', { hasText: 'Added 2 files · linked from their current location' }),
+    ).toBeVisible()
+
+    const card = page.getByTestId('filecard')
+    await expect(card).toContainText('PDF')
+    await expect(card).toContainText('lecture-slides.pdf')
+    await expect(card).toContainText('2.4 MB · text readable by chat')
+
+    const placed = await app.editor((e) => {
+      const shapes = e.getCurrentPageShapes().filter((s) => s.type === 'image' || s.type === 'filecard')
+      const image = shapes.find((s) => s.type === 'image') as unknown as {
+        x: number
+        y: number
+        props: { w: number; h: number; assetId: string }
+      }
+      const card = shapes.find((s) => s.type === 'filecard') as unknown as {
+        x: number
+        y: number
+        props: { w: number; h: number }
+      }
+      const asset = e.getAsset(image.props.assetId as never) as unknown as {
+        props: { src: string }
+        meta: { linkId: string }
+      }
+      return { image, card, src: asset.props.src, linkId: asset.meta.linkId }
+    })
+    expect(placed.src).toBe(`asset://link/${placed.linkId}`)
+    expect([placed.image.props.w, placed.image.props.h]).toEqual([240, 160])
+    expect([placed.card.props.w, placed.card.props.h]).toEqual([240, 64])
+    expect([placed.card.x - placed.image.x, placed.card.y - placed.image.y]).toEqual([28, 28])
+    // Nothing was copied: the inkboard holds links to the files where they are.
+    const links = await app.fake((f, ws) => Object.values(f.links.linksOf(ws)).map((l) => l.path), await welcomeId(app))
+    expect(links.sort()).toEqual([PDF, PNG].sort())
+
+    await page.keyboard.press('Meta+z')
+    await expect.poll(async () => (await app.shapeCount('image')) + (await app.shapeCount('filecard'))).toBe(0)
+  })
+
+  test('double-clicking a file card opens it in its app', async ({ app, page }) => {
+    await drop(app, [PDF])
+    await page.getByTestId('filecard').dblclick()
+    await expect.poll(() => app.fake((f) => f.links.opened.length)).toBe(1)
+  })
+
+  test('a file over 200 MB is linked but shows "Too large to display" or "too large to read"', async ({
+    app,
+    page,
+  }) => {
+    await app.fake((f) => {
+      f.links.addFile('/Users/you/Movies/huge.png', { kind: 'image', size: 250_000_000, width: 4000, height: 3000 })
+      f.links.addFile('/Users/you/Movies/huge.pdf', { kind: 'pdf', size: 250_000_000 })
+    })
+    await drop(app, ['/Users/you/Movies/huge.png', '/Users/you/Movies/huge.pdf'])
+    await expect(page.getByTestId('image-too-large')).toContainText('Too large to display')
+    await expect(page.getByTestId('filecard')).toContainText('too large to read')
+  })
+
+  test('pasted image data is saved inside the inkboard', async ({ app, page }) => {
+    await page.evaluate(async () => {
+      const bytes = Uint8Array.from(
+        atob('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGPwyr/xH4QZYAwAV0IKQRFUWoMAAAAASUVORK5CYII='),
+        (c) => c.charCodeAt(0),
+      )
+      const data = new DataTransfer()
+      data.items.add(new File([bytes], 'screenshot.png', { type: 'image/png' }))
+      document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    })
+    await expect.poll(() => app.shapeCount('image')).toBe(1)
+    const src = await app.editor((e) => (e.getAssets()[0] as unknown as { props: { src: string } }).props.src)
+    expect(src).toMatch(/^asset:\/\/assets\/pasted\/img-\d{4}-\d{2}-\d{2}-[0-9a-f]+\.png$/)
+  })
+})
+
+test.describe('Missing files', () => {
+  test('a deleted file shows the placeholder; Locate… relinks it', async ({ app, page }) => {
+    await drop(app, [PNG])
+    await expect.poll(() => app.shapeCount('image')).toBe(1)
+    await app.fake((f, path) => f.links.deleteFile(path), PNG)
+    await refocus(app)
+    const missing = page.getByTestId('missing-file')
+    await expect(missing).toContainText('carnot.png')
+    await expect(missing).toContainText('Item deleted or moved')
+    await expect(missing).toContainText('Last seen in ~/Pictures/carnot.png')
+
+    await app.fake((f, path) => void (f.nextFile = path), OTHER_PNG)
+    await page.getByTestId('missing-locate').click()
+    await expect(missing).toHaveCount(0)
+    const path = await app.fake((f, ws) => Object.values(f.links.linksOf(ws))[0].path, await welcomeId(app))
+    expect(path).toBe(OTHER_PNG)
+  })
+
+  test('Locate… refuses a file of another kind', async ({ app, page }) => {
+    await drop(app, [PNG])
+    await app.fake((f, path) => f.links.deleteFile(path), PNG)
+    await refocus(app)
+    await app.fake((f, path) => void (f.nextFile = path), PDF)
+    await page.getByTestId('missing-locate').click()
+    await expect(page.locator('.ib-toast', { hasText: 'Pick an image to replace this item' })).toBeVisible()
+    await expect(page.getByTestId('missing-file')).toHaveCount(1)
+  })
+
+  test('Remove deletes the item as one undo step', async ({ app, page }) => {
+    await drop(app, [PDF])
+    await app.fake((f, path) => f.links.deleteFile(path), PDF)
+    await refocus(app)
+    await page.getByTestId('missing-remove').click()
+    await expect.poll(() => app.shapeCount('filecard')).toBe(0)
+    await page.keyboard.press('Meta+z')
+    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+  })
+
+  test('a file on an unplugged drive says so, and recovers when the drive is back', async ({ app, page }) => {
+    const scan = '/Volumes/USB/scan.png'
+    await app.fake((f, path) => f.links.addFile(path, { kind: 'image', size: 1000, width: 600, height: 400 }), scan)
+    await drop(app, [scan])
+    await expect.poll(() => app.shapeCount('image')).toBe(1)
+    await app.fake((f, path) => {
+      f.links.unplugged.add('/Volumes/USB')
+      f.links.deleteFile(path)
+    }, scan)
+    await refocus(app)
+    await expect(page.getByTestId('missing-file')).toContainText("On a drive that isn't connected")
+
+    await app.fake((f, path) => {
+      f.links.unplugged.clear()
+      f.links.addFile(path, { kind: 'image', size: 1000, width: 600, height: 400 })
+    }, scan)
+    await refocus(app)
+    await expect(page.getByTestId('missing-file')).toHaveCount(0)
+  })
+
+  test('a deleted generated file shows the placeholder at once', async ({ app, page }) => {
+    await app.editor((e) =>
+      e.putExternalContent({
+        type: 'files',
+        files: [new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' })],
+        point: { x: 200, y: 200 },
+      }),
+    )
+    await expect.poll(() => app.shapeCount('image')).toBe(1)
+    const path = await app.editor((e) =>
+      (e.getAssets()[0] as unknown as { props: { src: string } }).props.src.slice('asset://'.length),
+    )
+    await app.fake((f, a) => f.links.deleteAsset(a.ws, a.path), { ws: await welcomeId(app), path })
+    await expect(page.getByTestId('missing-file')).toContainText('Item deleted or moved')
+  })
+})
+
+test.describe('Clipboard between inkboards', () => {
+  /** Right-clicks the middle of the first file card or image and picks a menu entry. */
+  async function menuOnFile(app: App, testId: string) {
+    const p = await app.editor((e) => {
+      const shape = e.getCurrentPageShapes().find((s) => s.type === 'filecard' || s.type === 'image')!
+      return e.pageToScreen(e.getShapePageBounds(shape.id)!.center)
+    })
+    await app.page.mouse.click(p.x, p.y, { button: 'right' })
+    await app.page.getByTestId(testId).click()
+  }
+
+  async function copyFilesAndOpen(app: App, name: string) {
+    await app.editor(
+      (e) =>
+        void e.select(
+          ...e
+            .getCurrentPageShapes()
+            .filter((s) => s.type === 'filecard' || s.type === 'image')
+            .map((s) => s.id),
+        ),
+    )
+    await menuOnFile(app, 'ctx-copy')
+    await app.fake((f, n) => f.workspaceCreate(n), name)
+    await app.page.keyboard.press('Meta+o')
+    await app.page.getByPlaceholder('Search inkboards').fill(name)
+    await app.page.getByPlaceholder('Search inkboards').press('Enter')
+    await expect(app.page.getByTestId('switcher')).toContainText(name)
+    await app.ready()
+  }
+
+  async function pasteOnEmptyBoard(app: App) {
+    const p = await app.editor((e) => e.pageToScreen({ x: 600, y: 400 }))
+    await app.page.mouse.click(p.x, p.y, { button: 'right' })
+    await app.page.getByTestId('ctx-paste').click()
+  }
+
+  test('pasting linked items into another inkboard links the same files there under its own ids', async ({ app }) => {
+    await drop(app, [PNG, PDF])
+    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+    const source = await app.fake((f, ws) => Object.keys(f.links.linksOf(ws)), await welcomeId(app))
+    await copyFilesAndOpen(app, 'Physics')
+    await pasteOnEmptyBoard(app)
+    await expect.poll(() => app.shapeCount('image')).toBe(1)
+    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+
+    const target = await app.fake((f) => f.links.linksOf(f.workspaceByName('Physics')!.manifest.id))
+    expect(
+      Object.values(target)
+        .map((l) => l.path)
+        .sort(),
+    ).toEqual([PDF, PNG].sort())
+    const used = await app.editor((e) => {
+      const card = e.getCurrentPageShapes().find((s) => s.type === 'filecard') as unknown as {
+        props: { ref: { linkId: string }; textPath: string }
+      }
+      const asset = e.getAssets()[0] as unknown as { props: { src: string }; meta: { linkId: string } }
+      return {
+        card: card.props.ref.linkId,
+        textPath: card.props.textPath,
+        src: asset.props.src,
+        meta: asset.meta.linkId,
+      }
+    })
+    expect(Object.keys(target)).toEqual(expect.arrayContaining([used.card, used.meta]))
+    expect(source).not.toContain(used.card)
+    expect(used.textPath).toBe(`assets/text/${used.card}.txt`)
+    expect(used.src).toBe(`asset://link/${used.meta}`)
+  })
+
+  test('a pasted card whose original was deleted shows "Item deleted or moved"', async ({ app, page }) => {
+    await drop(app, [PDF])
+    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+    await app.fake((f, path) => f.links.deleteFile(path), PDF)
+    await copyFilesAndOpen(app, 'Chemistry')
+    await pasteOnEmptyBoard(app)
+    await expect(page.getByTestId('missing-file')).toContainText('Item deleted or moved')
+    await expect(page.getByTestId('missing-locate')).toBeVisible()
+    await expect(page.getByTestId('missing-remove')).toBeVisible()
+  })
+})

@@ -22,7 +22,9 @@ import { openBoard, type CachedBoard } from './storeCache'
 import { fillTemplate } from './templates'
 import { Toolbar } from './Toolbar'
 import { ZoomControl } from './ZoomControl'
-import { registerPasteHandlers } from './clipboard'
+import { CLIPBOARD_OPTIONS, registerPasteHandlers } from './clipboard'
+import { DropZone } from '../files/DropZone'
+import { resolveFiles } from '../files/resolveFiles'
 
 const LICENSE_KEY = import.meta.env.VITE_TLDRAW_LICENSE_KEY as string | undefined
 const ASSET_URLS = getAssetUrlsByImport()
@@ -57,7 +59,11 @@ export function CanvasHost({ workspaceId, tab, keymap }: CanvasHostProps) {
     let live = true
     setState({ status: 'loading' })
     openBoard(workspaceId, tab.id).then(
-      (board) => live && setState({ status: 'ready', board }),
+      (board) => {
+        if (!live) return
+        setState({ status: 'ready', board })
+        void resolveFiles(workspaceId, [board.store])
+      },
       (e) => {
         if (!live) return
         if (errorCode(e) === 'corrupt') return setState({ status: 'corrupt' })
@@ -124,6 +130,7 @@ export function CanvasHost({ workspaceId, tab, keymap }: CanvasHostProps) {
         textOptions={TEXT_OPTIONS}
         cameraOptions={CAMERA_OPTIONS}
         themes={themes}
+        options={CLIPBOARD_OPTIONS}
         hideUi
         onMount={onMount}
       >
@@ -132,6 +139,7 @@ export function CanvasHost({ workspaceId, tab, keymap }: CanvasHostProps) {
         <CanvasContextMenu sheetKey={keymap.sheet} />
         <FormatBar />
         <LinkDialog />
+        <DropZone workspaceId={workspaceId} />
       </Tldraw>
     </div>
   )

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { CanvasHost } from './canvas/CanvasHost'
 import { DEFAULT_KEYMAP } from './canvas/keymap'
 import { externalChange } from './canvas/storeCache'
+import { useLinkStatus } from './files/linkStatusStore'
+import { resolveOpenTabs } from './files/resolveFiles'
 import { events } from './ipc/commands'
 import { errorMessage, logError } from './ipc/errors'
 import { NewInkboardDialog } from './shell/NewInkboardDialog'
@@ -34,6 +36,7 @@ function useCoreEvents() {
           (e) => logError('reload tab from disk', e),
         )
       }),
+      events.listen('link-status-changed', (event) => useLinkStatus.getState().apply(event.workspaceId, [event])),
       events.listen('workspace-changed', ({ workspaceId }) => {
         if (useWorkspace.getState().manifest?.id !== workspaceId) return
         useWorkspace
@@ -42,7 +45,16 @@ function useCoreEvents() {
           .catch((e) => logError('reload inkboard', e))
       }),
     ]
-    return () => subscriptions.forEach((s) => void s.then((unlisten) => unlisten()))
+    // A file that came back (a drive reconnected, restored from the Trash) recovers on focus (07 §3).
+    const onFocus = () => {
+      const id = useWorkspace.getState().manifest?.id
+      if (id) void resolveOpenTabs(id)
+    }
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      subscriptions.forEach((s) => void s.then((unlisten) => unlisten()))
+    }
   }, [])
 }
 

@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 import { FEATURES } from './src/ipc/types'
 
-const PORT = 1431
+// E2E_PORT lets parallel checkouts each run their own preview server.
+const PORT = Number(process.env.E2E_PORT ?? 1431)
 /** The nine flag states of 09 §4.2; names match FLAG_STATES in src/features/flags.ts. */
 const FLAG_STATE_NAMES = ['all-on', 'all-off', ...FEATURES.map((f) => `no-${f}`)]
 const chrome = { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } }

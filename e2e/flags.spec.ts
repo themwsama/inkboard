@@ -1,5 +1,5 @@
-// The 9-state flag smoke (09 §4.4), run once per flag-state project. In Phase 1 only `export` has
-// entry points (the File menu items, built by the core); the other flags gate later phases.
+// The 9-state flag smoke (09 §4.4), run once per flag-state project. `export` and `fileImport` have
+// entry points (the File menu items, the drop zone); the other flags gate later phases.
 import { FEATURES } from '../src/ipc/types'
 import { expect, test } from './app'
 
@@ -57,5 +57,37 @@ test('@flags export runs only when its flag is on, and the core refuses it other
       (e: { code: string }) => e.code,
     ),
   )
+  expect(refused).toBe('feature_disabled')
+})
+
+test('@flags dropped files are linked only when fileImport is on, and the core refuses it otherwise', async ({
+  app,
+  page,
+  flagState,
+}) => {
+  await app.open()
+  await app.ready()
+  const isOn = featuresOf(flagState).fileImport
+  const box = (await page.getByTestId('canvas').first().boundingBox())!
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  await app.fake((f, p) => f.dragFiles(['/Users/you/Documents/lecture-slides.pdf'], p.x, p.y, 'hover'), point)
+  await expect(page.getByTestId('dropzone')).toHaveCount(isOn ? 1 : 0)
+  await app.fake((f, p) => f.dragFiles(['/Users/you/Documents/lecture-slides.pdf'], p.x, p.y), point)
+  if (isOn) {
+    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+    return
+  }
+  await page.waitForTimeout(300)
+  expect(await app.shapeCount('filecard')).toBe(0)
+  const refused = await app.fake((f) => {
+    const ws = f.workspaceByName('Welcome')!.manifest.id
+    return Promise.all([
+      f.linkAdd(ws, { sourcePath: '/Users/you/Documents/lecture-slides.pdf' }),
+      f.assetSave(ws, new Uint8Array([1]), 'a.png'),
+    ]).then(
+      () => 'ok',
+      (e: { code: string }) => e.code,
+    )
+  })
   expect(refused).toBe('feature_disabled')
 })

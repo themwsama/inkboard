@@ -1,5 +1,6 @@
-import { invoke } from '@tauri-apps/api/core'
+import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import type { CoreApi, CoreEventsApi } from './core'
 import type { CoreEvents } from './types'
@@ -26,6 +27,29 @@ export const tauriCore: CoreApi = {
     const picked = await open({ directory: true, multiple: false, defaultPath })
     return typeof picked === 'string' ? picked : null
   },
+  linkAdd: (workspaceId, source) =>
+    invoke('link_add', {
+      workspaceId,
+      sourcePath: 'sourcePath' in source ? source.sourcePath : null,
+      record: 'record' in source ? source.record : null,
+    }),
+  linkResolve: (workspaceId, linkIds, assetPaths) =>
+    invoke('link_resolve', { workspaceId, linkIds: linkIds ?? null, assetPaths: assetPaths ?? null }),
+  linkRelocate: (workspaceId, linkId, newPath) => invoke('link_relocate', { workspaceId, linkId, newPath }),
+  linkRecords: (workspaceId, linkIds) => invoke('link_records', { workspaceId, linkIds }),
+  assetSave: (workspaceId, bytes, name) =>
+    invoke('asset_save', bytes, {
+      headers: { 'x-workspace': encodeURIComponent(workspaceId), 'x-name': encodeURIComponent(name) },
+    }),
+  assetCopy: (workspaceId, fromWorkspaceId, path) => invoke('asset_copy', { workspaceId, fromWorkspaceId, path }),
+  assetOpen: (workspaceId, target) => invoke('asset_open', { workspaceId, target }),
+  clipboardFiles: () => invoke('clipboard_files'),
+  linkUrl: (linkId, version) => `inklink://localhost/${encodeURIComponent(linkId)}?v=${version}`,
+  assetUrl: async (workspaceId, path) => convertFileSrc(await invoke<string>('asset_path', { workspaceId, path })),
+  pickFile: async (defaultPath) => {
+    const picked = await open({ directory: false, multiple: false, defaultPath })
+    return typeof picked === 'string' ? picked : null
+  },
   pickSavePath: async (defaultName, extension) =>
     (await save({ defaultPath: defaultName, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] })) ??
     null,
@@ -33,4 +57,14 @@ export const tauriCore: CoreApi = {
 
 export const tauriEvents: CoreEventsApi = {
   listen: (event, handler) => listen<CoreEvents[typeof event]>(event, (e) => handler(e.payload)),
+  // Tauri reports physical pixels; the UI works in CSS pixels.
+  onFileDrag: (handler) =>
+    getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (payload.type === 'leave') return handler({ type: 'leave' })
+      const scale = window.devicePixelRatio || 1
+      const x = payload.position.x / scale
+      const y = payload.position.y / scale
+      if (payload.type === 'drop') return handler({ type: 'drop', x, y, paths: payload.paths })
+      handler({ type: payload.type, x, y })
+    }),
 }

@@ -1,0 +1,193 @@
+/* Linked and generated files on the board (01 §12): FileCard, MissingFile and DropZone from the design
+   system (design-system/components/bundle.css), plus the "Too large to display" image state. */
+.ib-filecard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-paper);
+  cursor: default;
+  transition:
+    transform var(--dur-base) var(--ease-spring),
+    box-shadow var(--dur-base);
+}
+.ib-filecard:hover {
+  transform: translateY(-2px) rotate(-0.4deg);
+  box-shadow: var(--shadow-lift);
+}
+.ib-filecard.is-selected {
+  outline: 1.5px solid var(--selection);
+  outline-offset: 3px;
+}
+.ib-badge {
+  flex: none;
+  font: 700 10px/14px var(--font-ui);
+  letter-spacing: 0.04em;
+  padding: 3px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
+}
+.ib-badge-pdf {
+  background: var(--badge-pdf-soft);
+  color: var(--badge-pdf);
+}
+.ib-badge-docx {
+  background: var(--badge-docx-soft);
+  color: var(--badge-docx);
+}
+.ib-filecard-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ib-filecard-name {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ib-filecard-meta {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ib-filecard.is-small {
+  padding: 0 8px;
+  gap: 6px;
+}
+
+.ib-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 2px;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+}
+.ib-missing-icon {
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+  animation: ib-bob var(--loop-idle) var(--ease-in-out) infinite;
+}
+.ib-missing-name {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ib-missing-reason {
+  font-size: 12px;
+  line-height: 16px;
+}
+.ib-missing-loc {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--ink-muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ib-missing-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.ib-missing.is-compact {
+  flex-direction: row;
+  gap: 6px;
+  padding: 6px 10px;
+}
+.ib-missing.is-compact .ib-missing-icon {
+  margin: 0;
+}
+
+.ib-dropzone {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.ib-dropzone.is-active {
+  opacity: 1;
+}
+.ib-dropzone-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 2px dashed var(--selection);
+  border-radius: var(--radius-xl);
+  background: var(--selection-fill);
+  color: var(--ink);
+  text-align: center;
+  animation: ib-breathe var(--loop-breathe) var(--ease-in-out) infinite;
+}
+.ib-dropzone-inner .ib-icon {
+  color: var(--selection);
+  animation: ib-bob var(--loop-breathe) var(--ease-in-out) infinite;
+}
+.ib-dropzone-title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+.ib-dropzone-note {
+  font-family: var(--font-doodle);
+  font-size: 17px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+
+.ib-dropzone {
+  z-index: 250;
+}
+.ib-filecard,
+.ib-missing {
+  pointer-events: all;
+}
+.ib-missing-actions {
+  pointer-events: all;
+}
+
+.ib-image-toolarge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
