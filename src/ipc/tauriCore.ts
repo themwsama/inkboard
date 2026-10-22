@@ -32,6 +32,7 @@ export const tauriCore: CoreApi = {
       workspaceId,
       sourcePath: 'sourcePath' in source ? source.sourcePath : null,
       record: 'record' in source ? source.record : null,
+      replaces: 'sourcePath' in source ? (source.replaces ?? null) : null,
     }),
   linkResolve: (workspaceId, linkIds, assetPaths) =>
     invoke('link_resolve', { workspaceId, linkIds: linkIds ?? null, assetPaths: assetPaths ?? null }),

@@ -18,7 +18,7 @@ use crate::workspace::manifest::{TabMeta, WorkspaceManifest, MANIFEST_FILE};
 use crate::workspace::{self, tabs, WorkspacePatch, WorkspaceSummary};
 
 pub use boards::{SaveResult, TabSaveState};
-pub use files::{ClipRecord, OpenTarget};
+pub use files::{ClipRecord, OpenAction, OpenTarget};
 
 pub struct Core {
     settings_file: PathBuf,

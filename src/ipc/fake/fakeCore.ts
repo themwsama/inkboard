@@ -9,7 +9,7 @@ import type {
   CoreEvents,
   FeatureSet,
   FileDragEvent,
-  LinkRecord,
+  LinkSource,
   OpenTarget,
   Settings,
   SettingsView,
@@ -356,7 +356,7 @@ export class FakeCore implements CoreApi, CoreEventsApi {
   }
 
   // ---- linked and generated files ----
-  async linkAdd(workspaceId: string, source: { sourcePath: string } | { record: LinkRecord }) {
+  async linkAdd(workspaceId: string, source: LinkSource) {
     this.ws(workspaceId)
     return this.links.linkAdd(workspaceId, source)
   }
@@ -387,7 +387,7 @@ export class FakeCore implements CoreApi, CoreEventsApi {
   }
 
   async assetOpen(workspaceId: string, target: OpenTarget) {
-    this.links.assetOpen(workspaceId, target)
+    return this.links.assetOpen(workspaceId, target)
   }
 
   async clipboardFiles() {

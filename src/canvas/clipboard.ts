@@ -14,11 +14,11 @@ import {
 } from 'tldraw'
 import { openWorkspaceId } from '../files/fileActions'
 import { useLinkStatus } from '../files/linkStatusStore'
-import { linkFiles, saveImages } from '../files/placeFiles'
+import { cardKindOf, linkFiles, saveImages } from '../files/placeFiles'
 import { parseRef, refOfSrc, refsInRecords, srcOfRef, type FileRef } from '../files/refs'
 import { core } from '../ipc/commands'
 import { logError } from '../ipc/errors'
-import type { LinkRecord } from '../ipc/types'
+import type { LinkRecord, LinkRef } from '../ipc/types'
 import { useSettings } from '../state/settingsStore'
 
 const isFileImportOn = () => useSettings.getState().features.fileImport
@@ -86,21 +86,23 @@ async function tagCopiedFiles(editor: Editor, content: TLContent): Promise<TLCon
 
 /** Rewrites file items copied in another inkboard to links and files of this one (07 §4). */
 async function adoptPastedFiles(content: TLContent, workspaceId: string): Promise<TLContent> {
-  const refs = new Map<string, Promise<FileRef | null>>()
-  const adopt = (ref: FileRef, clip: ClipInfo): Promise<FileRef | null> => {
+  /** The item's ref in this inkboard, and the link it now uses. */
+  type Adopted = { ref: FileRef; link?: LinkRef }
+  const refs = new Map<string, Promise<Adopted | null>>()
+  const adopt = (ref: FileRef, clip: ClipInfo): Promise<Adopted | null> => {
     const key = ref.type === 'link' ? ref.linkId : ref.path
     const known = refs.get(key)
     if (known) return known
-    const next = (async (): Promise<FileRef | null> => {
+    const next = (async (): Promise<Adopted | null> => {
       if (ref.type === 'asset') {
         const copied = await core.assetCopy(workspaceId, clip.workspaceId, ref.path)
         useLinkStatus.getState().apply(workspaceId, [{ assetPath: copied.path, status: 'ok' }])
-        return { type: 'asset', path: copied.path }
+        return { ref: { type: 'asset', path: copied.path } }
       }
       if (!clip.record) return null
       const link = await core.linkAdd(workspaceId, { record: clip.record })
       useLinkStatus.getState().apply(workspaceId, [{ linkId: link.linkId, status: link.status, size: link.size }])
-      return { type: 'link', linkId: link.linkId }
+      return { ref: { type: 'link', linkId: link.linkId }, link }
     })().catch((e) => {
       logError('paste a file item', e)
       return null
@@ -114,15 +116,21 @@ async function adoptPastedFiles(content: TLContent, workspaceId: string): Promis
     const ref = refOfRecord(r)
     const plain = withoutClip(r)
     if (!clip || !ref || clip.workspaceId === workspaceId || !isFileImportOn()) return plain
-    const next = await adopt(ref, clip)
-    if (!next) return plain
+    const adopted = await adopt(ref, clip)
+    if (!adopted) return plain
+    const { ref: next, link } = adopted
     if (plain.typeName === 'asset' && plain.type === 'image') {
       const meta = next.type === 'link' ? { ...plain.meta, linkId: next.linkId } : plain.meta
       return { ...plain, meta, props: { ...plain.props, src: srcOfRef(next) } }
     }
-    const props = plain.props as { textPath?: string }
-    const textPath = next.type === 'link' && props.textPath ? `assets/text/${next.linkId}.txt` : props.textPath
-    return { ...plain, props: { ...plain.props, ref: next, ...(textPath ? { textPath } : {}) } }
+    if (!link) return { ...plain, props: { ...plain.props, ref: next } }
+    const { textPath: _stale, ...props } = plain.props as { textPath?: string }
+    const fromLink = {
+      kind: cardKindOf(link.kind),
+      size: link.size,
+      ...(link.textPath ? { textPath: link.textPath } : {}),
+    }
+    return { ...plain, props: { ...props, ref: next, ...fromLink } }
   }
 
   const [assets, shapes] = await Promise.all([

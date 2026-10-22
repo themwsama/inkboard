@@ -134,6 +134,10 @@ export interface LinkRecord {
   identity: FileIdentity
 }
 
+/** What `link_add` links: a file on the Mac, or a record pasted from another inkboard. With
+ * `replaces`, a file that can't replace an item of that kind is refused before it is linked. */
+export type LinkSource = { sourcePath: string; replaces?: LinkKind } | { record: LinkRecord }
+
 export interface ClipRecord {
   linkId: string
   record: LinkRecord
@@ -160,6 +164,9 @@ export interface FileStatus {
   name?: string
   kind?: LinkKind
   size?: number
+  /** Natural size of a relocated image. */
+  width?: number
+  height?: number
 }
 
 export interface AssetRef {
@@ -172,6 +179,9 @@ export interface AssetRef {
 }
 
 export type OpenTarget = { linkId: string } | { assetPath: string }
+
+/** `asset_open` opens an accepted file in its app, and only shows anything else in Finder. */
+export type OpenResult = 'opened' | 'revealed'
 
 export interface LinkStatusChangedEvent {
   workspaceId: string

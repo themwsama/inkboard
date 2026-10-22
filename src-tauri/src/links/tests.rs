@@ -148,7 +148,28 @@ fn relocate_accepts_the_same_kind_only() {
     let status = relocate(&b.folder, &link.link_id, &replacement, &locator()).unwrap();
     assert_eq!(status.status, Status::Ok);
     assert_eq!(status.name.as_deref(), Some("slides-v2.pdf"));
-    assert_eq!(original_path(&b.folder, &link.link_id).unwrap(), replacement);
+    assert_eq!(original_path(&b.folder, &link.link_id).unwrap().0, replacement);
+}
+
+#[test]
+fn a_relocated_image_reports_its_natural_size() {
+    let b = Board::new();
+    let png = b.file("dot.png", PNG_1X1);
+    let link = add_path(&b.folder, &png, &locator()).unwrap();
+    std::fs::remove_file(&png).unwrap();
+    let status = relocate(&b.folder, &link.link_id, &b.file("dot-2.png", PNG_1X1), &locator()).unwrap();
+    assert_eq!((status.kind, status.width, status.height), (Some(LinkKind::Image), Some(1), Some(1)));
+}
+
+#[test]
+fn a_replacement_of_the_other_kind_is_refused_before_it_is_linked() {
+    let b = Board::new();
+    let png = b.file("dot.png", PNG_1X1);
+    let err = add_replacement(&b.folder, &png, LinkKind::Pdf, &locator()).unwrap_err();
+    assert_eq!(err.message, "Pick a document to replace this item");
+    assert!(store::load(&b.folder).links.is_empty());
+    let link = add_replacement(&b.folder, &png, LinkKind::Image, &locator()).unwrap();
+    assert_eq!(link.kind, LinkKind::Image);
 }
 
 #[test]

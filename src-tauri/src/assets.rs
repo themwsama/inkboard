@@ -72,6 +72,8 @@ pub fn status(folder: &Path, rel: &str) -> FileStatus {
         name: Path::new(rel).file_name().map(|n| n.to_string_lossy().into_owned()),
         kind: None,
         size: None,
+        width: None,
+        height: None,
     }
 }
 

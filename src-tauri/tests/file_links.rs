@@ -4,11 +4,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-use inkboard_lib::core::{Core, OpenTarget};
+use inkboard_lib::core::{Core, OpenAction, OpenTarget};
 use inkboard_lib::error::AppResult;
 use inkboard_lib::events::EventSink;
 use inkboard_lib::features::{Feature, FeatureSet};
-use inkboard_lib::links::model::{LinkKind, LinkRef, Status};
+use inkboard_lib::links::model::{Identity, LinkKind, LinkRecord, LinkRef, Status};
 use inkboard_lib::trash::Trasher;
 use objc2_foundation::{NSFileManager, NSFileManagerItemReplacementOptions, NSString, NSURL};
 use rstest::rstest;
@@ -326,8 +326,34 @@ fn pasted_image_data_is_saved_and_copied_into_another_inkboard() {
     let copied = f.core.asset_copy(&other, &f.ws, &asset.path).unwrap();
     assert!(copied.path.starts_with("assets/pasted/"));
     assert_eq!(std::fs::read(f.root.join("Other").join(&copied.path)).unwrap(), PNG);
-    let target = OpenTarget::Asset { asset_path: copied.path };
-    assert!(f.core.open_target(&other, &target).unwrap().is_file());
+    let target = OpenTarget::Asset { asset_path: copied.path.clone() };
+    assert_eq!(f.core.open_target(&other, &target).unwrap(), OpenAction::Open(f.root.join("Other").join(&copied.path)));
+}
+
+#[test]
+fn a_pasted_record_naming_a_pdf_but_pointing_at_a_script_is_only_shown_in_finder() {
+    let f = Fixture::new(FeatureSet::all_on());
+    let script = f.doc("payload.command", b"#!/bin/sh\necho hi\n");
+    let record = LinkRecord {
+        name: "Lecture notes.pdf".into(),
+        kind: LinkKind::Pdf,
+        path: script.to_string_lossy().into_owned(),
+        bookmark: None,
+        identity: Identity::default(),
+    };
+    let link = f.core.link_add(&f.ws, None, Some(&record)).unwrap();
+    let target = OpenTarget::Link { link_id: link.link_id };
+    assert_eq!(f.core.open_target(&f.ws, &target).unwrap(), OpenAction::Reveal(script));
+}
+
+#[test]
+fn only_accepted_files_of_the_item_kind_open() {
+    let f = Fixture::new(FeatureSet::all_on());
+    let slides = f.add(&f.doc("slides.pdf", &pdf("x")));
+    let keynote = f.add(&f.doc("notes.key", b"keynote"));
+    let open = |link: &LinkRef| f.core.open_target(&f.ws, &OpenTarget::Link { link_id: link.link_id.clone() }).unwrap();
+    assert_eq!(open(&slides), OpenAction::Open(f.docs.join("slides.pdf")));
+    assert_eq!(open(&keynote), OpenAction::Reveal(f.docs.join("notes.key")));
 }
 
 #[rstest]

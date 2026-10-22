@@ -4,7 +4,8 @@ import { AssetRecordType, createShapeId, type Editor, type TLShapeId, type VecLi
 import { CASCADE_OFFSET, DROPPED_IMAGE_W, FILECARD_H, FILECARD_W } from '../app/constants'
 import { core } from '../ipc/commands'
 import { errorMessage, logError } from '../ipc/errors'
-import type { AssetRef, LinkRef } from '../ipc/types'
+import type { AssetRef, LinkKind, LinkRef } from '../ipc/types'
+import type { FileCardKind } from '../shapes/filecard/types'
 import { useUi } from '../state/uiStore'
 import { useLinkStatus } from './linkStatusStore'
 import { srcOfRef, type FileRef } from './refs'
@@ -16,6 +17,9 @@ export type Placeable = { link: LinkRef } | { asset: AssetRef }
 export function imageHeight(width?: number, height?: number): number {
   return width && height ? Math.round((DROPPED_IMAGE_W * height) / width) : Math.round((DROPPED_IMAGE_W * 3) / 4)
 }
+
+/** The badge of a file card for a linked file: images on a card read `FILE`. */
+export const cardKindOf = (kind: LinkKind): FileCardKind => (kind === 'image' ? 'other' : kind)
 
 function createImage(editor: Editor, item: Placeable, at: VecLike): TLShapeId {
   const ref: FileRef =
@@ -61,7 +65,7 @@ function createFileCard(editor: Editor, link: LinkRef, at: VecLike): TLShapeId {
     props: {
       w: FILECARD_W,
       h: FILECARD_H,
-      kind: link.kind === 'image' ? 'other' : link.kind,
+      kind: cardKindOf(link.kind),
       name: link.name,
       ref: { type: 'link', linkId: link.linkId },
       size: link.size,

@@ -6,8 +6,9 @@ import type {
   CoreEvents,
   FileDragEvent,
   FileStatus,
-  LinkRecord,
+  LinkSource,
   LinkRef,
+  OpenResult,
   OpenTarget,
   SaveResult,
   Settings,
@@ -39,13 +40,13 @@ export interface CoreApi {
   exportWrite(path: string, bytes: Uint8Array): Promise<void>
   logWrite(level: 'error' | 'warn' | 'info', message: string): Promise<void>
   // Linked and generated files (07).
-  linkAdd(workspaceId: string, source: { sourcePath: string } | { record: LinkRecord }): Promise<LinkRef>
+  linkAdd(workspaceId: string, source: LinkSource): Promise<LinkRef>
   linkResolve(workspaceId: string, linkIds?: string[], assetPaths?: string[]): Promise<FileStatus[]>
   linkRelocate(workspaceId: string, linkId: string, newPath: string): Promise<FileStatus>
   linkRecords(workspaceId: string, linkIds: string[]): Promise<ClipRecord[]>
   assetSave(workspaceId: string, bytes: Uint8Array, name: string): Promise<AssetRef>
   assetCopy(workspaceId: string, fromWorkspaceId: string, path: string): Promise<AssetRef>
-  assetOpen(workspaceId: string, target: OpenTarget): Promise<void>
+  assetOpen(workspaceId: string, target: OpenTarget): Promise<OpenResult>
   /** Paths of files copied in Finder. */
   clipboardFiles(): Promise<string[]>
   /** A URL the webview can draw: a linked image (`version` busts the cache) or a generated file. */

@@ -6,9 +6,9 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::board::history::BackupInfo;
 use crate::board::BoardFile;
-use crate::core::{ClipRecord, Core, OpenTarget, SaveResult};
+use crate::core::{ClipRecord, Core, OpenAction, OpenTarget, SaveResult};
 use crate::error::{AppError, AppResult};
-use crate::links::model::{AssetRef, FileStatus, LinkRecord, LinkRef};
+use crate::links::model::{AssetRef, FileStatus, LinkKind, LinkRecord, LinkRef};
 use crate::settings::{Settings, SettingsView};
 use crate::workspace::manifest::{TabMeta, WorkspaceManifest};
 use crate::workspace::{WorkspacePatch, WorkspaceSummary};
@@ -126,8 +126,12 @@ pub fn link_add(
     workspace_id: String,
     source_path: Option<String>,
     record: Option<LinkRecord>,
+    replaces: Option<LinkKind>,
 ) -> AppResult<LinkRef> {
-    core.link_add(&workspace_id, source_path.as_deref().map(std::path::Path::new), record.as_ref())
+    match (source_path.as_deref(), replaces) {
+        (Some(path), Some(kind)) => core.link_add_replacement(&workspace_id, std::path::Path::new(path), kind),
+        _ => core.link_add(&workspace_id, source_path.as_deref().map(std::path::Path::new), record.as_ref()),
+    }
 }
 
 #[tauri::command(async)]
@@ -189,12 +193,26 @@ pub fn asset_path(app: AppHandle, core: State<'_, Core>, workspace_id: String, p
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Opens a file in its default app and answers `opened`, or shows it in Finder and answers `revealed`.
 #[tauri::command(async)]
-pub fn asset_open(app: AppHandle, core: State<'_, Core>, workspace_id: String, target: OpenTarget) -> AppResult<()> {
-    let path = core.open_target(&workspace_id, &target)?;
-    app.opener()
-        .open_path(path.to_string_lossy(), None::<&str>)
-        .map_err(|e| AppError::new("open", "Could not open the file").with_detail(e.to_string()))
+pub fn asset_open(
+    app: AppHandle,
+    core: State<'_, Core>,
+    workspace_id: String,
+    target: OpenTarget,
+) -> AppResult<&'static str> {
+    match core.open_target(&workspace_id, &target)? {
+        OpenAction::Open(path) => app
+            .opener()
+            .open_path(path.to_string_lossy(), None::<&str>)
+            .map(|()| "opened")
+            .map_err(|e| AppError::new("open", "Could not open the file").with_detail(e.to_string())),
+        OpenAction::Reveal(path) => app
+            .opener()
+            .reveal_item_in_dir(&path)
+            .map(|()| "revealed")
+            .map_err(|e| AppError::new("reveal", "Could not show the file in Finder").with_detail(e.to_string())),
+    }
 }
 
 /// The paths of files copied in Finder, for a file paste.

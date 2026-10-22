@@ -4,6 +4,10 @@ import { expect, test, type App } from './app'
 const PNG = '/Users/you/Pictures/carnot.png'
 const PDF = '/Users/you/Documents/lecture-slides.pdf'
 const OTHER_PNG = '/Users/you/Pictures/diagram.png'
+const DOCX = '/Users/you/Documents/essay-draft.docx'
+const KEYNOTE = '/Users/you/Documents/notes.key'
+const SCRIPT = '/Users/you/Downloads/payload.command'
+const REVEALED = 'Shown in Finder · not a file Inkboard opens'
 
 /** Window point of the middle of the canvas. */
 async function canvasMiddle(app: App) {
@@ -92,6 +96,23 @@ test.describe('Drop', () => {
     await expect.poll(() => app.fake((f) => f.links.opened.length)).toBe(1)
   })
 
+  test('a file Inkboard does not open is only shown in Finder, from double-click and from Open', async ({
+    app,
+    page,
+  }) => {
+    await drop(app, [KEYNOTE])
+    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+    const p = await app.editor((e) =>
+      e.pageToScreen(e.getShapePageBounds(e.getCurrentPageShapes().find((s) => s.type === 'filecard')!.id)!.center),
+    )
+    await page.mouse.click(p.x, p.y, { button: 'right' })
+    await page.getByTestId('ctx-open').click()
+    await expect(page.locator('.ib-toast', { hasText: REVEALED })).toBeVisible()
+    await page.getByTestId('filecard').dblclick()
+    await expect.poll(() => app.fake((f) => f.links.revealed.length)).toBe(2)
+    expect(await app.fake((f) => f.links.opened.length)).toBe(0)
+  })
+
   test('a file over 200 MB is linked but shows "Too large to display" or "too large to read"', async ({
     app,
     page,
@@ -147,6 +168,55 @@ test.describe('Missing files', () => {
     await page.getByTestId('missing-locate').click()
     await expect(page.locator('.ib-toast', { hasText: 'Pick an image to replace this item' })).toBeVisible()
     await expect(page.getByTestId('missing-file')).toHaveCount(1)
+  })
+
+  test('Locate… gives the card the name, badge and size of the new document', async ({ app, page }) => {
+    await drop(app, [PDF])
+    await app.fake((f, path) => f.links.deleteFile(path), PDF)
+    await refocus(app)
+    await app.fake((f, path) => void (f.nextFile = path), DOCX)
+    await page.getByTestId('missing-locate').click()
+    const card = page.getByTestId('filecard')
+    await expect(card).toContainText('DOCX')
+    await expect(card).toContainText('essay-draft.docx')
+    await expect(card).toContainText('48 KB')
+  })
+
+  test('Locate… gives an image the aspect ratio of the new picture', async ({ app, page }) => {
+    await drop(app, [PNG])
+    await app.fake((f, path) => f.links.deleteFile(path), PNG)
+    await refocus(app)
+    await app.fake((f, path) => void (f.nextFile = path), OTHER_PNG)
+    await page.getByTestId('missing-locate').click()
+    await expect(page.getByTestId('missing-file')).toHaveCount(0)
+    const image = await app.editor((e) => {
+      const shape = e.getCurrentPageShapes().find((s) => s.type === 'image') as unknown as {
+        props: { w: number; h: number; assetId: string }
+      }
+      const asset = e.getAsset(shape.props.assetId as never) as unknown as { props: { w: number; h: number } }
+      return { shape: [shape.props.w, shape.props.h], asset: [asset.props.w, asset.props.h] }
+    })
+    expect(image).toEqual({ shape: [240, 240], asset: [800, 800] })
+  })
+
+  test('Locate… for a generated image refuses a document and links nothing', async ({ app, page }) => {
+    await app.editor((e) =>
+      e.putExternalContent({
+        type: 'files',
+        files: [new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' })],
+        point: { x: 200, y: 200 },
+      }),
+    )
+    await expect.poll(() => app.shapeCount('image')).toBe(1)
+    const path = await app.editor((e) =>
+      (e.getAssets()[0] as unknown as { props: { src: string } }).props.src.slice('asset://'.length),
+    )
+    const ws = await welcomeId(app)
+    await app.fake((f, a) => f.links.deleteAsset(a.ws, a.path), { ws, path })
+    await app.fake((f, p) => void (f.nextFile = p), PDF)
+    await page.getByTestId('missing-locate').click()
+    await expect(page.locator('.ib-toast', { hasText: 'Pick an image to replace this item' })).toBeVisible()
+    expect(await app.fake((f, w) => Object.keys(f.links.linksOf(w)).length, ws)).toBe(0)
   })
 
   test('Remove deletes the item as one undo step', async ({ app, page }) => {
@@ -274,5 +344,71 @@ test.describe('Clipboard between inkboards', () => {
     await expect(page.getByTestId('missing-file')).toContainText('Item deleted or moved')
     await expect(page.getByTestId('missing-locate')).toBeVisible()
     await expect(page.getByTestId('missing-remove')).toBeVisible()
+  })
+
+  test('a pasted record that names a PDF but points at a script is only shown in Finder', async ({ app, page }) => {
+    await app.fake((f, path) => f.links.addFile(path, { kind: 'other', size: 120 }), SCRIPT)
+    await app.editor(
+      (e, script) =>
+        void e.putExternalContent({
+          type: 'tldraw',
+          point: { x: 300, y: 300 },
+          content: {
+            schema: e.store.schema.serialize(),
+            rootShapeIds: ['shape:crafted' as never],
+            bindings: [],
+            assets: [],
+            shapes: [
+              {
+                id: 'shape:crafted',
+                typeName: 'shape',
+                type: 'filecard',
+                x: 0,
+                y: 0,
+                rotation: 0,
+                index: 'a1',
+                parentId: e.getCurrentPageId(),
+                isLocked: false,
+                opacity: 1,
+                props: {
+                  w: 240,
+                  h: 64,
+                  kind: 'pdf',
+                  name: 'Lecture notes.pdf',
+                  ref: { type: 'link', linkId: 'l_9999' },
+                  size: 120,
+                  textPath: 'assets/text/l_9999.txt',
+                },
+                meta: {
+                  inkClip: {
+                    workspaceId: 'elsewhere',
+                    record: {
+                      name: 'Lecture notes.pdf',
+                      kind: 'pdf',
+                      path: script,
+                      identity: { fileId: 1, size: 120, mtime: '' },
+                    },
+                  },
+                },
+              } as never,
+            ],
+          },
+        }),
+      SCRIPT,
+    )
+    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+    const props = await app.editor(
+      (e) =>
+        (
+          e.getCurrentPageShapes().find((s) => s.type === 'filecard') as unknown as {
+            props: { kind: string; textPath?: string }
+          }
+        ).props,
+    )
+    expect(props).toMatchObject({ kind: 'other' })
+    expect(props.textPath).toBeUndefined()
+    await page.getByTestId('filecard').dblclick()
+    await expect(page.locator('.ib-toast', { hasText: REVEALED })).toBeVisible()
+    expect(await app.fake((f) => [f.links.opened.length, f.links.revealed.length])).toEqual([0, 1])
   })
 })

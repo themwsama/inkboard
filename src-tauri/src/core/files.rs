@@ -10,7 +10,7 @@ use super::Core;
 use crate::assets;
 use crate::error::{AppError, AppResult};
 use crate::features::Feature;
-use crate::links::model::{AssetRef, FileStatus, LinkRecord, LinkRef};
+use crate::links::model::{AssetRef, FileStatus, LinkKind, LinkRecord, LinkRef};
 use crate::links::{self, protocol, store};
 
 /// What `asset_open` opens: a linked original or a generated file.
@@ -25,6 +25,13 @@ pub enum OpenTarget {
         #[serde(rename = "assetPath")]
         asset_path: String,
     },
+}
+
+/// Whether a file is opened in its default app or, when Inkboard does not open it, shown in Finder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenAction {
+    Open(PathBuf),
+    Reveal(PathBuf),
 }
 
 /// A link record with the id it has in its own inkboard, for the clipboard.
@@ -50,6 +57,17 @@ impl Core {
             (None, Some(record)) => links::add_record(&folder, record, self.locator.as_ref()),
             _ => Err(AppError::invalid("Give either an absolute file path or a link record")),
         }
+    }
+
+    /// Links a file picked with Locate… to replace an item of kind `replaces` (01 §12.2).
+    pub fn link_add_replacement(&self, workspace_id: &str, source: &Path, replaces: LinkKind) -> AppResult<LinkRef> {
+        self.features.require(Feature::FileImport)?;
+        let (folder, _) = self.folder_of(workspace_id)?;
+        if !source.is_absolute() {
+            return Err(AppError::invalid("Pick a file on this Mac"));
+        }
+        let _guard = self.links_guard()?;
+        links::add_replacement(&folder, source, replaces, self.locator.as_ref())
     }
 
     /// Re-resolves links and checks generated files. Status changes are saved, emitted as
@@ -119,17 +137,21 @@ impl Core {
         assets::resolve_path(&folder, path)
     }
 
-    /// The file `asset_open` hands to the default app. Originals are only opened, never changed.
-    pub fn open_target(&self, workspace_id: &str, target: &OpenTarget) -> AppResult<PathBuf> {
+    /// What `asset_open` does with a file: opens it in its default app only when it is an accepted
+    /// type matching its item (07 §1), and otherwise shows it in Finder. Originals are never changed.
+    pub fn open_target(&self, workspace_id: &str, target: &OpenTarget) -> AppResult<OpenAction> {
         let (folder, _) = self.folder_of(workspace_id)?;
-        let path = match target {
-            OpenTarget::Link { link_id } => links::original_path(&folder, link_id)?,
-            OpenTarget::Asset { asset_path } => assets::resolve_path(&folder, asset_path)?,
+        let (path, kind) = match target {
+            OpenTarget::Link { link_id } => {
+                let (path, kind) = links::original_path(&folder, link_id)?;
+                (path, Some(kind))
+            }
+            OpenTarget::Asset { asset_path } => (assets::resolve_path(&folder, asset_path)?, None),
         };
-        if !path.is_file() {
+        if !path.exists() {
             return Err(AppError::not_found("That file can't be found"));
         }
-        Ok(path)
+        Ok(if links::open::is_openable(&path, kind) { OpenAction::Open(path) } else { OpenAction::Reveal(path) })
     }
 
     /// The paths of files copied in Finder, for a file paste.

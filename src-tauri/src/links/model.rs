@@ -154,6 +154,11 @@ pub struct FileStatus {
     pub kind: Option<LinkKind>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
+    /// Natural size of a relocated image, so its items take the new aspect ratio.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
 }
 
 /// A generated file inside the inkboard, from `asset_save` or `asset_copy`.

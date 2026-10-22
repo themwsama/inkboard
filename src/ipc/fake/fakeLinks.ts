@@ -7,8 +7,9 @@ import type {
   FileState,
   FileStatus,
   LinkKind,
-  LinkRecord,
+  LinkSource,
   LinkRef,
+  OpenResult,
   OpenTarget,
 } from '../types'
 
@@ -60,12 +61,27 @@ const invalid = (message: string): AppError => ({ code: 'invalid_input', message
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const tilde = (path: string) => (path.startsWith(`${HOME}/`) ? `~${path.slice(HOME.length)}` : path)
 const isImageFamily = (kind: LinkKind) => kind === 'image'
+function requireSameFamily(kind: LinkKind, replaces: LinkKind) {
+  if (isImageFamily(kind) === isImageFamily(replaces)) return
+  throw invalid(isImageFamily(replaces) ? 'Pick an image to replace this item' : 'Pick a document to replace this item')
+}
+const OPENABLE_EXTENSIONS: Record<LinkKind, string[]> = {
+  image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic'],
+  pdf: ['pdf'],
+  docx: ['docx', 'doc'],
+  other: [],
+}
+const extensionOf = (path: string) => (baseName(path).includes('.') ? path.slice(path.lastIndexOf('.') + 1) : '')
+/** Like links/open.rs: an accepted type, named by its extension, of the item's kind. */
+const isOpenable = (path: string, file: FakeFile, kind?: LinkKind) =>
+  OPENABLE_EXTENSIONS[file.kind].includes(extensionOf(path).toLowerCase()) && (kind === undefined || kind === file.kind)
 
 export class FakeLinks {
   readonly files = new Map<string, FakeFile & { fileId: number }>()
   /** Volumes that are unplugged: files under them are offline, not missing. */
   readonly unplugged = new Set<string>()
   readonly opened: OpenTarget[] = []
+  readonly revealed: OpenTarget[] = []
   clipboardPaths: string[] = []
   private links = new Map<string, Map<string, FakeLink>>()
   private assets = new Map<string, Map<string, FakeAsset>>()
@@ -153,7 +169,7 @@ export class FakeLinks {
     }
   }
 
-  linkAdd(workspaceId: string, source: { sourcePath: string } | { record: LinkRecord }): LinkRef {
+  linkAdd(workspaceId: string, source: LinkSource): LinkRef {
     this.require()
     const path = 'sourcePath' in source ? source.sourcePath : source.record.path
     if (!path.startsWith('/')) throw invalid('Give either an absolute file path or a link record')
@@ -176,10 +192,12 @@ export class FakeLinks {
       links.set(id, link)
       return this.toRef(id, link)
     }
+    if ('replaces' in source && source.replaces) requireSameFamily(file.kind, source.replaces)
     const same = [...links].find(([, l]) => l.fileId === file.fileId && l.status === 'ok')
     if (same) return this.toRef(same[0], same[1])
     const id = this.newId(workspaceId)
-    const textPath = file.kind === 'image' || file.size > MAX_LINKED_BYTES ? undefined : `assets/text/${id}.txt`
+    const hasText = (file.kind === 'pdf' || file.kind === 'docx') && file.size <= MAX_LINKED_BYTES
+    const textPath = hasText ? `assets/text/${id}.txt` : undefined
     const link: FakeLink = {
       name: baseName(path),
       kind: file.kind,
@@ -222,16 +240,22 @@ export class FakeLinks {
     if (!link) throw notFound('That link no longer exists')
     const file = this.files.get(newPath)
     if (!file) throw notFound("That file can't be found")
-    if (isImageFamily(file.kind) !== isImageFamily(link.kind)) {
-      throw invalid(
-        isImageFamily(link.kind) ? 'Pick an image to replace this item' : 'Pick a document to replace this item',
-      )
+    requireSameFamily(file.kind, link.kind)
+    const next: FakeLink = {
+      ...link,
+      name: baseName(newPath),
+      kind: file.kind,
+      path: newPath,
+      fileId: file.fileId,
+      size: file.size,
+      width: file.width,
+      height: file.height,
+      status: 'ok',
     }
-    const next: FakeLink = { ...link, path: newPath, fileId: file.fileId, size: file.size, status: 'ok' }
     links.set(linkId, next)
     const status = this.status(linkId, next)
     this.emitStatus(workspaceId, status)
-    return status
+    return { ...status, width: next.width, height: next.height }
   }
 
   linkRecords(workspaceId: string, linkIds: string[]): ClipRecord[] {
@@ -270,13 +294,21 @@ export class FakeLinks {
     return { path: copy, name: baseName(copy), size, mimeType, width, height }
   }
 
-  assetOpen(workspaceId: string, target: OpenTarget) {
-    const ok =
-      'linkId' in target
-        ? this.files.has(this.linkMap(workspaceId).get(target.linkId)?.path ?? '')
-        : this.assetMap(workspaceId).has(target.assetPath)
-    if (!ok) throw notFound("That file can't be found")
+  assetOpen(workspaceId: string, target: OpenTarget): OpenResult {
+    if ('assetPath' in target) {
+      if (!this.assetMap(workspaceId).has(target.assetPath)) throw notFound("That file can't be found")
+      this.opened.push(target)
+      return 'opened'
+    }
+    const link = this.linkMap(workspaceId).get(target.linkId)
+    const file = link ? this.files.get(link.path) : undefined
+    if (!link || !file) throw notFound("That file can't be found")
+    if (!isOpenable(link.path, file, link.kind)) {
+      this.revealed.push(target)
+      return 'revealed'
+    }
     this.opened.push(target)
+    return 'opened'
   }
 
   clipboardFiles(): string[] {

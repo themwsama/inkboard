@@ -3,6 +3,7 @@
 pub mod derive;
 pub mod locator;
 pub mod model;
+pub mod open;
 pub mod protocol;
 pub mod resolve;
 pub mod sniff;
@@ -50,6 +51,24 @@ pub fn add_path(folder: &Path, source: &Path, locator: &dyn Locator) -> AppResul
     file.links.insert(id, entry);
     store::save(folder, &file)?;
     Ok(link)
+}
+
+/// Locate… for an item whose generated file is gone (01 §12.2): links the picked file only when it
+/// can replace an item of kind `replaces`, so a refused pick leaves nothing in `links.json`.
+pub fn add_replacement(folder: &Path, source: &Path, replaces: LinkKind, locator: &dyn Locator) -> AppResult<LinkRef> {
+    if is_servable(source) {
+        let sniffed = sniff(source).map_err(|e| AppError::io("read the file", &e))?;
+        require_same_family(sniffed.kind, replaces)?;
+    }
+    add_path(folder, source, locator)
+}
+
+fn require_same_family(kind: LinkKind, replaces: LinkKind) -> AppResult<()> {
+    if kind.same_family(replaces) {
+        return Ok(());
+    }
+    let wanted = if replaces == LinkKind::Image { "an image" } else { "a document" };
+    Err(AppError::invalid(format!("Pick {wanted} to replace this item")))
 }
 
 /// Links a record carried on the clipboard from another inkboard (07 §4). A source `linkId` is
@@ -117,10 +136,7 @@ pub fn relocate(folder: &Path, id: &str, new_path: &Path, locator: &dyn Locator)
         return Err(AppError::not_found("That file can't be found"));
     }
     let sniffed = sniff(new_path).map_err(|e| AppError::io("read the file", &e))?;
-    if !sniffed.kind.same_family(current.kind) {
-        let wanted = if current.kind == LinkKind::Image { "an image" } else { "a document" };
-        return Err(AppError::invalid(format!("Pick {wanted} to replace this item")));
-    }
+    require_same_family(sniffed.kind, current.kind)?;
     let entry = LinkEntry {
         name: file_name(new_path),
         kind: sniffed.kind,
@@ -133,7 +149,8 @@ pub fn relocate(folder: &Path, id: &str, new_path: &Path, locator: &dyn Locator)
         ..current
     };
     let entry = with_derived(folder, id, entry, Some(sniffed));
-    let status = link_status(id, &entry);
+    let dims = image_dims(folder, &entry);
+    let status = FileStatus { width: dims.map(|d| d.0), height: dims.map(|d| d.1), ..link_status(id, &entry) };
     file.links.insert(id.to_string(), entry);
     store::save(folder, &file)?;
     Ok(status)
@@ -157,15 +174,15 @@ pub fn servable_image(folder: &Path, id: &str) -> Option<(PathBuf, &'static str)
     Some((path, format.mime()))
 }
 
-/// The original file of a link, for opening in its default app.
-pub fn original_path(folder: &Path, id: &str) -> AppResult<PathBuf> {
+/// The original file of a link and the link's kind, for opening in its default app.
+pub fn original_path(folder: &Path, id: &str) -> AppResult<(PathBuf, LinkKind)> {
     let entry =
         store::load(folder).links.remove(id).ok_or_else(|| AppError::not_found("That link no longer exists"))?;
     let path = PathBuf::from(&entry.path);
-    if !is_servable(&path) {
+    if !path.is_absolute() {
         return Err(AppError::not_found("That file can't be found"));
     }
-    Ok(path)
+    Ok((path, entry.kind))
 }
 
 /// The link records copied with a selection, so another inkboard can paste them (07 §4).
@@ -220,10 +237,14 @@ fn file_name(path: &Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-fn link_ref(folder: &Path, id: &str, entry: &LinkEntry) -> LinkRef {
-    let size = (entry.kind == LinkKind::Image && entry.status == Status::Ok && entry.identity.size <= MAX_LINKED_BYTES)
+fn image_dims(folder: &Path, entry: &LinkEntry) -> Option<(u32, u32)> {
+    (entry.kind == LinkKind::Image && entry.status == Status::Ok && entry.identity.size <= MAX_LINKED_BYTES)
         .then(|| derive::image_size(&derive::display_path(folder, &entry.derived, Path::new(&entry.path))))
-        .flatten();
+        .flatten()
+}
+
+fn link_ref(folder: &Path, id: &str, entry: &LinkEntry) -> LinkRef {
+    let size = image_dims(folder, entry);
     LinkRef {
         link_id: id.to_string(),
         kind: entry.kind,
@@ -245,6 +266,8 @@ pub fn link_status(id: &str, entry: &LinkEntry) -> FileStatus {
         name: Some(entry.name.clone()),
         kind: Some(entry.kind),
         size: Some(entry.identity.size),
+        width: None,
+        height: None,
     }
 }
 
