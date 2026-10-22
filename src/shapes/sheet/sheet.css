@@ -1,0 +1,264 @@
+/* The lined sheet (.ib-sheet is the .paper div of docs/04 §3.1), from design-system/components/bundle.css. */
+
+.ib-sheet-frame {
+  position: relative;
+  flex: none;
+}
+.ib-sheet-frame.is-new {
+  animation: ib-rise var(--dur-slow) var(--ease-spring) both;
+}
+.ib-sheet-caption {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  white-space: nowrap;
+  font-family: var(--font-doodle);
+  font-size: 17px !important;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.ib-sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 816px;
+  height: 1056px;
+  transform-origin: 0 0;
+  box-sizing: border-box;
+  padding: 96px 96px 64px;
+  background-color: var(--paper);
+  border-radius: 2px;
+  box-shadow:
+    var(--shadow-paper),
+    0 0 0 1px var(--paper-edge);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 15px, var(--sheet-rule) 15px 16px);
+  background-position: 0 96px;
+  background-size: 100% 896px;
+  background-repeat: no-repeat;
+  color: var(--ink-black);
+  font-family: var(--font-sheet-sans);
+  font-size: 13px;
+  line-height: 16px;
+  transition: box-shadow var(--dur-base) var(--ease-out);
+}
+.ib-sheet-frame:hover .ib-sheet {
+  box-shadow:
+    var(--shadow-lift),
+    0 0 0 1px var(--paper-edge);
+}
+.ib-sheet.has-margin::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 72px;
+  width: 1px;
+  background: var(--sheet-margin);
+}
+.ib-sheet-serif {
+  font-family: var(--font-sheet-serif);
+}
+.ib-sheet-hand {
+  font-family: var(--font-sheet-hand);
+  font-size: 17px;
+}
+.ib-sheet-body {
+  height: 896px;
+  overflow: hidden;
+}
+.ib-sheet-body > :first-child {
+  margin-top: 0;
+}
+.ib-sheet h1 {
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 650;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+.ib-sheet h2 {
+  font-size: 17px;
+  line-height: 32px;
+  font-weight: 600;
+  margin: 0;
+}
+.ib-sheet-hand h1 {
+  font-size: 34px;
+  font-weight: 700;
+}
+.ib-sheet-hand h2 {
+  font-size: 24px;
+  font-weight: 700;
+}
+/* Sheets are single-spaced like a document: blocks sit on consecutive 16px rules (PROGRESS: p margin 0). */
+.ib-sheet-body .tiptap {
+  position: relative;
+  height: 100%;
+  outline: none;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+.ib-sheet p {
+  margin: 0;
+  min-height: 16px;
+}
+.ib-sheet ul,
+.ib-sheet ol {
+  margin: 0;
+  padding-left: 20px;
+}
+.ib-sheet ul {
+  list-style: disc;
+}
+.ib-sheet ul ul {
+  list-style: circle;
+}
+.ib-sheet ul ul ul {
+  list-style: square;
+}
+.ib-sheet ol {
+  list-style: decimal;
+}
+.ib-sheet ol ol {
+  list-style: lower-alpha;
+}
+.ib-sheet ol ol ol {
+  list-style: lower-roman;
+}
+.ib-sheet li {
+  line-height: 16px;
+}
+.ib-sheet li > p {
+  margin: 0;
+}
+.ib-sheet a {
+  color: var(--ink-blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ib-sheet ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0;
+}
+.ib-sheet ul[data-type='taskList'] ul[data-type='taskList'] {
+  padding-left: 20px;
+}
+.ib-sheet li[data-checked] {
+  display: flex;
+  align-items: flex-start;
+}
+.ib-sheet li[data-checked] > label {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  height: 16px;
+  align-items: center;
+  margin: 0 8px 0 2px;
+  cursor: pointer;
+  user-select: none;
+}
+.ib-sheet li[data-checked] > label > input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.ib-sheet li[data-checked] > label > span {
+  position: relative;
+  display: block;
+  width: 10px;
+  height: 10px;
+  border: 1.3px solid currentColor;
+  border-radius: 3px;
+  box-sizing: content-box;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.ib-sheet li[data-checked] > div {
+  flex: 1;
+  min-width: 0;
+}
+.ib-sheet li[data-checked='true'] > div {
+  text-decoration: line-through;
+  color: var(--sheet-done);
+}
+.ib-sheet li[data-checked='true'] > label > span {
+  background: var(--ink-black);
+  border-color: var(--ink-black);
+}
+.ib-sheet li[data-checked='true'] > label > span::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0.5px;
+  width: 3px;
+  height: 6px;
+  border: solid var(--paper);
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
+}
+.ib-sheet mark {
+  color: inherit;
+  padding: 0 1px;
+  border-radius: 2px;
+}
+.hl-yellow {
+  background: var(--hl-yellow);
+}
+.hl-green {
+  background: var(--hl-green);
+}
+.hl-blue {
+  background: var(--hl-blue);
+}
+.hl-pink {
+  background: var(--hl-pink);
+}
+.ink-red {
+  color: var(--ink-red);
+}
+.ink-blue {
+  color: var(--ink-blue);
+}
+.ink-green {
+  color: var(--ink-green);
+}
+.ink-orange {
+  color: var(--ink-orange);
+}
+.ib-sheet-page {
+  position: absolute;
+  right: 96px;
+  bottom: 24px;
+  font: 500 11px/16px var(--font-ui);
+  color: var(--sheet-label);
+}
+.ib-handle {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: var(--surface-raised);
+  border: 1.5px solid var(--selection);
+  border-radius: 3px;
+  box-sizing: border-box;
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+.ib-handle:hover {
+  transform: scale(1.35);
+}
+.ib-handle-nw {
+  top: -8px;
+  left: -8px;
+}
+.ib-handle-ne {
+  top: -8px;
+  right: -8px;
+}
+.ib-handle-sw {
+  bottom: -8px;
+  left: -8px;
+}
+.ib-handle-se {
+  bottom: -8px;
+  right: -8px;
+}
