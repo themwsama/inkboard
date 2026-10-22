@@ -319,6 +319,7 @@ A modal with three sections: General, Board, Keyboard.
 | Format | Bold, Italic, Underline, Strikethrough, Highlight, Bigger (⌘⇧.), Smaller (⌘⇧,), Bullets, Numbers, Checklist |
 | View | Toggle Sidebar (⌘\), Toggle Chat (⌘J), Zoom In, Zoom Out, Actual Size |
 | Window | Standard macOS items |
+| Help | Show tour, Reveal Logs |
 
 Menu items of a feature that is off are removed, and their shortcuts do nothing: Import Video (`youtubeImport`), Export (`export`), Find and Find in Inkboard (`search`), Toggle Chat (`chat`).
 
@@ -327,6 +328,7 @@ Menu items of a feature that is off are removed, and their shortcuts do nothing:
 | Situation | Behavior |
 |---|---|
 | First launch | Creates the inkboard folder `~/Notes/Welcome/` with a "Getting started" tab: one sheet listing the keys and the example shortcuts |
+| First launch, after the Welcome inkboard opens | The tour (below) starts |
 | Root folder missing or unwritable | Blocking dialog: "Choose a notes folder" with a folder picker |
 | Tab file corrupt | Open a read-only placeholder: "This tab couldn't be read. A backup from \<time\> is available. Restore?" (backups from `.inkboard/history/`) |
 | Linked or generated file missing | The item becomes a missing-file placeholder with Locate… and Remove (§12.2) |
@@ -335,3 +337,20 @@ Menu items of a feature that is off are removed, and their shortcuts do nothing:
 | Video import fails | The dialog step shows as failed with a short reason and **Retry**. Already-finished steps are kept |
 | Offline | Import is disabled with the tooltip "Needs internet". Chat shows the agent's own network error |
 | Feature turned off | Its entry points are absent (toolbar, menus, shortcuts, panels). Items it created earlier still open and render ([09 §4](09-testing.md)) |
+
+### 15.1 First-launch tour
+
+Five coach marks, shown once on first launch and replayable from Help → Show tour. Each mark rings its target, and a bubble beside it shows "*n* of 5", a title, one or two sentences, **Skip tour**, **Back** (from the second mark on) and **Next** (**Done** on the last mark). Escape, Skip tour and Done all end the tour.
+
+| # | Points at | Title | Says |
+|---|---|---|---|
+| 1 | Toolbar | Tools and keys | The tool keys from Settings → Keyboard, and that 1–5 switch the ink color |
+| 2 | The first sheet | Type on a lined sheet | Click a line and type; `# `, `- `, `[] ` at line start; text flows onto the next sheet; the sheet key adds one |
+| 3 | Tab strip | Tabs | Each tab is its own canvas; double-click renames, right-click for more; ⌘T and ⌘1–9 |
+| 4 | Inkboard switcher | Inkboards | An inkboard is a folder of tabs in the notes folder; ⌘O |
+| 5 | Settings button | Settings | Board colors, tool keys and features live there (⌘,); the tour replays from Help |
+
+- Ending the tour in any way saves `tourSeen: true` in `settings.json`, so it does not start again. Show tour replays it without changing the setting.
+- The tour waits for the root folder: while the "Choose a notes folder" dialog is up, it does not start.
+- A target that is not on screen (for example a hidden sidebar) gets no ring, and the bubble sits in the middle of the window.
+- The tour collects nothing and sends nothing. There are no accounts and no analytics.
