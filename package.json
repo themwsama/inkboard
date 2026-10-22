@@ -9,7 +9,7 @@
     "build": "tsc --noEmit -p tsconfig.json && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "lint": "eslint . && node scripts/check-css-literals.mjs",
+    "lint": "eslint . --max-warnings 0 && node scripts/check-css-literals.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit -p tsconfig.json",

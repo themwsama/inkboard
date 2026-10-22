@@ -42,7 +42,7 @@ export function KeyboardPane() {
     // Capture, so the dialog's Esc (close) and the canvas never see the key being recorded.
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [recording, keymap]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [recording, keymap])
 
   return (
     <>

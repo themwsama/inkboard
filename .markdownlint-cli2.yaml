@@ -6,5 +6,5 @@ config:
   MD038: false # code spans like `- ` and `# ` document Markdown trigger characters
   MD040: false # unlabeled fences hold diagrams and prompt text
 globs:
-  - "README.md"
-  - "docs/**/*.md"
+  - 'README.md'
+  - 'docs/**/*.md'

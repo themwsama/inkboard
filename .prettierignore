@@ -10,3 +10,7 @@ src/app/tokens.css
 test-results/
 playwright-report/
 *.md
+.claude/
+coverage/
+# Golden fixtures are compared byte for byte.
+src-tauri/tests/golden/
