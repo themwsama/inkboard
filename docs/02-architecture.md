@@ -214,7 +214,7 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 
 ### 7.2 External change (agent edited the file, iCloud sync, a text editor)
 
-1. The watcher sees a change. If its sha256 equals the last self-write, it is ignored.
+1. The watcher sees a change. If its sha256 equals one of the core's recent self-writes for that file, it is ignored. The UI merges any other change, whatever its `rev`.
 2. Otherwise the core emits `board-changed`. The UI calls `board_load` and `externalMerge.ts` applies the diff by record id inside `store.mergeRemoteChanges()`:
    - Records added or changed on disk are put into the store.
    - Records deleted on disk are removed, unless that record has an unsaved local change.

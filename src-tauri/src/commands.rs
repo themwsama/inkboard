@@ -1,0 +1,159 @@
+//! Tauri commands: thin wrappers over `Core`. Every command returns `Result<T, AppError>`.
+use serde_json::Value;
+use tauri::ipc::{InvokeBody, Request};
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
+
+use crate::board::history::BackupInfo;
+use crate::board::BoardFile;
+use crate::core::{Core, SaveResult};
+use crate::error::{AppError, AppResult};
+use crate::settings::{Settings, SettingsView};
+use crate::workspace::manifest::{TabMeta, WorkspaceManifest};
+use crate::workspace::{WorkspacePatch, WorkspaceSummary};
+
+#[tauri::command(async)]
+pub fn settings_get(core: State<'_, Core>) -> SettingsView {
+    core.settings_get()
+}
+
+#[tauri::command(async)]
+pub fn settings_set(app: AppHandle, core: State<'_, Core>, settings: Settings) -> AppResult<SettingsView> {
+    let view = core.settings_set(settings)?;
+    crate::allow_asset_root(&app, &core.root());
+    Ok(view)
+}
+
+#[tauri::command(async)]
+pub fn workspace_list(core: State<'_, Core>) -> AppResult<Vec<WorkspaceSummary>> {
+    core.workspace_list()
+}
+
+#[tauri::command(async)]
+pub fn workspace_create(core: State<'_, Core>, name: String) -> AppResult<WorkspaceSummary> {
+    core.workspace_create(&name)
+}
+
+#[tauri::command(async)]
+pub fn workspace_open(core: State<'_, Core>, id: String) -> AppResult<WorkspaceManifest> {
+    core.workspace_open(&id)
+}
+
+#[tauri::command(async)]
+pub fn workspace_update(core: State<'_, Core>, id: String, patch: WorkspacePatch) -> AppResult<WorkspaceManifest> {
+    core.workspace_update(&id, &patch)
+}
+
+#[tauri::command(async)]
+pub fn tab_create(core: State<'_, Core>, workspace_id: String, title: Option<String>) -> AppResult<TabMeta> {
+    core.tab_create(&workspace_id, title.as_deref())
+}
+
+#[tauri::command(async)]
+pub fn tab_rename(core: State<'_, Core>, workspace_id: String, tab_id: String, title: String) -> AppResult<TabMeta> {
+    core.tab_rename(&workspace_id, &tab_id, &title)
+}
+
+#[tauri::command(async)]
+pub fn tab_duplicate(core: State<'_, Core>, workspace_id: String, tab_id: String) -> AppResult<TabMeta> {
+    core.tab_duplicate(&workspace_id, &tab_id)
+}
+
+#[tauri::command(async)]
+pub fn tab_delete(core: State<'_, Core>, workspace_id: String, tab_id: String) -> AppResult<WorkspaceManifest> {
+    core.tab_delete(&workspace_id, &tab_id)
+}
+
+#[tauri::command(async)]
+pub fn board_load(core: State<'_, Core>, workspace_id: String, tab_id: String) -> AppResult<BoardFile> {
+    core.board_load(&workspace_id, &tab_id)
+}
+
+#[tauri::command(async)]
+pub fn board_save(
+    core: State<'_, Core>,
+    workspace_id: String,
+    tab_id: String,
+    snapshot: Value,
+    rev: u64,
+) -> AppResult<SaveResult> {
+    core.board_save(&workspace_id, &tab_id, snapshot, rev)
+}
+
+#[tauri::command(async)]
+pub fn board_backups(core: State<'_, Core>, workspace_id: String, tab_id: String) -> AppResult<Vec<BackupInfo>> {
+    core.board_backups(&workspace_id, &tab_id)
+}
+
+#[tauri::command(async)]
+pub fn board_restore(
+    core: State<'_, Core>,
+    workspace_id: String,
+    tab_id: String,
+    backup_id: String,
+) -> AppResult<BoardFile> {
+    core.board_restore(&workspace_id, &tab_id, &backup_id)
+}
+
+#[tauri::command(async)]
+pub fn reveal_in_finder(
+    app: AppHandle,
+    core: State<'_, Core>,
+    workspace_id: String,
+    tab_id: Option<String>,
+) -> AppResult<()> {
+    let target = core.reveal_target(&workspace_id, tab_id.as_deref())?;
+    app.opener()
+        .reveal_item_in_dir(&target)
+        .map_err(|e| AppError::new("reveal", "Could not show the file in Finder").with_detail(e.to_string()))
+}
+
+/// Raw body: the file bytes. Header `x-path`: the URI-encoded destination from the save dialog.
+#[tauri::command(async)]
+pub fn export_write(core: State<'_, Core>, request: Request<'_>) -> AppResult<()> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(AppError::invalid("Export data is missing"));
+    };
+    let encoded = request.headers().get("x-path").and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let path = percent_decode(encoded).ok_or_else(|| AppError::invalid("Export path is malformed"))?;
+    core.export_write(std::path::Path::new(&path), bytes)
+}
+
+fn percent_decode(input: &str) -> Option<String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// UI errors forwarded to the core log (08 §8).
+#[tauri::command(async)]
+pub fn log_write(level: String, message: String) {
+    let message: String = message.chars().take(4000).collect();
+    match level.as_str() {
+        "error" => tracing::error!(target: "ui", "{message}"),
+        "warn" => tracing::warn!(target: "ui", "{message}"),
+        _ => tracing::info!(target: "ui", "{message}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::percent_decode;
+
+    #[test]
+    fn decodes_paths() {
+        assert_eq!(percent_decode("%2FUsers%2Fme%2FF%C3%ADsica.pdf").as_deref(), Some("/Users/me/Física.pdf"));
+        assert_eq!(percent_decode("%zz"), None);
+    }
+}

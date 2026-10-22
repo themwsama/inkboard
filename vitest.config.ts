@@ -1,0 +1,25 @@
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  plugins: [react()],
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['src/test/setup.ts'],
+    pool: 'threads',
+    css: false,
+    // 09: 80 %+ line coverage of the UI logic modules; components are covered by E2E.
+    coverage: {
+      provider: 'v8',
+      include: [
+        'src/features/**/*.ts',
+        'src/canvas/{keymap,externalMerge,persistence,resizePolicy,templates}.ts',
+        'src/richtext/{docsInputRules,docsKeymap,fontSize,links}.ts',
+        'src/shapes/sheet/{geometry,types}.ts',
+        'src/ipc/fake/**/*.ts',
+      ],
+      thresholds: { lines: 80 },
+    },
+  },
+})

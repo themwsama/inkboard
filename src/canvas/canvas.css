@@ -1,0 +1,339 @@
+/* Toolbar, shape picker, swatches, zoom and board, from design-system/components/bundle.css. */
+
+.ib-toolbar,
+.ib-formatbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  background: var(--surface-raised);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+}
+.ib-toolbar-group {
+  display: flex;
+  gap: 2px;
+}
+.ib-toolbar-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 5px;
+  background: var(--line);
+  flex: none;
+}
+.ib-tool-slot {
+  position: relative;
+  display: inline-flex;
+}
+
+.ib-tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--tool-size);
+  height: var(--tool-size);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast),
+    transform var(--dur-base) var(--ease-spring);
+}
+.ib-tool:hover {
+  background: var(--surface-sunken);
+}
+.ib-tool:hover .ib-tool-icon {
+  transform: translateY(-1px) rotate(-4deg);
+}
+.ib-tool:active {
+  transform: scale(0.88);
+  transition-duration: var(--dur-tap);
+}
+.ib-tool:disabled {
+  color: var(--ink-faint);
+  background: transparent;
+  cursor: default;
+  transform: none;
+}
+.ib-tool:disabled .ib-tool-icon {
+  transform: none;
+}
+.ib-tool-icon {
+  display: block;
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+.ib-tool.is-active {
+  background: var(--active);
+  color: var(--on-active);
+}
+.ib-tool.is-active .ib-tool-icon {
+  animation: ib-wiggle var(--dur-slow) var(--ease-spring);
+}
+.ib-tool.is-active:hover .ib-tool-icon {
+  transform: none;
+}
+.ib-tool-key {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  font: 600 8.5px/9px var(--font-ui);
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+.ib-tool.is-active .ib-tool-key {
+  color: var(--on-active);
+  opacity: 0.7;
+}
+.ib-tool-scribble {
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  translate: -50% 0;
+  z-index: 1;
+}
+.ib-shapepicker {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 10px);
+  left: 50%;
+  margin-left: -76px;
+  display: flex;
+  gap: 2px;
+  width: 152px;
+  box-sizing: border-box;
+}
+.ib-shapepick {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast),
+    transform var(--dur-base) var(--ease-spring);
+}
+.ib-shapepick:hover {
+  background: var(--surface-sunken);
+  transform: rotate(-6deg) scale(1.06);
+}
+.ib-shapepick.is-active {
+  background: var(--surface-sunken);
+  box-shadow: inset 0 -3px 0 var(--marker);
+}
+.ib-pop.is-open .ib-shapepick {
+  animation: ib-pop-in var(--dur-base) var(--ease-spring) both;
+}
+.ib-pop.is-open .ib-shapepick:nth-child(2) {
+  animation-delay: calc(var(--dur-stagger) * 1);
+}
+.ib-pop.is-open .ib-shapepick:nth-child(3) {
+  animation-delay: calc(var(--dur-stagger) * 2);
+}
+.ib-pop.is-open .ib-shapepick:nth-child(4) {
+  animation-delay: calc(var(--dur-stagger) * 3);
+}
+.ib-swatches {
+  display: flex;
+  gap: 0;
+}
+.ib-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: var(--radius-pill);
+}
+.ib-swatch-dot {
+  width: var(--swatch-size);
+  height: var(--swatch-size);
+  border-radius: var(--radius-pill);
+  background: var(--sw);
+  transition: transform var(--dur-base) var(--ease-spring);
+  box-shadow: inset 0 0 0 1px var(--swatch-edge);
+}
+.ib-swatch:hover .ib-swatch-dot {
+  transform: scale(1.12);
+}
+.ib-swatch:active .ib-swatch-dot {
+  transform: scale(0.85);
+  transition-duration: var(--dur-tap);
+}
+.ib-swatch.is-active .ib-swatch-dot {
+  animation: ib-swatch-pop var(--dur-base) var(--ease-spring);
+  width: 14px;
+  height: 14px;
+}
+.ib-swatch-ring {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.ib-swatch-ring path {
+  stroke: var(--sw);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.ib-swatch.is-active .ib-swatch-ring {
+  opacity: 1;
+}
+.ib-swatch.is-active .ib-swatch-ring path {
+  animation: ib-draw var(--dur-slow) var(--ease-in-out) forwards;
+}
+.ib-swatch-black {
+  --sw: var(--ink-black);
+}
+.ib-swatch-red {
+  --sw: var(--ink-red);
+}
+.ib-swatch-blue {
+  --sw: var(--ink-blue);
+}
+.ib-swatch-green {
+  --sw: var(--ink-green);
+}
+.ib-swatch-orange {
+  --sw: var(--ink-orange);
+}
+.ib-swatch-hl-yellow {
+  --sw: var(--hl-yellow);
+}
+.ib-swatch-hl-green {
+  --sw: var(--hl-green);
+}
+.ib-swatch-hl-blue {
+  --sw: var(--hl-blue);
+}
+.ib-swatch-hl-pink {
+  --sw: var(--hl-pink);
+}
+[class*='ib-swatch-hl-'] .ib-swatch-ring path {
+  stroke: var(--line-strong);
+}
+[data-theme='dark'] .ib-swatch-black .ib-swatch-dot {
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+[data-theme='dark'] .ib-swatch-black .ib-swatch-ring path {
+  stroke: var(--ink-muted);
+}
+.ib-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--surface-raised);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-float);
+}
+.ib-zoom .ib-iconbtn {
+  border-radius: var(--radius-pill);
+  width: 26px;
+  height: 26px;
+}
+.ib-zoom-pct {
+  min-width: 46px;
+  height: 26px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-pill);
+  font: 500 12px/16px var(--font-ui);
+  color: var(--ink);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+.ib-zoom-pct:hover {
+  background: var(--surface-sunken);
+}
+.ib-zoom-pct span {
+  display: inline-block;
+  animation: ib-ticker var(--dur-base) var(--ease-spring);
+}
+.ib-board {
+  position: relative;
+  background-color: var(--ib-board, var(--bg-1));
+}
+.ib-board-dots {
+  background-image: radial-gradient(circle, var(--board-dot) 1.5px, transparent 1.6px);
+  background-size: var(--space-5) var(--space-5);
+}
+.ib-board-grid {
+  background-image:
+    linear-gradient(var(--board-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--board-grid) 1px, transparent 1px);
+  background-size: var(--space-5) var(--space-5);
+}
+
+/* ---- app placement ---- */
+.ib-canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.ib-canvas-board {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ib-canvas .tl-container {
+  background: transparent;
+}
+.ib-canvas .tl-background {
+  background: transparent;
+}
+.ib-canvas-toolbar {
+  position: absolute;
+  top: var(--space-4);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 300;
+}
+.ib-canvas-zoom {
+  position: absolute;
+  left: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 300;
+}
+.ib-canvas-fade {
+  animation: ib-fade var(--dur-slow) var(--ease-out);
+}
+.ib-canvas-format {
+  position: absolute;
+  z-index: 310;
+  translate: -50% calc(-100% - var(--space-3));
+}
+.ib-canvas-format.is-below {
+  translate: -50% var(--space-3);
+}
+.ib-ctxmenu-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+.ib-ctxmenu {
+  position: fixed;
+}
+.ib-canvas-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 200;
+}
+.ib-canvas-message .ib-dialog {
+  width: 420px;
+}

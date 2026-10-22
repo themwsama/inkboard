@@ -82,7 +82,7 @@ Tauri's WebDriver does not support macOS. E2E therefore runs the **UI in Chromiu
 | Missing files | The fake core reports a link `missing` → placeholder with "Item deleted or moved", Locate… restores the image, Remove deletes it. `offline` shows the drive message. Status `ok` again → item recovers |
 | Zoom/pan | ⌘+/⌘−/⌘0 change the zoom label. No scroll bars present (`scrollbar-width`/no overflow scroll) |
 
-**Visual regression:** Playwright screenshots of 6 key states, light and dark, with a 0.2 % threshold. Baselines are captured from the design-system build and re-approved whenever the design system changes; they run in the soak tier only.
+**Visual regression:** Playwright screenshots of 6 key states, light and dark, with a 0.2 % threshold: the Welcome inkboard, typing in a sheet with the format bar, the inkboard switcher, Settings, the first tour step, and the notes folder picker. Baselines are captured from the design-system build and re-approved whenever the design system changes (`pnpm test:visual --update-snapshots`); they run in the soak tier only (`pnpm test:visual`).
 
 ## 4. Feature gating
 

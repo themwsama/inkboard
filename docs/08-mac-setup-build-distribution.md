@@ -100,7 +100,7 @@ The script downloads or builds each binary, verifies its SHA-256 against values 
 |---|---|
 | yt-dlp | GitHub release `yt-dlp_macos` (universal) |
 | deno | GitHub release `deno-aarch64-apple-darwin.zip` |
-| ffmpeg, ffprobe | Static arm64 build (record URL and hash) |
+| ffmpeg, ffprobe | Martin Riedl's static arm64 build of ffmpeg 9.0.2 (`ffmpeg.martin-riedl.de`); it links only system frameworks. The URL and hashes are in the script |
 | whisper-cli | Built from a pinned whisper.cpp tag with `-DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DBUILD_SHARED_LIBS=OFF` |
 
 The binaries are **not committed** to git: `src-tauri/binaries/` is git-ignored except for a `README.md`.

@@ -71,6 +71,7 @@ Inkboard and tab names may contain any characters except `/` and `:`. Slugs are 
 }
 ```
 
+- `lastWorkspace` belongs to the core, which sets it when an inkboard opens. `settings_set` keeps the core's value and ignores the one the UI sends.
 - `features` holds only overrides. The effective set is the build-time defaults in `config/features.json`, then these overrides, then the dependency rules ([09 §4](09-testing.md)). Keys: `chat`, `mcpCanvasTools`, `youtubeImport`, `whisperFallback`, `fileImport`, `search`, `export`. Changes apply on the next launch.
 - Ink, highlight, and background colors are not stored as hex values anywhere. Documents store color names (`black`, `red`, …) and preset ids, and the design system maps them to values.
 
