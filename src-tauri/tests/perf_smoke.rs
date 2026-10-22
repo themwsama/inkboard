@@ -21,6 +21,8 @@ const SAVES: u64 = 20;
 const PEAK_LIMIT: usize = 12 * MB;
 /// After the saves only the open workspace and watcher state may stay allocated.
 const RETAINED_LIMIT: usize = MB;
+/// Longer than the watcher's 150 ms debounce plus a file read under load.
+const WATCHER_SETTLE: std::time::Duration = std::time::Duration::from_millis(1500);
 
 struct NullSink;
 
@@ -70,6 +72,9 @@ fn repeated_saves_of_a_large_board_keep_peak_and_retained_heap_bounded() {
     for rev in 2..=SAVES + 1 {
         core.board_save(&ws.id, &tab, boards[(rev % 2) as usize].clone(), rev).unwrap();
     }
+    // The watcher reads each saved file once to filter self-writes; let it finish so a read still
+    // in flight on a loaded machine is not counted as retained.
+    std::thread::sleep(WATCHER_SETTLE);
     let after = dhat::HeapStats::get();
     let peak = after.max_bytes;
     let retained = after.curr_bytes.saturating_sub(before.curr_bytes);

@@ -105,16 +105,6 @@ impl<'a> Records<'a> {
             .collect()
     }
 
-    pub fn image_lines(&self) -> Vec<String> {
-        self.of_kind("image")
-            .into_iter()
-            .map(|i| {
-                let props = props_of(i);
-                format!("- ({}) image {}×{}", short_id(i), round(num_at(props, "w")), round(num_at(props, "h")))
-            })
-            .collect()
-    }
-
     pub fn stroke_count(&self) -> usize {
         self.shapes.iter().filter(|s| matches!(str_at(s, "type"), "draw" | "highlight")).count()
     }

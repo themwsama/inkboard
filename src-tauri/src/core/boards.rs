@@ -89,10 +89,20 @@ impl Core {
     }
 
     fn write_mirror(&self, paths: &TabPaths, saved: &save::Saved) {
-        let text = mirror::render(&saved.board.tab_id, &paths.title, saved.board.rev, &saved.board.tldraw);
-        if let Err(err) = atomic::write_atomic(&paths.mirror, text.as_bytes()) {
-            tracing::error!(error = %err, "mirror write failed");
+        write_mirror_file(&paths.folder, &paths.mirror, &paths.title, &saved.board);
+    }
+
+    /// Re-renders every tab's mirror, e.g. after a linked file went missing or came back.
+    pub(super) fn refresh_mirrors(&self, workspace_id: &str) -> AppResult<()> {
+        let (folder, manifest) = self.folder_of(workspace_id)?;
+        for tab in &manifest.tabs {
+            let mirror = folder.join(format!("tabs/{}.md", slug_of(&tab.file)));
+            match load::load(&folder.join(&tab.file)) {
+                Ok(board) => write_mirror_file(&folder, &mirror, &tab.title, &board),
+                Err(err) => tracing::warn!(error = %err, tab = %tab.id, "mirror refresh skipped a tab"),
+            }
         }
+        Ok(())
     }
 
     pub fn board_backups(&self, workspace_id: &str, tab_id: &str) -> AppResult<Vec<history::BackupInfo>> {
@@ -135,5 +145,14 @@ impl Core {
             return Err(AppError::invalid("Exports are saved as .png or .pdf"));
         }
         atomic::write_atomic(path, bytes).map(|_| ())
+    }
+}
+
+fn write_mirror_file(folder: &Path, mirror_path: &Path, title: &str, board: &BoardFile) {
+    let links = crate::links::store::load(folder);
+    let files = mirror::FileContext { folder, links: &links };
+    let text = mirror::render(&board.tab_id, title, board.rev, &board.tldraw, &files);
+    if let Err(err) = atomic::write_atomic(mirror_path, text.as_bytes()) {
+        tracing::error!(error = %err, "mirror write failed");
     }
 }

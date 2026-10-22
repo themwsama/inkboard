@@ -1,13 +1,16 @@
 //! Inkboard core: builder, plugins, state, and command registration.
+pub mod assets;
 pub mod board;
 mod commands;
 pub mod core;
 pub mod error;
 pub mod events;
 pub mod features;
+pub mod links;
 pub mod logging;
 mod menu;
 pub mod mirror;
+mod pasteboard;
 pub mod paths;
 pub mod settings;
 pub mod trash;
@@ -67,6 +70,12 @@ pub fn run() {
             Ok(())
         })
         .on_menu_event(menu::handle)
+        .register_asynchronous_uri_scheme_protocol(links::protocol::SCHEME, |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            let path = request.uri().path().to_string();
+            // Reading a large image must not block the webview's protocol thread (F2).
+            std::thread::spawn(move || responder.respond(app.state::<Core>().inklink_response(&path)));
+        })
         .invoke_handler(tauri::generate_handler![
             commands::settings_get,
             commands::settings_set,
@@ -85,6 +94,15 @@ pub fn run() {
             commands::reveal_in_finder,
             commands::export_write,
             commands::log_write,
+            commands::link_add,
+            commands::link_resolve,
+            commands::link_relocate,
+            commands::link_records,
+            commands::asset_save,
+            commands::asset_copy,
+            commands::asset_path,
+            commands::asset_open,
+            commands::clipboard_files,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Inkboard");

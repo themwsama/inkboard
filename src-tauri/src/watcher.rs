@@ -113,7 +113,23 @@ impl Context {
             self.on_manifest(path);
         } else if in_tabs && name.ends_with(".board.json") {
             self.on_tab_file(path, name);
+        } else if !name.contains(".tmp") {
+            self.on_asset(path);
         }
+    }
+
+    /// A generated file under `assets/` was created or deleted (02 §7.5).
+    fn on_asset(&self, path: &Path) {
+        let Ok(rel) = path.strip_prefix(&self.folder) else { return };
+        if !rel.starts_with(crate::assets::ASSETS_DIR) || path.is_dir() {
+            return;
+        }
+        let status = if path.is_file() { "ok" } else { "missing" };
+        let asset_path = rel.to_string_lossy();
+        self.sink.emit(
+            "link-status-changed",
+            json!({ "workspaceId": self.workspace_id, "assetPath": asset_path, "status": status }),
+        );
     }
 
     fn on_manifest(&self, path: &Path) {
