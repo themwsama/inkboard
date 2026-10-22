@@ -52,3 +52,12 @@ export function buildThemes(): Partial<TLThemes> {
   }
   return { default: theme }
 }
+
+/** A duration token in ms; 0 when the user asks for reduced motion. */
+export function tokenMs(name: string): number {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 0
+  const value = token(name)
+  const n = parseFloat(value)
+  if (Number.isNaN(n)) return 0
+  return value.endsWith('ms') ? n : n * 1000
+}

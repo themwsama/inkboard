@@ -1,5 +1,6 @@
 // Tool and action shortcuts for tldraw (04 §2). Inkboard keeps only the tools it shows; every other
 // tldraw shortcut is stripped so stray keys do nothing.
+import { duplicateSelection } from './actions'
 import { GeoShapeGeoStyle, type Editor, type TLUiOverrides } from 'tldraw'
 import type { Keymap, ToolKey } from '../ipc/types'
 
@@ -93,13 +94,15 @@ export function buildOverrides(keymap: Keymap): TLUiOverrides {
         },
       }
     },
-    actions(_editor, actions) {
-      return Object.fromEntries(
+    actions(editor, actions) {
+      const kept = Object.fromEntries(
         Object.entries(actions).map(([id, action]) => [
           id,
           KEPT_ACTION_KBDS.has(id) ? action : { ...action, kbd: undefined },
         ]),
       )
+      // ⌘D offsets copies by 24px down and right instead of tldraw's place-beside (01 §7).
+      return { ...kept, duplicate: { ...kept.duplicate, onSelect: () => duplicateSelection(editor) } }
     },
   }
 }

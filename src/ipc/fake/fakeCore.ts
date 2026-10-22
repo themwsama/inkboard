@@ -177,7 +177,7 @@ export class FakeCore implements CoreApi, CoreEventsApi {
 
   async workspaceOpen(id: string) {
     const ws = this.ws(id)
-    this.settings = { ...this.settings, lastWorkspace: id }
+    this.settings = { ...this.settings, lastWorkspace: ws.manifest.name }
     return clone(ws.manifest)
   }
 
