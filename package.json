@@ -18,7 +18,7 @@
     "test:rust": "cargo nextest run --manifest-path src-tauri/Cargo.toml",
     "e2e": "playwright test --project=chromium",
     "e2e:flags": "playwright test --grep @flags",
-    "perf": "playwright test --project=perf",
+    "perf": "PERF_ONLY=1 playwright test --project=perf",
     "e2e:build": "vite build --mode e2e --outDir dist-e2e",
     "tokens": "node design-system/scripts/build.mjs && node scripts/copy-tokens.mjs"
   },
