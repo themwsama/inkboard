@@ -185,6 +185,7 @@ fn first_launch_creates_the_welcome_inkboard_and_settings() {
 fn a_settings_save_from_the_ui_keeps_the_last_inkboard() {
     let f = fixture();
     let stale = f.core.settings_get().settings;
+    assert_eq!(stale.last_workspace, None);
     let summary = f.core.workspace_create("Physics").unwrap();
     f.core.workspace_open(&summary.id).unwrap();
     let view = f.core.settings_set(inkboard_lib::settings::Settings { tour_seen: true, ..stale }).unwrap();
