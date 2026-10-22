@@ -61,6 +61,15 @@ class SheetAwareEditingShape extends (BaseEditing as unknown as typeof StateNode
 }
 
 export class InkSelectTool extends SelectTool {
+  // SelectTool starts a reactor on enter and stops it only on exit, but Editor.dispose never exits the
+  // tool. A cached tab store outlives its editor, so the reactor would keep every unmounted editor and
+  // its DOM alive (09 §5.1 long editing session).
+  override onEnter() {
+    super.onEnter()
+    const stop = this.reactor
+    this.editor.disposables.add(() => stop?.())
+  }
+
   static override children(): TLStateNodeConstructor[] {
     return children.map((c) =>
       c.id === 'idle'
