@@ -89,6 +89,15 @@ export function adoptBoard(workspaceId: string, tabId: string, board: BoardFile)
   return entry
 }
 
+declare global {
+  interface Window {
+    /** The perf smoke checks the cache bound through this; the bundled app never sets it. */
+    __inkboardCachedBoards?: () => number
+  }
+}
+
+if (import.meta.env.MODE !== 'production') window.__inkboardCachedBoards = () => cache.size
+
 /** Drops a tab from the cache without saving (it was deleted). */
 export function forgetBoard(workspaceId: string, tabId: string) {
   const entry = cachedBoard(workspaceId, tabId)

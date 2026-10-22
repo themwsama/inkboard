@@ -83,6 +83,7 @@ function SheetFrame({ shape }: { shape: SheetShape }) {
       <div
         className={cx('ib-sheet', `ib-sheet-${shape.props.font}`, 'has-margin')}
         data-testid="sheet"
+        data-shape-id={shape.id}
         data-sheet-index={shape.props.index}
         style={{ transform: `scale(${scale})` }}
       >
