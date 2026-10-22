@@ -1,6 +1,6 @@
 // The bubble bar beside a text selection (design-system FormatBar, 01 §9).
 import type { Editor as TipTapEditor } from '@tiptap/core'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useEditor, useValue } from 'tldraw'
 import { ColorSwatches } from '../canvas/ColorSwatches'
 import { INK_LABELS, INKS } from '../canvas/palette'
@@ -42,7 +42,17 @@ const INK_SWATCHES = INKS.map((id) => ({ id, label: INK_LABELS[id] }))
 
 const keepFocus = (e: React.PointerEvent) => e.preventDefault()
 
-function selectionAnchor(tt: TipTapEditor, container: HTMLElement): { x: number; y: number } | null {
+/** The selection's horizontal center, top and bottom, relative to the canvas container. */
+interface Anchor {
+  x: number
+  top: number
+  bottom: number
+}
+
+/** Space kept between the bar and the canvas edges. */
+const EDGE_GAP = 8
+
+function selectionAnchor(tt: TipTapEditor, container: HTMLElement): Anchor | null {
   const { from, to, empty } = tt.state.selection
   if (empty || !tt.isFocused) return null
   const a = tt.view.coordsAtPos(from)
@@ -50,8 +60,17 @@ function selectionAnchor(tt: TipTapEditor, container: HTMLElement): { x: number;
   const box = container.getBoundingClientRect()
   return {
     x: (Math.min(a.left, b.left) + Math.max(a.right, b.right)) / 2 - box.left,
-    y: Math.min(a.top, b.top) - box.top,
+    top: Math.min(a.top, b.top) - box.top,
+    bottom: Math.max(a.bottom, b.bottom) - box.top,
   }
+}
+
+/** Centers the bar over the selection, kept inside the canvas; below the selection when there is no room above. */
+function placeBar(at: Anchor, bar: { w: number; h: number }, container: HTMLElement) {
+  const half = bar.w / 2
+  const x = Math.max(half + EDGE_GAP, Math.min(at.x, container.clientWidth - half - EDGE_GAP))
+  const below = at.top - bar.h - EDGE_GAP * 2 < 0
+  return { left: x, top: below ? at.bottom : at.top, below }
 }
 
 export function FormatBar() {
@@ -73,12 +92,21 @@ export function FormatBar() {
   }, [size, sizeFocused])
 
   const anchor = tt && !sizeFocused ? selectionAnchor(tt, editor.getContainer()) : null
-  const [pinned, setPinned] = useState<{ x: number; y: number } | null>(null)
+  const [pinned, setPinned] = useState<Anchor | null>(null)
   const at = sizeFocused ? pinned : anchor
   useEffect(() => {
     if (anchor) setPinned(anchor)
-  }, [anchor?.x, anchor?.y]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [anchor?.x, anchor?.top, anchor?.bottom]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The bar's width depends on its contents (sheet fonts, link button), so follow its size.
+  const [barSize, setBarSize] = useState({ w: 0, h: 0 })
+  const barRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    const observer = new ResizeObserver(() => setBarSize({ w: el.offsetWidth, h: el.offsetHeight }))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
   if (!tt || !at) return null
+  const place = placeBar(at, barSize, editor.getContainer())
 
   const highlight = tt.getAttributes('highlight').color as string | undefined
   const color = tt.getAttributes('textStyle').color as string | undefined
@@ -92,11 +120,12 @@ export function FormatBar() {
 
   return (
     <div
-      className="ib-formatbar ib-canvas-format"
+      ref={barRef}
+      className={cx('ib-formatbar ib-canvas-format', place.below && 'is-below')}
       role="toolbar"
       aria-label="Format"
       data-testid="formatbar"
-      style={{ left: at.x, top: at.y }}
+      style={{ left: place.left, top: place.top }}
       onPointerDown={(e) => e.stopPropagation()}
     >
       {sheet && (

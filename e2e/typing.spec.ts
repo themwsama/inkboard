@@ -82,3 +82,23 @@ test('one undo step per typing burst', async ({ app, page }) => {
   await page.keyboard.press('Meta+z')
   await expect(writing(app).locator('p').first()).toHaveText('first burst')
 })
+
+test('the format bar stays inside the canvas', async ({ app, page }) => {
+  await app.clickSheetLine(0)
+  await page.keyboard.type('# Notes')
+  await page.keyboard.press('Shift+Meta+ArrowLeft')
+  // Pan so the heading sits at the canvas's top-left corner: no room above it, none to its left.
+  await app.editor((e) => {
+    const sheet = e.getCurrentPageShapes().find((s) => s.type === 'sheet')!
+    e.setCamera({ x: -sheet.x - 60, y: -sheet.y - 90, z: 1 })
+  })
+  const bar = page.getByTestId('formatbar')
+  await expect(bar).toBeVisible()
+  const canvas = (await page.getByTestId('board').boundingBox())!
+  await expect
+    .poll(async () => {
+      const b = (await bar.boundingBox())!
+      return b.x >= canvas.x && b.y >= canvas.y && b.x + b.width <= canvas.x + canvas.width
+    })
+    .toBe(true)
+})
