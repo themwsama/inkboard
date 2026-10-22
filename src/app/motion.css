@@ -1,0 +1,182 @@
+/* Shared keyframes, focus ring and reduced motion, from design-system/components/bundle.css. */
+
+@keyframes ib-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ib-wiggle {
+  0% {
+    transform: rotate(0) scale(1);
+  }
+  30% {
+    transform: rotate(-12deg) scale(1.12);
+  }
+  60% {
+    transform: rotate(7deg) scale(1.04);
+  }
+  100% {
+    transform: rotate(0) scale(1);
+  }
+}
+@keyframes ib-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ib-swatch-pop {
+  0% {
+    transform: scale(0.7);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes ib-swash {
+  from {
+    transform: scaleX(0.2) rotate(-1.2deg);
+    opacity: 0;
+  }
+  to {
+    transform: scaleX(1) rotate(-1.2deg);
+    opacity: 1;
+  }
+}
+@keyframes ib-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) rotate(-1.5deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ib-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ib-dot {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translateY(-4px) rotate(-10deg);
+    opacity: 1;
+  }
+}
+@keyframes ib-scribble-pencil {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+  25% {
+    transform: translate(1px, -1px) rotate(-8deg);
+  }
+  75% {
+    transform: translate(-1px, 1px) rotate(6deg);
+  }
+}
+@keyframes ib-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ib-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.015);
+  }
+}
+@keyframes ib-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ib-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  50% {
+    transform: translateY(-2px) rotate(-4deg);
+  }
+}
+@keyframes ib-ticker {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+:where(
+  .ib-btn,
+  .ib-iconbtn,
+  .ib-tool,
+  .ib-swatch,
+  .ib-tab,
+  .ib-newtab,
+  .ib-menu-item,
+  .ib-fmt,
+  .ib-switch,
+  .ib-preset,
+  .ib-pattern,
+  .ib-keycap,
+  .ib-switcher-btn,
+  .ib-fontopt,
+  .ib-shapepick,
+  .ib-zoom-pct,
+  .ib-settings-tab,
+  .ib-tour-btn
+):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---- reduced motion: transforms drop, fades stay ---- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-name: ib-fade !important;
+    animation-iteration-count: 1 !important;
+    animation-duration: var(--dur-fast) !important;
+  }
+  * {
+    transition-property: opacity, background-color, color, border-color !important;
+  }
+  .ib-scribble path,
+  .ib-swatch-ring path,
+  .ib-save-check path {
+    stroke-dashoffset: 0 !important;
+  }
+}
