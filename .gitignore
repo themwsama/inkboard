@@ -5,3 +5,8 @@ src-tauri/binaries/*
 !src-tauri/binaries/README.md
 .env.local
 .DS_Store
+dist-e2e/
+test-results/
+playwright-report/
+src-tauri/gen/
+coverage/

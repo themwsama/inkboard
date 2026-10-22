@@ -1,0 +1,9 @@
+{
+  "chat": true,
+  "mcpCanvasTools": true,
+  "youtubeImport": true,
+  "whisperFallback": true,
+  "fileImport": true,
+  "search": true,
+  "export": true
+}

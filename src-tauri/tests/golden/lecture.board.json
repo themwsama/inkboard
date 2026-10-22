@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "tabId": "t_8c1d",
+  "rev": 42,
+  "savedAt": "2026-10-21T10:03:11.512Z",
+  "tldraw": {
+    "schema": { "schemaVersion": 2, "sequences": {} },
+    "store": {
+      "document:document": { "typeName": "document", "id": "document:document", "name": "" },
+      "page:page": { "typeName": "page", "id": "page:page", "name": "Page 1", "index": "a1" },
+      "shape:abc": {
+        "typeName": "shape", "id": "shape:abc", "type": "sheet", "x": 0, "y": 0, "parentId": "page:page", "index": "a1",
+        "props": {
+          "w": 816, "chainId": "c1", "index": 0, "font": "sans",
+          "doc": { "type": "doc", "content": [
+            { "type": "heading", "attrs": { "level": 1 }, "content": [{ "type": "text", "text": "Entropy — Lecture 1" }] },
+            { "type": "paragraph", "content": [
+              { "type": "text", "text": "Second law:", "marks": [{ "type": "bold" }] },
+              { "type": "text", "text": " entropy of an isolated system " },
+              { "type": "text", "text": "never decreases", "marks": [{ "type": "highlight", "attrs": { "color": "yellow" } }] },
+              { "type": "text", "text": "." }
+            ] },
+            { "type": "bulletList", "content": [
+              { "type": "listItem", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "S = k ln Ω (Boltzmann)" }] }] },
+              { "type": "listItem", "content": [{ "type": "paragraph", "content": [
+                { "type": "text", "text": "Reversible", "marks": [{ "type": "italic" }] },
+                { "type": "text", "text": " process ⇒ ΔS = 0" }
+              ] }] }
+            ] },
+            { "type": "taskList", "content": [
+              { "type": "taskItem", "attrs": { "checked": false }, "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Review Carnot cycle" }] }] },
+              { "type": "taskItem", "attrs": { "checked": true }, "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Read chapter 4" }] }] }
+            ] }
+          ] }
+        }
+      },
+      "shape:def": {
+        "typeName": "shape", "id": "shape:def", "type": "sheet", "x": 0, "y": 1096, "parentId": "page:page", "index": "a2",
+        "props": { "w": 816, "chainId": "c1", "index": 1, "font": "sans",
+          "doc": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Continued on page 2." }] }] } }
+      },
+      "shape:h1": {
+        "typeName": "shape", "id": "shape:h1", "type": "geo", "x": 960, "y": 120, "parentId": "page:page", "index": "a3",
+        "props": { "geo": "ellipse", "w": 140, "h": 76, "color": "black",
+          "richText": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Hot bath" }] }] } }
+      },
+      "shape:e1": {
+        "typeName": "shape", "id": "shape:e1", "type": "geo", "x": 970, "y": 280, "parentId": "page:page", "index": "a4",
+        "props": { "geo": "rectangle", "w": 120, "h": 60, "color": "blue",
+          "richText": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Engine" }] }] } }
+      },
+      "shape:a1": {
+        "typeName": "shape", "id": "shape:a1", "type": "arrow", "x": 1030, "y": 196, "parentId": "page:page", "index": "a5",
+        "props": { "color": "red", "start": { "x": 0, "y": 0 }, "end": { "x": 0, "y": 84 },
+          "richText": { "type": "doc", "content": [] } }
+      },
+      "binding:b1": { "typeName": "binding", "id": "binding:b1", "type": "arrow", "fromId": "shape:a1", "toId": "shape:h1", "props": { "terminal": "start" } },
+      "binding:b2": { "typeName": "binding", "id": "binding:b2", "type": "arrow", "fromId": "shape:a1", "toId": "shape:e1", "props": { "terminal": "end" } },
+      "shape:a2": {
+        "typeName": "shape", "id": "shape:a2", "type": "arrow", "x": 900, "y": 500, "parentId": "page:page", "index": "a6",
+        "props": { "color": "black", "start": { "x": 0, "y": 0 }, "end": { "x": 120, "y": 0 } }
+      },
+      "shape:t1": {
+        "typeName": "shape", "id": "shape:t1", "type": "text", "x": 960, "y": 420, "parentId": "page:page", "index": "a7",
+        "props": { "color": "black", "richText": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "remember units!" }] }] } }
+      },
+      "shape:d1": { "typeName": "shape", "id": "shape:d1", "type": "draw", "x": 10, "y": 10, "parentId": "page:page", "index": "a8", "props": {} },
+      "shape:d2": { "typeName": "shape", "id": "shape:d2", "type": "draw", "x": 20, "y": 20, "parentId": "page:page", "index": "a9", "props": {} },
+      "shape:d3": { "typeName": "shape", "id": "shape:d3", "type": "draw", "x": 30, "y": 30, "parentId": "page:page", "index": "aA", "props": {} }
+    }
+  }
+}

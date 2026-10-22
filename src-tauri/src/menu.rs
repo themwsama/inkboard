@@ -1,0 +1,127 @@
+//! The macOS menu bar (01 §14). Items of a feature that is off are left out. Clicks reach the UI as
+//! `menu-action { id }`; key presses are handled by the page first (WebKit forwards unhandled ones).
+use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::{AppHandle, Emitter, Runtime};
+use tauri_plugin_opener::OpenerExt;
+
+use crate::features::{Feature, FeatureSet};
+
+type Item<'a> = (&'a str, &'a str, Option<&'a str>);
+
+fn items<R: Runtime>(app: &AppHandle<R>, list: &[Item]) -> tauri::Result<Vec<MenuItem<R>>> {
+    list.iter().map(|(id, label, accel)| MenuItem::with_id(app, *id, *label, true, *accel)).collect()
+}
+
+fn submenu<R: Runtime>(app: &AppHandle<R>, title: &str, list: &[Item]) -> tauri::Result<Submenu<R>> {
+    let built = items(app, list)?;
+    let refs: Vec<&dyn tauri::menu::IsMenuItem<R>> =
+        built.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<R>).collect();
+    Submenu::with_items(app, title, true, &refs)
+}
+
+pub fn build<R: Runtime>(app: &AppHandle<R>, features: FeatureSet) -> tauri::Result<Menu<R>> {
+    let about = PredefinedMenuItem::about(app, Some("About Inkboard"), Some(AboutMetadata::default()))?;
+    let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
+    let app_menu = Submenu::with_items(
+        app,
+        "Inkboard",
+        true,
+        &[
+            &about,
+            &PredefinedMenuItem::separator(app)?,
+            &settings,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::hide(app, None)?,
+            &PredefinedMenuItem::hide_others(app, None)?,
+            &PredefinedMenuItem::show_all(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::quit(app, None)?,
+        ],
+    )?;
+    let mut file_items: Vec<Item> = vec![
+        ("new-inkboard", "New Inkboard", Some("CmdOrCtrl+Shift+N")),
+        ("new-tab", "New Tab", Some("CmdOrCtrl+T")),
+        ("open-inkboard", "Open Inkboard…", Some("CmdOrCtrl+O")),
+        ("reveal", "Reveal in Finder", Some("CmdOrCtrl+Shift+R")),
+    ];
+    if features.is_on(Feature::Export) {
+        file_items.push(("export-pdf", "Export Tab as PDF…", None));
+        file_items.push(("export-png", "Export Tab as PNG…", None));
+    }
+    let file = submenu(app, "File", &file_items)?;
+    let edit = edit_menu(app)?;
+    let format = submenu(
+        app,
+        "Format",
+        &[
+            ("format-bold", "Bold", Some("CmdOrCtrl+B")),
+            ("format-italic", "Italic", Some("CmdOrCtrl+I")),
+            ("format-underline", "Underline", Some("CmdOrCtrl+U")),
+            ("format-strike", "Strikethrough", Some("CmdOrCtrl+Shift+X")),
+            ("format-highlight", "Highlight", Some("CmdOrCtrl+Shift+H")),
+            ("format-bigger", "Bigger", Some("CmdOrCtrl+Shift+.")),
+            ("format-smaller", "Smaller", Some("CmdOrCtrl+Shift+,")),
+            ("format-bullets", "Bullets", Some("CmdOrCtrl+Shift+8")),
+            ("format-numbers", "Numbers", Some("CmdOrCtrl+Shift+7")),
+            ("format-checklist", "Checklist", None),
+        ],
+    )?;
+    let view = submenu(
+        app,
+        "View",
+        &[
+            ("toggle-sidebar", "Toggle Sidebar", Some("CmdOrCtrl+\\")),
+            ("zoom-in", "Zoom In", Some("CmdOrCtrl+=")),
+            ("zoom-out", "Zoom Out", Some("CmdOrCtrl+-")),
+            ("zoom-reset", "Actual Size", Some("CmdOrCtrl+0")),
+        ],
+    )?;
+    let window = Submenu::with_items(
+        app,
+        "Window",
+        true,
+        &[
+            &PredefinedMenuItem::minimize(app, None)?,
+            &PredefinedMenuItem::maximize(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::fullscreen(app, None)?,
+            &PredefinedMenuItem::close_window(app, None)?,
+        ],
+    )?;
+    let help = submenu(app, "Help", &[("show-tour", "Show tour", None), ("reveal-logs", "Reveal Logs", None)])?;
+    Menu::with_items(app, &[&app_menu, &file, &edit, &format, &view, &window, &help])
+}
+
+fn edit_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
+    let history = items(app, &[("undo", "Undo", Some("CmdOrCtrl+Z")), ("redo", "Redo", Some("CmdOrCtrl+Shift+Z"))])?;
+    let actions = items(app, &[("duplicate", "Duplicate", Some("CmdOrCtrl+D")), ("delete", "Delete", None)])?;
+    Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &history[0],
+            &history[1],
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &actions[0],
+            &actions[1],
+            &PredefinedMenuItem::select_all(app, None)?,
+        ],
+    )
+}
+
+pub fn handle<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) {
+    let id = event.id().as_ref();
+    if id == "reveal-logs" {
+        if let Err(err) = app.opener().open_path(crate::logging::log_dir().to_string_lossy(), None::<&str>) {
+            tracing::error!(error = %err, "could not open the log folder");
+        }
+        return;
+    }
+    if let Err(err) = app.emit("menu-action", serde_json::json!({ "id": id })) {
+        tracing::error!(error = %err, "could not send a menu action");
+    }
+}

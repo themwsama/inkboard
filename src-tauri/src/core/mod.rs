@@ -1,0 +1,225 @@
+//! The core service: settings, inkboards, tabs and boards, independent of Tauri so it is testable.
+mod boards;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
+
+use crate::error::{AppError, AppResult};
+use crate::events::EventSink;
+use crate::features::FeatureSet;
+use crate::settings::{self, Settings, SettingsView};
+use crate::trash::Trasher;
+use crate::watcher::{self, KnownHashes, WatchHandle};
+use crate::workspace::manifest::{TabMeta, WorkspaceManifest, MANIFEST_FILE};
+use crate::workspace::{self, tabs, WorkspacePatch, WorkspaceSummary};
+
+pub use boards::{SaveResult, TabSaveState};
+
+pub struct Core {
+    settings_file: PathBuf,
+    settings: RwLock<Settings>,
+    features: FeatureSet,
+    trasher: Box<dyn Trasher>,
+    sink: Arc<dyn EventSink>,
+    known: Arc<KnownHashes>,
+    tab_states: Arc<Mutex<HashMap<PathBuf, TabSaveState>>>,
+    open: Mutex<Option<OpenWorkspace>>,
+}
+
+struct OpenWorkspace {
+    id: String,
+    _watch: Option<WatchHandle>,
+}
+
+impl Core {
+    /// Loads settings; on first launch creates the root and the Welcome inkboard.
+    pub fn new(app_support: &Path, trasher: Box<dyn Trasher>, sink: Arc<dyn EventSink>) -> Self {
+        let settings_file = settings::settings_path(app_support);
+        let (loaded, first_launch) = settings::load(&settings_file);
+        let features = FeatureSet::effective(FeatureSet::defaults(), &loaded.features);
+        let core = Self {
+            settings_file,
+            settings: RwLock::new(loaded),
+            features,
+            trasher,
+            sink,
+            known: Arc::new(KnownHashes::default()),
+            tab_states: Arc::new(Mutex::new(HashMap::new())),
+            open: Mutex::new(None),
+        };
+        if first_launch {
+            core.first_launch();
+        }
+        core
+    }
+
+    fn first_launch(&self) {
+        let root = self.root();
+        if let Err(err) = std::fs::create_dir_all(&root) {
+            tracing::error!(error = %err, root = %root.display(), "could not create the notes folder");
+            return;
+        }
+        if let Err(err) = workspace::ensure_welcome(&root) {
+            tracing::error!(error = %err, "could not create the Welcome inkboard");
+        }
+        let snapshot = self.settings_snapshot();
+        if let Err(err) = settings::save(&self.settings_file, &snapshot) {
+            tracing::error!(error = %err, "could not save settings");
+        }
+    }
+
+    pub fn features(&self) -> FeatureSet {
+        self.features
+    }
+
+    fn settings_snapshot(&self) -> Settings {
+        self.settings.read().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    pub fn root(&self) -> PathBuf {
+        self.settings_snapshot().root_folder
+    }
+
+    pub fn settings_get(&self) -> SettingsView {
+        let settings = self.settings_snapshot();
+        let root_ok = crate::paths::check_writable_dir(&settings.root_folder).is_ok();
+        SettingsView { settings, effective_features: self.features, root_ok }
+    }
+
+    /// Validates and saves. Changing the root closes the open inkboard; the UI then rescans.
+    pub fn settings_set(&self, next: Settings) -> AppResult<SettingsView> {
+        settings::validate(&next)?;
+        let previous_root = self.root();
+        settings::save(&self.settings_file, &next)?;
+        let root_changed = previous_root != next.root_folder;
+        *self.settings.write().map_err(|_| AppError::new("state", "Settings are unavailable"))? = next;
+        if root_changed {
+            self.close_workspace();
+            workspace::ensure_welcome(&self.root())?;
+        }
+        Ok(self.settings_get())
+    }
+
+    fn update_settings(&self, change: impl FnOnce(Settings) -> Settings) -> AppResult<()> {
+        let next = change(self.settings_snapshot());
+        settings::save(&self.settings_file, &next)?;
+        *self.settings.write().map_err(|_| AppError::new("state", "Settings are unavailable"))? = next;
+        Ok(())
+    }
+
+    fn require_root(&self) -> AppResult<PathBuf> {
+        let root = self.root();
+        crate::paths::check_writable_dir(&root)?;
+        Ok(root)
+    }
+
+    pub fn workspace_list(&self) -> AppResult<Vec<WorkspaceSummary>> {
+        let root = self.require_root()?;
+        Ok(workspace::list(&root)?.iter().map(|(_, m)| workspace::summary(m)).collect())
+    }
+
+    pub fn workspace_create(&self, name: &str) -> AppResult<WorkspaceSummary> {
+        let (_, manifest) = workspace::create(&self.require_root()?, name)?;
+        Ok(workspace::summary(&manifest))
+    }
+
+    /// Opens an inkboard: starts the watcher and remembers it as the last inkboard.
+    pub fn workspace_open(&self, id: &str) -> AppResult<WorkspaceManifest> {
+        let (folder, manifest) = workspace::find(&self.require_root()?, id)?;
+        self.close_workspace();
+        self.known.remember_file(&folder.join(MANIFEST_FILE));
+        let watch = match watcher::watch(
+            id.to_string(),
+            folder.clone(),
+            self.known.clone(),
+            self.sink.clone(),
+            self.before_merge(folder.clone()),
+        ) {
+            Ok(handle) => Some(handle),
+            Err(err) => {
+                tracing::error!(error = %err, "watcher failed; external edits will not appear live");
+                None
+            }
+        };
+        *self.open.lock().map_err(|_| AppError::new("state", "Inkboard state is unavailable"))? =
+            Some(OpenWorkspace { id: id.to_string(), _watch: watch });
+        let name = manifest.name.clone();
+        self.update_settings(|s| Settings { last_workspace: Some(name), ..s })?;
+        Ok(manifest)
+    }
+
+    fn close_workspace(&self) {
+        if let Ok(mut open) = self.open.lock() {
+            *open = None;
+        }
+        if let Ok(mut states) = self.tab_states.lock() {
+            states.clear();
+        }
+    }
+
+    pub fn open_workspace_id(&self) -> Option<String> {
+        self.open.lock().ok().and_then(|o| o.as_ref().map(|w| w.id.clone()))
+    }
+
+    pub fn workspace_update(&self, id: &str, patch: &WorkspacePatch) -> AppResult<WorkspaceManifest> {
+        let root = self.require_root()?;
+        let renaming = patch.name.is_some();
+        let (folder, manifest) = workspace::update(&root, id, patch)?;
+        self.known.remember_file(&folder.join(MANIFEST_FILE));
+        if renaming && self.open_workspace_id().as_deref() == Some(id) {
+            // The folder moved: restart the watcher on the new path.
+            self.workspace_open(id)?;
+        }
+        Ok(manifest)
+    }
+
+    fn folder_of(&self, workspace_id: &str) -> AppResult<(PathBuf, WorkspaceManifest)> {
+        workspace::find(&self.require_root()?, workspace_id)
+    }
+
+    fn after_manifest_write(&self, folder: &Path) {
+        self.known.remember_file(&folder.join(MANIFEST_FILE));
+    }
+
+    pub fn tab_create(&self, workspace_id: &str, title: Option<&str>) -> AppResult<TabMeta> {
+        let (folder, manifest) = self.folder_of(workspace_id)?;
+        let (_, tab) = tabs::create(&folder, &manifest, title)?;
+        self.after_manifest_write(&folder);
+        Ok(tab)
+    }
+
+    pub fn tab_rename(&self, workspace_id: &str, tab_id: &str, title: &str) -> AppResult<TabMeta> {
+        let (folder, manifest) = self.folder_of(workspace_id)?;
+        let (_, tab) = tabs::rename(&folder, &manifest, tab_id, title)?;
+        self.after_manifest_write(&folder);
+        Ok(tab)
+    }
+
+    pub fn tab_duplicate(&self, workspace_id: &str, tab_id: &str) -> AppResult<TabMeta> {
+        let (folder, manifest) = self.folder_of(workspace_id)?;
+        let (_, tab) = tabs::duplicate(&folder, &manifest, tab_id)?;
+        self.after_manifest_write(&folder);
+        Ok(tab)
+    }
+
+    pub fn tab_delete(&self, workspace_id: &str, tab_id: &str) -> AppResult<WorkspaceManifest> {
+        let (folder, manifest) = self.folder_of(workspace_id)?;
+        let path = folder.join(&manifest.tab(tab_id)?.file);
+        let next = tabs::delete(&folder, &manifest, tab_id, self.trasher.as_ref())?;
+        self.after_manifest_write(&folder);
+        if let Ok(mut states) = self.tab_states.lock() {
+            states.remove(&path);
+        }
+        Ok(next)
+    }
+
+    /// The folder of an inkboard, for Reveal in Finder.
+    pub fn reveal_target(&self, workspace_id: &str, tab_id: Option<&str>) -> AppResult<PathBuf> {
+        let (folder, manifest) = self.folder_of(workspace_id)?;
+        match tab_id {
+            Some(tab_id) => Ok(folder.join(&manifest.tab(tab_id)?.file)),
+            None => Ok(folder),
+        }
+    }
+}

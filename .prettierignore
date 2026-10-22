@@ -1,0 +1,12 @@
+design-system/
+docs/
+spikes/
+src-tauri/target/
+src-tauri/gen/
+dist/
+dist-e2e/
+pnpm-lock.yaml
+src/app/tokens.css
+test-results/
+playwright-report/
+*.md
