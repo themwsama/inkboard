@@ -5,6 +5,7 @@ import { useSettings } from '../state/settingsStore'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { changeRoot } from './settings/GeneralPane'
+import { startTourOnFirstLaunch } from './startup'
 
 /** Shown when the notes folder is missing or can't be written (01 §2). It can't be dismissed. */
 export function RootPicker() {
@@ -17,6 +18,7 @@ export function RootPicker() {
       if (!picked) return
       const view = await changeRoot(picked)
       setError(view.rootOk ? null : "Inkboard can't write to that folder. Choose another.")
+      if (view.rootOk) startTourOnFirstLaunch(view)
     } catch (e) {
       setError(errorMessage(e))
     }

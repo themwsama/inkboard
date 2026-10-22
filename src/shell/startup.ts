@@ -38,5 +38,10 @@ export async function startApp() {
   const view = await useSettings.getState().load()
   if (!view.rootOk) return
   await openInitialWorkspace()
+  startTourOnFirstLaunch(view)
+}
+
+/** Opens the tour unless it ran before (01 §15.1). */
+export function startTourOnFirstLaunch(view: { tourSeen: boolean }) {
   if (!view.tourSeen) useUi.getState().setTourOpen(true)
 }

@@ -38,3 +38,14 @@ test('Help → Show tour runs it again', async ({ app, page }) => {
   await app.menu('show-tour')
   await expect(page.getByTestId('tour')).toBeVisible()
 })
+
+test('the tour starts once a missing notes folder is chosen', async ({ app, page }) => {
+  await app.open({ tour: true, rootMissing: true })
+  await expect(page.getByTestId('tour')).toHaveCount(0)
+  await app.fake((f) => {
+    f.nextFolder = '/Users/you/Notes'
+  })
+  await page.getByTestId('choose-root').click()
+  await app.ready()
+  await expect(page.getByTestId('tour')).toContainText('1 of 5')
+})
