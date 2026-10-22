@@ -1,0 +1,364 @@
+// In-memory core for E2E tests and browser development (09 §3). Follows the Rust core's rules.
+import { DEFAULT_FEATURES, effectiveFeatures, flagState } from '../../features/flags'
+import type { CoreApi, CoreEventsApi, Unlisten } from '../core'
+import type {
+  AppError,
+  BackupInfo,
+  BoardFile,
+  BoardTemplate,
+  CoreEvents,
+  FeatureSet,
+  Settings,
+  SettingsView,
+  TabMeta,
+  WorkspaceManifest,
+  WorkspaceSummary,
+} from '../types'
+import { invalid, slugify, uniqueSlug, validateName } from './names'
+
+const ROOT = '/Users/you/Notes'
+const KEYMAP_DEFAULTS = { select: 'v', pen: 'p', eraser: 'e', text: 't', shape: 's', arrow: 'a', sheet: 'l' }
+
+interface FakeWorkspace {
+  manifest: WorkspaceManifest
+  boards: Map<string, BoardFile>
+  backups: Map<string, { info: BackupInfo; board: BoardFile }[]>
+  corrupt: Set<string>
+}
+
+export interface FakeOptions {
+  features?: FeatureSet
+  tourSeen?: boolean
+  rootOk?: boolean
+}
+
+const now = () => new Date().toISOString()
+const clone = <T>(v: T): T => structuredClone(v)
+const notFound = (message: string): AppError => ({ code: 'not_found', message })
+
+export class FakeCore implements CoreApi, CoreEventsApi {
+  private settings: Settings
+  private features: FeatureSet
+  private rootOk: boolean
+  private workspaces = new Map<string, FakeWorkspace>()
+  private listeners = new Map<string, Set<(payload: unknown) => void>>()
+  private nextId = 1
+  /** Test controls. */
+  nextFolder: string | null = null
+  nextSavePath: string | null = null
+  exports: { path: string; size: number; head: number[] }[] = []
+  saveCount = 0
+  logs: { level: string; message: string }[] = []
+
+  constructor(options: FakeOptions = {}) {
+    this.features = options.features ?? DEFAULT_FEATURES
+    this.rootOk = options.rootOk ?? true
+    this.settings = {
+      version: 1,
+      rootFolder: ROOT,
+      openLastWorkspace: true,
+      lastWorkspace: null,
+      defaultAgent: 'claude',
+      allowAgentShell: false,
+      keymap: { ...KEYMAP_DEFAULTS },
+      features: {},
+      whisperModel: 'base.en',
+      ytDlpAutoUpdate: true,
+      tourSeen: options.tourSeen ?? false,
+    }
+    if (this.rootOk) this.ensureWelcome()
+  }
+
+  // ---- events ----
+  async listen<K extends keyof CoreEvents>(event: K, handler: (payload: CoreEvents[K]) => void): Promise<Unlisten> {
+    const set = this.listeners.get(event) ?? new Set()
+    set.add(handler as (payload: unknown) => void)
+    this.listeners.set(event, set)
+    return () => set.delete(handler as (payload: unknown) => void)
+  }
+
+  emit<K extends keyof CoreEvents>(event: K, payload: CoreEvents[K]) {
+    this.listeners.get(event)?.forEach((h) => h(payload))
+  }
+
+  // ---- settings ----
+  private view(): SettingsView {
+    return { ...clone(this.settings), effectiveFeatures: { ...this.features }, rootOk: this.rootOk }
+  }
+
+  async settingsGet() {
+    return this.view()
+  }
+
+  async settingsSet(next: Settings) {
+    const keys = Object.values(next.keymap)
+    if (keys.some((k) => !/^[a-z]$/.test(k)) || new Set(keys).size !== keys.length) {
+      throw invalid('Each tool needs its own letter key')
+    }
+    const { effectiveFeatures: _e, rootOk: _r, ...plain } = next as Settings & Partial<SettingsView>
+    const rootChanged = plain.rootFolder !== this.settings.rootFolder
+    this.settings = clone(plain)
+    if (rootChanged) {
+      this.rootOk = true
+      this.workspaces.clear()
+      this.ensureWelcome()
+    }
+    return this.view()
+  }
+
+  /** What the next launch would compute from the saved overrides. */
+  featuresAfterRestart(): FeatureSet {
+    return effectiveFeatures(DEFAULT_FEATURES, this.settings.features)
+  }
+
+  // ---- workspaces ----
+  private requireRoot() {
+    if (!this.rootOk) throw { code: 'root_invalid', message: 'Choose a notes folder' } satisfies AppError
+  }
+
+  private ws(id: string): FakeWorkspace {
+    const ws = this.workspaces.get(id)
+    if (!ws) throw notFound('That inkboard no longer exists')
+    return ws
+  }
+
+  private nameTaken(name: string, except?: string) {
+    return [...this.workspaces.values()].some(
+      (w) => w.manifest.id !== except && w.manifest.name.toLowerCase() === name.toLowerCase(),
+    )
+  }
+
+  private summary(ws: FakeWorkspace): WorkspaceSummary {
+    return { id: ws.manifest.id, name: ws.manifest.name, tabCount: ws.manifest.tabs.length }
+  }
+
+  async workspaceList() {
+    this.requireRoot()
+    return [...this.workspaces.values()]
+      .map((w) => this.summary(w))
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+  }
+
+  /** Creates an inkboard with one tab; `tabs` lets fixtures add more. */
+  createWorkspace(name: string, tabs: { title: string; template: BoardTemplate }[]): FakeWorkspace {
+    const id = `w_${(this.nextId++).toString(16).padStart(8, '0')}`
+    const ws: FakeWorkspace = {
+      manifest: {
+        version: 1,
+        id,
+        name,
+        createdAt: now(),
+        tabs: [],
+        lastTabId: null,
+        board: { background: 'bg-1', pattern: 'dots' },
+        agent: 'claude',
+      },
+      boards: new Map(),
+      backups: new Map(),
+      corrupt: new Set(),
+    }
+    for (const t of tabs) this.addTab(ws, t.title, t.template)
+    ws.manifest = { ...ws.manifest, lastTabId: ws.manifest.tabs[0]?.id ?? null }
+    this.workspaces.set(id, ws)
+    return ws
+  }
+
+  private ensureWelcome() {
+    if (this.workspaces.size > 0) return
+    this.createWorkspace('Welcome', [{ title: 'Getting started', template: 'welcome' }])
+  }
+
+  async workspaceCreate(raw: string) {
+    this.requireRoot()
+    const name = validateName(raw)
+    if (this.nameTaken(name)) throw { code: 'name_taken', message: 'An inkboard with this name already exists' }
+    return this.summary(this.createWorkspace(name, [{ title: 'Tab 1', template: 'blank' }]))
+  }
+
+  async workspaceOpen(id: string) {
+    const ws = this.ws(id)
+    this.settings = { ...this.settings, lastWorkspace: id }
+    return clone(ws.manifest)
+  }
+
+  async workspaceUpdate(id: string, patch: Parameters<CoreApi['workspaceUpdate']>[1]) {
+    const ws = this.ws(id)
+    let next = { ...ws.manifest }
+    if (patch.name !== undefined) {
+      const name = validateName(patch.name)
+      if (this.nameTaken(name, id)) throw { code: 'name_taken', message: 'An inkboard with this name already exists' }
+      next = { ...next, name }
+    }
+    if (patch.board) next = { ...next, board: { ...patch.board } }
+    if (patch.tabOrder) {
+      const order = patch.tabOrder
+      if (order.length !== next.tabs.length) throw invalid('The tab order must list every tab once')
+      next = { ...next, tabs: order.map((tid) => next.tabs.find((t) => t.id === tid)!) }
+    }
+    if (patch.lastTabId && next.tabs.some((t) => t.id === patch.lastTabId))
+      next = { ...next, lastTabId: patch.lastTabId }
+    ws.manifest = next
+    return clone(next)
+  }
+
+  // ---- tabs ----
+  private addTab(ws: FakeWorkspace, title: string, template: BoardTemplate, after?: string): TabMeta {
+    const taken = new Set(ws.manifest.tabs.map((t) => t.file.replace(/^tabs\/|\.board\.json$/g, '')))
+    const slug = uniqueSlug(slugify(title), taken)
+    const tab: TabMeta = {
+      id: `t_${(this.nextId++).toString(16).padStart(8, '0')}`,
+      title,
+      file: `tabs/${slug}.board.json`,
+    }
+    ws.boards.set(tab.id, { version: 1, tabId: tab.id, rev: 0, savedAt: now(), tldraw: null, template })
+    const tabs = [...ws.manifest.tabs]
+    const at = after ? tabs.findIndex((t) => t.id === after) + 1 : tabs.length
+    tabs.splice(at, 0, tab)
+    ws.manifest = { ...ws.manifest, tabs }
+    return tab
+  }
+
+  private tab(ws: FakeWorkspace, tabId: string): TabMeta {
+    const tab = ws.manifest.tabs.find((t) => t.id === tabId)
+    if (!tab) throw notFound('That tab no longer exists')
+    return tab
+  }
+
+  async tabCreate(workspaceId: string, title?: string) {
+    const ws = this.ws(workspaceId)
+    return clone(this.addTab(ws, title ? validateName(title) : 'Untitled', 'blank'))
+  }
+
+  async tabRename(workspaceId: string, tabId: string, raw: string) {
+    const ws = this.ws(workspaceId)
+    const title = validateName(raw)
+    const tab = { ...this.tab(ws, tabId), title }
+    ws.manifest = { ...ws.manifest, tabs: ws.manifest.tabs.map((t) => (t.id === tabId ? tab : t)) }
+    return clone(tab)
+  }
+
+  async tabDuplicate(workspaceId: string, tabId: string) {
+    const ws = this.ws(workspaceId)
+    const source = this.tab(ws, tabId)
+    const copy = this.addTab(ws, `${source.title} copy`, 'blank', tabId)
+    const board = ws.boards.get(tabId)!
+    ws.boards.set(copy.id, { ...clone(board), tabId: copy.id, rev: 0, savedAt: now() })
+    return clone(copy)
+  }
+
+  async tabDelete(workspaceId: string, tabId: string) {
+    const ws = this.ws(workspaceId)
+    this.tab(ws, tabId)
+    if (ws.manifest.tabs.length === 1) this.addTab(ws, 'Untitled', 'blank')
+    const index = ws.manifest.tabs.findIndex((t) => t.id === tabId)
+    const tabs = ws.manifest.tabs.filter((t) => t.id !== tabId)
+    const lastTabId =
+      ws.manifest.lastTabId && ws.manifest.lastTabId !== tabId
+        ? ws.manifest.lastTabId
+        : tabs[Math.min(index, tabs.length - 1)].id
+    ws.boards.delete(tabId)
+    ws.manifest = { ...ws.manifest, tabs, lastTabId }
+    return clone(ws.manifest)
+  }
+
+  // ---- boards ----
+  async boardLoad(workspaceId: string, tabId: string) {
+    const ws = this.ws(workspaceId)
+    this.tab(ws, tabId)
+    if (ws.corrupt.has(tabId)) throw { code: 'corrupt', message: "This tab couldn't be read" } satisfies AppError
+    return clone(ws.boards.get(tabId)!)
+  }
+
+  async boardSave(workspaceId: string, tabId: string, snapshot: BoardFile['tldraw'], rev: number) {
+    const ws = this.ws(workspaceId)
+    this.tab(ws, tabId)
+    const current = ws.boards.get(tabId)!
+    if (rev <= current.rev) return { rev: current.rev, savedAt: current.savedAt }
+    this.backup(ws, tabId, current)
+    const board: BoardFile = { version: 1, tabId, rev, savedAt: now(), tldraw: clone(snapshot) }
+    ws.boards.set(tabId, board)
+    ws.corrupt.delete(tabId)
+    this.saveCount++
+    return { rev, savedAt: board.savedAt }
+  }
+
+  private backup(ws: FakeWorkspace, tabId: string, board: BoardFile) {
+    if (!board.tldraw) return
+    const list = ws.backups.get(tabId) ?? []
+    if (list.length > 0 && Date.now() - Date.parse(list[0].info.savedAt) < 10 * 60 * 1000) return
+    const info = { id: board.savedAt.replace(/[:.]/g, '-'), savedAt: board.savedAt }
+    ws.backups.set(tabId, [{ info, board: clone(board) }, ...list].slice(0, 20))
+  }
+
+  async boardBackups(workspaceId: string, tabId: string) {
+    return (this.ws(workspaceId).backups.get(tabId) ?? []).map((b) => ({ ...b.info }))
+  }
+
+  async boardRestore(workspaceId: string, tabId: string, backupId: string) {
+    const ws = this.ws(workspaceId)
+    const found = ws.backups.get(tabId)?.find((b) => b.info.id === backupId)
+    if (!found) throw notFound('That backup no longer exists')
+    const current = ws.boards.get(tabId)!
+    const board = { ...clone(found.board), rev: current.rev + 1, savedAt: now() }
+    ws.boards.set(tabId, board)
+    ws.corrupt.delete(tabId)
+    return clone(board)
+  }
+
+  async revealInFinder(workspaceId: string) {
+    this.ws(workspaceId)
+  }
+
+  async exportWrite(path: string, bytes: Uint8Array) {
+    if (!this.features.export) throw { code: 'feature_disabled', message: 'Export is turned off' } satisfies AppError
+    this.exports.push({ path, size: bytes.byteLength, head: Array.from(bytes.slice(0, 8)) })
+  }
+
+  async logWrite(level: string, message: string) {
+    this.logs.push({ level, message })
+  }
+
+  async pickFolder() {
+    return this.nextFolder
+  }
+
+  async pickSavePath(defaultName: string) {
+    return this.nextSavePath ?? `/Users/you/Desktop/${defaultName}`
+  }
+
+  // ---- test helpers ----
+  workspaceByName(name: string) {
+    return [...this.workspaces.values()].find((w) => w.manifest.name === name)
+  }
+
+  board(workspaceId: string, tabId: string) {
+    return clone(this.ws(workspaceId).boards.get(tabId))
+  }
+
+  /** An external editor (agent, iCloud) rewrote the tab file. */
+  externalWrite(workspaceId: string, tabId: string, tldraw: BoardFile['tldraw']) {
+    const ws = this.ws(workspaceId)
+    const current = ws.boards.get(tabId)!
+    const rev = current.rev + 1
+    ws.boards.set(tabId, { version: 1, tabId, rev, savedAt: now(), tldraw: clone(tldraw) })
+    this.emit('board-changed', { workspaceId, tabId, rev })
+  }
+
+  corrupt(workspaceId: string, tabId: string) {
+    const ws = this.ws(workspaceId)
+    const board = ws.boards.get(tabId)!
+    if (board.tldraw && !ws.backups.get(tabId)?.length) {
+      ws.backups.set(tabId, [{ info: { id: 'b1', savedAt: board.savedAt }, board: clone(board) }])
+    }
+    ws.corrupt.add(tabId)
+  }
+}
+
+export function fakeOptionsFromUrl(search: string): FakeOptions {
+  const params = new URLSearchParams(search)
+  return {
+    features: flagState(params.get('flags')).features,
+    tourSeen: params.get('tour') === 'seen',
+    rootOk: params.get('root') !== 'missing',
+  }
+}

@@ -1,0 +1,128 @@
+import { create } from 'zustand'
+import { core } from '../ipc/commands'
+import { logError } from '../ipc/errors'
+import type { BoardSettings, TabMeta, WorkspaceManifest, WorkspaceSummary } from '../ipc/types'
+
+export type SaveState = 'saved' | 'saving'
+
+interface WorkspaceState {
+  workspaces: WorkspaceSummary[]
+  manifest: WorkspaceManifest | null
+  activeTabId: string | null
+  saveState: SaveState
+  refreshList(): Promise<void>
+  open(id: string): Promise<void>
+  createWorkspace(name: string): Promise<void>
+  reloadManifest(): Promise<void>
+  switchTab(tabId: string): void
+  stepTab(delta: 1 | -1): void
+  createTab(): Promise<void>
+  renameTab(tabId: string, title: string): Promise<void>
+  duplicateTab(tabId: string): Promise<void>
+  deleteTab(tabId: string): Promise<void>
+  setBoard(board: BoardSettings): Promise<void>
+  setSaveState(state: SaveState): void
+}
+
+function pickTab(manifest: WorkspaceManifest, preferred: string | null): string {
+  const found = manifest.tabs.find((t) => t.id === preferred)
+  return (found ?? manifest.tabs[0]).id
+}
+
+function withTab(manifest: WorkspaceManifest, tab: TabMeta, after?: string): WorkspaceManifest {
+  const tabs = manifest.tabs.filter((t) => t.id !== tab.id)
+  const at = after ? tabs.findIndex((t) => t.id === after) + 1 : tabs.length
+  return { ...manifest, tabs: [...tabs.slice(0, at), tab, ...tabs.slice(at)] }
+}
+
+export const useWorkspace = create<WorkspaceState>((set, get) => ({
+  workspaces: [],
+  manifest: null,
+  activeTabId: null,
+  saveState: 'saved',
+
+  async refreshList() {
+    set({ workspaces: await core.workspaceList() })
+  },
+
+  async open(id) {
+    const manifest = await core.workspaceOpen(id)
+    set({ manifest, activeTabId: pickTab(manifest, manifest.lastTabId) })
+  },
+
+  async createWorkspace(name) {
+    const summary = await core.workspaceCreate(name)
+    await get().refreshList()
+    await get().open(summary.id)
+  },
+
+  async reloadManifest() {
+    const current = get().manifest
+    if (!current) return
+    const manifest = await core.workspaceOpen(current.id)
+    set({ manifest, activeTabId: pickTab(manifest, get().activeTabId) })
+  },
+
+  switchTab(tabId) {
+    const { manifest, activeTabId } = get()
+    if (!manifest || tabId === activeTabId || !manifest.tabs.some((t) => t.id === tabId)) return
+    set({ activeTabId: tabId, manifest: { ...manifest, lastTabId: tabId } })
+    core.workspaceUpdate(manifest.id, { lastTabId: tabId }).catch((e) => logError('remember last tab', e))
+  },
+
+  stepTab(delta) {
+    const { manifest, activeTabId } = get()
+    if (!manifest) return
+    const i = manifest.tabs.findIndex((t) => t.id === activeTabId)
+    const n = manifest.tabs.length
+    get().switchTab(manifest.tabs[(i + delta + n) % n].id)
+  },
+
+  async createTab() {
+    const manifest = get().manifest
+    if (!manifest) return
+    const tab = await core.tabCreate(manifest.id)
+    set({ manifest: withTab(get().manifest ?? manifest, tab) })
+    get().switchTab(tab.id)
+    void get().refreshList()
+  },
+
+  async renameTab(tabId, title) {
+    const manifest = get().manifest
+    if (!manifest) return
+    const tab = await core.tabRename(manifest.id, tabId, title)
+    const latest = get().manifest ?? manifest
+    set({ manifest: { ...latest, tabs: latest.tabs.map((t) => (t.id === tabId ? tab : t)) } })
+  },
+
+  async duplicateTab(tabId) {
+    const manifest = get().manifest
+    if (!manifest) return
+    const tab = await core.tabDuplicate(manifest.id, tabId)
+    set({ manifest: withTab(get().manifest ?? manifest, tab, tabId) })
+    get().switchTab(tab.id)
+    void get().refreshList()
+  },
+
+  async deleteTab(tabId) {
+    const manifest = get().manifest
+    if (!manifest) return
+    const next = await core.tabDelete(manifest.id, tabId)
+    const active = get().activeTabId === tabId ? next.lastTabId : get().activeTabId
+    set({ manifest: next, activeTabId: pickTab(next, active) })
+    void get().refreshList()
+  },
+
+  async setBoard(board) {
+    const manifest = get().manifest
+    if (!manifest) return
+    set({ manifest: { ...manifest, board } })
+    set({ manifest: await core.workspaceUpdate(manifest.id, { board }) })
+  },
+
+  setSaveState: (saveState) => set({ saveState }),
+}))
+
+export function activeTab(state: Pick<WorkspaceState, 'manifest' | 'activeTabId'>): TabMeta | null {
+  return state.manifest?.tabs.find((t) => t.id === state.activeTabId) ?? null
+}
