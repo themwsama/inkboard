@@ -22,7 +22,7 @@ import { openBoard, type CachedBoard } from './storeCache'
 import { fillTemplate } from './templates'
 import { Toolbar } from './Toolbar'
 import { ZoomControl } from './ZoomControl'
-import { CLIPBOARD_OPTIONS, registerPasteHandlers } from './clipboard'
+import { clipboardOptions, registerPasteHandlers } from './clipboard'
 import { DropZone } from '../files/DropZone'
 import { resolveFiles } from '../files/resolveFiles'
 
@@ -54,6 +54,7 @@ export function CanvasHost({ workspaceId, tab, keymap }: CanvasHostProps) {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const overrides = useMemo(() => buildOverrides(keymap), [keymap])
   const themes = useMemo(() => buildThemes(), [])
+  const options = useMemo(() => clipboardOptions(workspaceId), [workspaceId])
 
   useEffect(() => {
     let live = true
@@ -130,7 +131,7 @@ export function CanvasHost({ workspaceId, tab, keymap }: CanvasHostProps) {
         textOptions={TEXT_OPTIONS}
         cameraOptions={CAMERA_OPTIONS}
         themes={themes}
-        options={CLIPBOARD_OPTIONS}
+        options={options}
         hideUi
         onMount={onMount}
       >

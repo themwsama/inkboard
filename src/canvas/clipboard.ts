@@ -57,9 +57,7 @@ const refOfRecord = (r: TLAsset | TLShape): FileRef | null =>
  * tldraw inlines images as data: URLs before the copy hook runs. File items keep their own `src`
  * instead (an original is never copied into the clipboard) and carry their link record.
  */
-async function tagCopiedFiles(editor: Editor, content: TLContent): Promise<TLContent> {
-  const workspaceId = openWorkspaceId()
-  if (!workspaceId) return content
+async function tagCopiedFiles(editor: Editor, workspaceId: string, content: TLContent): Promise<TLContent> {
   const assets = content.assets.map((a) => {
     const original = editor.getAsset(a.id)
     return original?.type === 'image' && refOfSrc(original.props.src) ? original : a
@@ -171,8 +169,12 @@ export function registerPasteHandlers(editor: Editor) {
   })
 }
 
-export const CLIPBOARD_OPTIONS: Partial<TldrawOptions> = {
-  onBeforeCopyToClipboard: ({ editor, content }) => tagCopiedFiles(editor, content),
+/**
+ * Clipboard options for an editor showing a board of `workspaceId`. The copy hook runs only after
+ * tldraw awaits its assets, by when another inkboard may be open, so the source is bound here.
+ */
+export const clipboardOptions = (workspaceId: string): Partial<TldrawOptions> => ({
+  onBeforeCopyToClipboard: ({ editor, content }) => tagCopiedFiles(editor, workspaceId, content),
   // A ⌘V with files (Finder, a screenshot) is handled here, so a file's name is never pasted as text.
   onClipboardPasteRaw(info) {
     if (info.source !== 'native-event' || !isFileImportOn()) return
@@ -182,4 +184,4 @@ export const CLIPBOARD_OPTIONS: Partial<TldrawOptions> = {
     void pasteFiles(info.editor, files, info.point).catch((e) => logError('paste files', e))
     return false
   },
-}
+})
