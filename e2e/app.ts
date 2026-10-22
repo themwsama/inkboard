@@ -133,10 +133,14 @@ export class App {
   }
 
   /**
-   * Clicks inside a sheet's writing area on rule line `line` (0 = first). Computed from the shape,
-   * not the DOM, so a sheet's entry animation does not move the target.
+   * Clicks inside a sheet's writing area on rule line `line` (0 = first), computed from the shape.
+   * A new sheet rises in with a scale, and a click during it lands on another line, so wait it out.
    */
   async clickSheetLine(line: number, sheetIndex = 0) {
+    await this.page.evaluate(() => {
+      const frames = Array.from(document.querySelectorAll('.ib-sheet-frame'))
+      return Promise.all(frames.flatMap((f) => f.getAnimations().map((a) => a.finished)))
+    })
     const point = await this.editor(
       (e, { line: l, sheetIndex: i }) => {
         const sheets = e

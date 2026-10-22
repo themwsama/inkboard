@@ -1,5 +1,6 @@
 import { expect, test } from './app'
 
+const KEY_HOLD_MS = 60
 /** About three pages of single-line paragraphs: a page holds 56 lines. */
 const THREE_PAGES = Array.from({ length: 150 }, (_, i) => `Line ${i + 1}`).join('\n')
 
@@ -41,9 +42,12 @@ test('deleting text on the first sheet pulls the next sheet back and removes the
   await app.pasteText(Array.from({ length: 60 }, (_, i) => `Row ${i + 1}`).join('\n'))
   await expect.poll(() => app.shapeCount('sheet')).toBe(2)
   await app.clickSheetLine(0)
-  await page.keyboard.press('Meta+ArrowLeft')
-  for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowDown')
-  await page.keyboard.press('Backspace')
+  // Hold each key like a person would: back-to-back synthetic presses can outrun ProseMirror's
+  // read of the DOM selection, so Backspace would delete fewer lines than were selected.
+  const key = { delay: KEY_HOLD_MS }
+  await page.keyboard.press('Meta+ArrowLeft', key)
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowDown', key)
+  await page.keyboard.press('Backspace', key)
   await expect.poll(() => app.shapeCount('sheet')).toBe(1)
   await expect(await app.sheetWriting(0)).toContainText('Row 60')
 })
