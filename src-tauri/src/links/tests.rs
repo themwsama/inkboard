@@ -233,6 +233,20 @@ fn a_word_document_source_is_its_own_bytes_and_is_never_changed() {
 }
 
 #[test]
+fn a_word_link_from_before_pages_gets_its_pages_drawn() {
+    let b = Board::new();
+    let docx = word_file(&b, "older", "docx");
+    let link = add_path(&b.folder, &docx, &locator()).unwrap();
+    let mut file = store::load(&b.folder);
+    let pages = file.links.get_mut(&link.link_id).unwrap().derived.pages.take().unwrap();
+    std::fs::remove_file(b.folder.join(pages)).unwrap();
+    store::save(&b.folder, &file).unwrap();
+    assert_eq!(servable_document(&b.folder, &link.link_id), None);
+    resolve_links(&b.folder, None, &locator()).unwrap();
+    assert!(servable_document(&b.folder, &link.link_id).is_some());
+}
+
+#[test]
 fn a_word_97_document_source_is_converted_to_docx() {
     let b = Board::new();
     let doc = word_file(&b, "old", "doc");

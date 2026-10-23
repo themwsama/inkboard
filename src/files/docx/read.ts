@@ -340,7 +340,7 @@ function alignOf(jc: string | null): string | null {
 export function readDocx(bytes: Uint8Array, palette: DocxPalette): SheetsFromWord {
   let files: Record<string, Uint8Array>
   try {
-    files = unzipSync(bytes)
+    files = unzipSync(bytes, { filter: (file) => /\.(xml|rels)$/i.test(file.name) })
   } catch {
     throw new Error(NOT_WORD)
   }

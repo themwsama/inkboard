@@ -259,7 +259,9 @@ fn resolved_entry(folder: &Path, id: &str, before: &LinkEntry, locator: &dyn Loc
 
 fn missing_derived(folder: &Path, entry: &LinkEntry) -> bool {
     let d = &entry.derived;
-    [&d.text, &d.preview, &d.converted, &d.pages].into_iter().flatten().any(|rel| !folder.join(rel).is_file())
+    let undrawn_pages = entry.kind == LinkKind::Docx && d.pages.is_none() && entry.identity.size <= MAX_LINKED_BYTES;
+    undrawn_pages
+        || [&d.text, &d.preview, &d.converted, &d.pages].into_iter().flatten().any(|rel| !folder.join(rel).is_file())
 }
 
 fn differs_beyond_time(a: &LinkEntry, b: &LinkEntry) -> bool {
