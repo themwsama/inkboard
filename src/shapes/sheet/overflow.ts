@@ -4,7 +4,7 @@ import type { Editor as TipTapEditor, JSONContent } from '@tiptap/core'
 import { createShapeId, type Editor, type TLShapeId } from 'tldraw'
 import { LINE_PITCH, WRITING_H } from '../../app/constants'
 import { chainGap, chainOf, sheetHeight } from './geometry'
-import { handoff, pendingCaret, sheetEditors } from './registry'
+import { handoff, loadSheetDoc, pendingCaret, sheetDoc, sheetEditors } from './registry'
 import { EMPTY_DOC, isEmptyDoc, type SheetShape } from './types'
 
 const MAX_PASSES = 8
@@ -145,7 +145,7 @@ function moveCaret(editor: Editor, fromId: TLShapeId, toId: TLShapeId, doc: JSON
     handoff.buffer = []
     return
   }
-  nextTt.commands.setContent(doc, { emitUpdate: false })
+  loadSheetDoc(nextTt, doc)
   nextTt.setEditable(true, false)
   nextTt.commands.setTextSelection(Math.min(caret, nextTt.state.doc.content.size))
   nextTt.view.focus()
@@ -154,12 +154,12 @@ function moveCaret(editor: Editor, fromId: TLShapeId, toId: TLShapeId, doc: JSON
 
 /** Appends `first` to this sheet's doc and, when it continues the last block, joins the two halves. */
 function appendBlock(tt: TipTapEditor, first: JSONContent) {
-  const mineJson = tt.getJSON()
+  const mineJson = sheetDoc(tt)
   const mine = isEmptyDoc(mineJson) ? [] : (mineJson.content ?? [])
   const depth = continuedDepth(first)
   const rejoin = depth > 0 && canRejoin(mine[mine.length - 1], first, depth)
   const sel = tt.state.selection.from
-  tt.commands.setContent({ type: 'doc', content: [...mine, withContinued(first, false)] }, { emitUpdate: false })
+  loadSheetDoc(tt, { type: 'doc', content: [...mine, withContinued(first, false)] })
   if (rejoin) {
     let boundary = 0
     for (let i = 0; i < mine.length; i++) boundary += tt.state.doc.child(i).nodeSize
@@ -178,7 +178,7 @@ function pullUnderflow(editor: Editor, sheet: SheetShape, tt: TipTapEditor): boo
   if (!next) return false
   const nextTt = sheetEditors.get(next.id)
   const bottoms = blockBottoms(tt)
-  const used = isEmptyDoc(tt.getJSON()) ? 0 : (bottoms[bottoms.length - 1] ?? 0)
+  const used = isEmptyDoc(sheetDoc(tt)) ? 0 : (bottoms[bottoms.length - 1] ?? 0)
   if (isEmptyDoc(next.props.doc)) {
     const chain = chainOf(editor, sheet.props.chainId)
     const holdsCaret = editor.getEditingShapeId() === next.id || handoff.to === next.id
@@ -190,7 +190,7 @@ function pullUnderflow(editor: Editor, sheet: SheetShape, tt: TipTapEditor): boo
   if (used + h > WRITING_H) return false
   const [first, ...rest] = next.props.doc.content ?? []
   appendBlock(tt, first)
-  editor.updateShape({ id: sheet.id, type: 'sheet', props: { doc: tt.getJSON() } })
+  editor.updateShape({ id: sheet.id, type: 'sheet', props: { doc: sheetDoc(tt) } })
   editor.updateShape({
     id: next.id,
     type: 'sheet',
@@ -208,7 +208,7 @@ export function reflow(editor: Editor, sheetId: TLShapeId) {
       const sheet = editor.getShape<SheetShape>(sheetId)
       if (!sheet) return
       if (pushOverflow(editor, sheet, tt)) {
-        editor.updateShape({ id: sheet.id, type: 'sheet', props: { doc: tt.getJSON() } })
+        editor.updateShape({ id: sheet.id, type: 'sheet', props: { doc: sheetDoc(tt) } })
         continue
       }
       if (!pullUnderflow(editor, sheet, tt)) return
