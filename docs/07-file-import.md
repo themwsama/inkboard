@@ -87,7 +87,7 @@ A PDF or Word document shows its real pages, not a card. The item is the design 
 **Where the pages come from.**
 
 - **PDF:** the linked file itself, served by `inklink://localhost/<linkId>` after its type is sniffed again. A file that is no longer a PDF is not served.
-- **Word (`.docx`, `.doc`):** the core draws the document as Letter pages (or the page size the document sets) into `assets/pages/<linkId>.pdf` when it is linked, and again when the file changes ([§2](#2-links-that-survive-moves-and-renames)). macOS reads the file with the TextEdit importer and lays the text out one page at a time (`links/docpdf.rs`). Nothing leaves the Mac, and the original is only read. `inklink://localhost/<linkId>` serves that PDF for a Word link.
+- **Word (`.docx`, `.doc`):** the core draws the document as Letter pages (or the page size the document sets) into `assets/pages/<linkId>.pdf` when it is linked (or first resolved, for a link made before pages existed), and again when the file changes ([§2](#2-links-that-survive-moves-and-renames)). macOS reads the file with the TextEdit importer and lays the text out one page at a time (`links/docpdf.rs`). Nothing leaves the Mac, and the original is only read. `inklink://localhost/<linkId>` serves that PDF for a Word link.
 - The UI draws pages with PDF.js (`pdfjs-dist`, legacy build for the macOS 13 webview), bundled with the app. Its worker loads from the app under the CSP, and it never fetches fonts or anything else from the network. An open document is shared by every item showing the same file. Beyond 6, documents no item shows any more are closed.
 
 **The item.**
