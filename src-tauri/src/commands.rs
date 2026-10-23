@@ -1,6 +1,6 @@
 //! Tauri commands: thin wrappers over `Core`. Every command returns `Result<T, AppError>`.
 use serde_json::Value;
-use tauri::ipc::{InvokeBody, Request};
+use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -157,6 +157,12 @@ pub fn link_relocate(
 #[tauri::command(async)]
 pub fn link_records(core: State<'_, Core>, workspace_id: String, link_ids: Vec<String>) -> AppResult<Vec<ClipRecord>> {
     core.link_records(&workspace_id, &link_ids)
+}
+
+/// The `.docx` bytes of a linked Word document, as a raw response.
+#[tauri::command(async)]
+pub fn link_source(core: State<'_, Core>, workspace_id: String, link_id: String) -> AppResult<Response> {
+    core.link_source(&workspace_id, &link_id).map(Response::new)
 }
 
 /// Raw body: the image bytes. Headers `x-workspace` and `x-name` (URI-encoded).

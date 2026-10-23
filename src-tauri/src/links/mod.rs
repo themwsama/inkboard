@@ -1,6 +1,7 @@
 //! Linked files (07, 03 §10): files the user brings in from elsewhere on the Mac. They are never
 //! copied; `links.json` records where they are and how to find them again.
 pub mod derive;
+pub mod docpdf;
 pub mod locator;
 pub mod model;
 pub mod open;
@@ -174,6 +175,47 @@ pub fn servable_image(folder: &Path, id: &str) -> Option<(PathBuf, &'static str)
     Some((path, format.mime()))
 }
 
+/// The PDF `inklink://localhost/<id>` serves for a document link: a PDF original, or a Word
+/// document's pages drawn inside the inkboard. Same limits as images.
+pub fn servable_document(folder: &Path, id: &str) -> Option<PathBuf> {
+    if !model::is_link_id(id) {
+        return None;
+    }
+    let entry = store::load(folder).links.remove(id)?;
+    let path = match entry.kind {
+        LinkKind::Pdf => PathBuf::from(&entry.path),
+        LinkKind::Docx => folder.join(entry.derived.pages.as_ref()?),
+        LinkKind::Image | LinkKind::Other => return None,
+    };
+    if !is_servable(&path) || std::fs::metadata(&path).ok()?.len() > MAX_LINKED_BYTES {
+        return None;
+    }
+    derive::read_head(&path).filter(|head| head.starts_with(b"%PDF")).map(|_| path)
+}
+
+/// The bytes of a linked Word document as `.docx`, for "Edit as sheets". A Word 97 `.doc` is
+/// converted with `textutil` into a temporary file first; the original is only read.
+pub fn word_source(folder: &Path, id: &str) -> AppResult<Vec<u8>> {
+    let entry =
+        store::load(folder).links.remove(id).ok_or_else(|| AppError::not_found("That link no longer exists"))?;
+    if entry.kind != LinkKind::Docx {
+        return Err(AppError::invalid("Only a Word document can become sheets"));
+    }
+    let path = PathBuf::from(&entry.path);
+    if !is_servable(&path) {
+        return Err(AppError::not_found("That file can't be found"));
+    }
+    if std::fs::metadata(&path).map_err(|e| AppError::io("read the file", &e))?.len() > MAX_LINKED_BYTES {
+        return Err(AppError::invalid("This document is too large to edit as sheets"));
+    }
+    let bytes = std::fs::read(&path).map_err(|e| AppError::io("read the file", &e))?;
+    match docpdf::word_format(&bytes) {
+        Some(docpdf::WordFormat::Docx) => Ok(bytes),
+        Some(docpdf::WordFormat::Doc) => derive::doc_as_docx(&path),
+        None => Err(AppError::invalid("This file isn't a Word document")),
+    }
+}
+
 /// The original file of a link and the link's kind, for opening in its default app.
 pub fn original_path(folder: &Path, id: &str) -> AppResult<(PathBuf, LinkKind)> {
     let entry =
@@ -217,7 +259,7 @@ fn resolved_entry(folder: &Path, id: &str, before: &LinkEntry, locator: &dyn Loc
 
 fn missing_derived(folder: &Path, entry: &LinkEntry) -> bool {
     let d = &entry.derived;
-    [&d.text, &d.preview, &d.converted].into_iter().flatten().any(|rel| !folder.join(rel).is_file())
+    [&d.text, &d.preview, &d.converted, &d.pages].into_iter().flatten().any(|rel| !folder.join(rel).is_file())
 }
 
 fn differs_beyond_time(a: &LinkEntry, b: &LinkEntry) -> bool {

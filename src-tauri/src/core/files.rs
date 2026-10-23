@@ -118,6 +118,14 @@ impl Core {
             .collect())
     }
 
+    /// A linked Word document as `.docx` bytes, for "Edit as sheets" (07 §7). Needs `fileImport`,
+    /// since it brings a file's content into the inkboard. The original is only read.
+    pub fn link_source(&self, workspace_id: &str, link_id: &str) -> AppResult<Vec<u8>> {
+        self.features.require(Feature::FileImport)?;
+        let (folder, _) = self.folder_of(workspace_id)?;
+        links::word_source(&folder, link_id)
+    }
+
     pub fn asset_save(&self, workspace_id: &str, bytes: &[u8], name: &str) -> AppResult<AssetRef> {
         self.features.require(Feature::FileImport)?;
         let (folder, _) = self.folder_of(workspace_id)?;

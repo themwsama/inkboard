@@ -206,3 +206,56 @@ fn edited_entries_that_are_relative_or_folders_are_not_served() {
         assert_eq!(servable_image(&b.folder, &link.link_id), None, "{forged}");
     }
 }
+
+fn word_file(b: &Board, name: &str, format: &str) -> PathBuf {
+    let html = b.file(&format!("{name}.html"), b"<html><body><h1>Carnot</h1><p>Heat engines</p></body></html>");
+    let out = html.with_extension(format);
+    let made = std::process::Command::new("/usr/bin/textutil")
+        .args(["-convert", format])
+        .arg(&html)
+        .arg("-output")
+        .arg(&out)
+        .status();
+    assert!(made.unwrap().success());
+    out
+}
+
+#[test]
+fn a_word_document_source_is_its_own_bytes_and_is_never_changed() {
+    let b = Board::new();
+    let docx = word_file(&b, "essay", "docx");
+    let before = std::fs::read(&docx).unwrap();
+    let link = add_path(&b.folder, &docx, &locator()).unwrap();
+    assert_eq!(word_source(&b.folder, &link.link_id).unwrap(), before);
+    assert_eq!(std::fs::read(&docx).unwrap(), before);
+    let entry = &store::load(&b.folder).links[&link.link_id];
+    assert_eq!(entry.derived.pages.as_deref(), Some(derive::pages_rel(&link.link_id).as_str()));
+}
+
+#[test]
+fn a_word_97_document_source_is_converted_to_docx() {
+    let b = Board::new();
+    let doc = word_file(&b, "old", "doc");
+    let link = add_path(&b.folder, &doc, &locator()).unwrap();
+    assert_eq!(link.kind, LinkKind::Docx);
+    assert!(word_source(&b.folder, &link.link_id).unwrap().starts_with(b"PK\x03\x04"));
+    assert!(servable_document(&b.folder, &link.link_id).is_some());
+}
+
+#[test]
+fn only_a_word_document_has_a_source() {
+    let b = Board::new();
+    let pdf = b.file("a.pdf", &minimal_pdf("x"));
+    let link = add_path(&b.folder, &pdf, &locator()).unwrap();
+    assert_eq!(word_source(&b.folder, &link.link_id).unwrap_err().code, "invalid_input");
+    assert_eq!(word_source(&b.folder, "l_ffff").unwrap_err().code, "not_found");
+}
+
+#[test]
+fn a_deleted_word_document_has_no_source_but_keeps_its_pages() {
+    let b = Board::new();
+    let docx = word_file(&b, "gone", "docx");
+    let link = add_path(&b.folder, &docx, &locator()).unwrap();
+    std::fs::remove_file(&docx).unwrap();
+    assert_eq!(word_source(&b.folder, &link.link_id).unwrap_err().code, "not_found");
+}

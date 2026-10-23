@@ -98,6 +98,7 @@ pub fn run() {
             commands::link_resolve,
             commands::link_relocate,
             commands::link_records,
+            commands::link_source,
             commands::asset_save,
             commands::asset_copy,
             commands::asset_path,
