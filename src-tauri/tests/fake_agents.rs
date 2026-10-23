@@ -318,6 +318,20 @@ fn stop_before_a_lost_session_is_retried_ends_the_run() {
 }
 
 #[test]
+fn quitting_before_a_lost_session_is_retried_starts_no_retry() {
+    let f = Fixture::new(FeatureSet::all_on());
+    f.store_session("claude", STALE);
+    f.send("claude", "FAKE_STALE HOLD_OUTPUT");
+    f.wait_for(".inkboard/fake-ready");
+    std::thread::sleep(Duration::from_millis(200));
+    f.core.agent_shutdown();
+    assert!(f.file(".inkboard/fake-argv.txt").contains(STALE), "no retry started while quitting");
+    let history = f.core.agent_history(&f.ws, "claude").unwrap();
+    assert_eq!(history.len(), 2, "saved before shutdown returns");
+    assert!(history[1].stopped);
+}
+
+#[test]
 fn a_logged_out_agent_keeps_its_session() {
     let f = Fixture::new(FeatureSet::all_on());
     f.store_session("claude", STALE);

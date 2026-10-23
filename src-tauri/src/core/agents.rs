@@ -40,6 +40,13 @@ struct ActiveRun {
     stop_requested: bool,
 }
 
+impl ActiveRun {
+    fn stop(&mut self) {
+        self.stop_requested = true;
+        self.handle.stop();
+    }
+}
+
 /// Agent state inside the core: the resolved environment, run settings, and the runs in progress.
 pub struct Agents {
     run_dir: PathBuf,
@@ -240,23 +247,21 @@ impl Core {
     pub fn agent_stop(&self, run_id: &str) -> AppResult<()> {
         self.features.require(Feature::Chat)?;
         if let Some(run) = self.agents.runs.lock().map_err(|_| state_error())?.get_mut(run_id) {
-            run.stop_requested = true;
-            run.handle.stop();
+            run.stop();
         }
         Ok(())
     }
 
     /// Stops every run when the app quits, so no agent outlives it.
     pub fn agent_shutdown(&self) {
-        let Ok(runs) = self.agents.runs.lock() else { return };
+        let Ok(mut runs) = self.agents.runs.lock() else { return };
         if runs.is_empty() {
             return;
         }
-        runs.values().for_each(|r| r.handle.stop());
+        runs.values_mut().for_each(ActiveRun::stop);
         drop(runs);
         std::thread::sleep(QUIT_GRACE);
-        // Each run leaves the map once its messages are saved; killing on every pass also ends a
-        // run that restarted meanwhile.
+        // Each run leaves the map once its messages are saved.
         let deadline = Instant::now() + QUIT_SAVE;
         while Instant::now() < deadline {
             let Ok(runs) = self.agents.runs.lock() else { return };
