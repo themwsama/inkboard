@@ -63,6 +63,12 @@ pub struct Derived {
     pub preview: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub converted: Option<String>,
+    /// A Word document drawn as PDF pages, which the board shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<String>,
+    /// The Word document could not be drawn; tried again only when the file changes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pages_failed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

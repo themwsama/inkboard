@@ -279,6 +279,30 @@ body { margin: 0; font-family: var(--font-ui); font-size: 13px; line-height: 18p
 .ib-filecard-name { font-size: 13px; line-height: 18px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ib-filecard-meta { font-size: 11px; line-height: 14px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ib-filecard.is-small { padding: 0 8px; gap: 6px; }
+/* DocumentView: a PDF or Word document shown as its pages. Paper pages on a sunken well, the page bar below. */
+.ib-doc { display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-paper); color: var(--ink); transition: box-shadow var(--dur-base) var(--ease-out); }
+.ib-doc:hover { box-shadow: var(--shadow-lift); }
+.ib-doc.is-selected { outline: 1.5px solid var(--selection); outline-offset: 3px; }
+.ib-doc-body { position: relative; flex: none; overflow: hidden; background: var(--surface-sunken); }
+.ib-doc-paged { display: grid; place-items: center; height: 100%; }
+.ib-doc-page { overflow: hidden; background: var(--paper); border-radius: var(--radius-xs); box-shadow: var(--shadow-paper); }
+.ib-doc-scroll { height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.ib-doc-stack { position: relative; }
+.ib-doc-mock { display: flex; flex-direction: column; gap: 6px; padding: 14% 12%; box-sizing: border-box; height: 100%; }
+.ib-doc-mock-title { width: 55%; height: 8px; margin-bottom: 6px; border-radius: var(--radius-xs); background: var(--paper-edge); }
+.ib-doc-mock-line { height: 3px; border-radius: var(--radius-xs); background: var(--paper-edge); }
+.ib-doc-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-2); flex: none; height: 40px; box-sizing: border-box; padding: 0 var(--space-2); border-top: 1px solid var(--line); background: var(--surface-raised); }
+.ib-doc-id { grid-column: 1; display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.ib-doc-name { min-width: 0; font: 500 12px/16px var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ib-pager { grid-column: 2; display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 2px; border-radius: var(--radius-pill); background: var(--surface-sunken); }
+.ib-pager .ib-iconbtn, .ib-docmode .ib-iconbtn { width: 24px; height: 24px; border-radius: var(--radius-pill); }
+.ib-pager .ib-iconbtn:hover:not(:disabled) { background: var(--surface-raised); }
+.ib-pager-prev .ib-icon { transform: rotate(90deg); }
+.ib-pager-next .ib-icon { transform: rotate(-90deg); }
+.ib-pager-field { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 2px; font: 500 12px/16px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink-muted); white-space: nowrap; }
+.ib-pager-field input { min-width: 2ch; padding: 2px var(--space-1); border: 0; border-radius: var(--radius-xs); background: var(--surface-raised); font: inherit; color: var(--ink); text-align: center; outline: none; }
+.ib-pager-field input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ib-docmode { grid-column: 3; justify-self: end; display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-pill); background: var(--surface-sunken); }
 
 .ib-missing { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2px; box-sizing: border-box; padding: 12px; border: 1.5px dashed var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); }
 .ib-missing-icon { color: var(--ink-muted); margin-bottom: 4px; animation: ib-bob 3s var(--ease-in-out) infinite; }

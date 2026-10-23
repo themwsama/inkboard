@@ -9,3 +9,4 @@
 - (image:i3) MISSING (drive not connected) scan.png · last seen /Volumes/USB/scan.png
 - (image:i4) MISSING (deleted or moved) img-gone.png · last seen assets/pasted/img-gone.png
 - (filecard:f3) MISSING (deleted or moved) old.key
+- (document:d1) linked ~/Documents/lecture-slides.pdf (text: assets/text/l_3f2a.txt)

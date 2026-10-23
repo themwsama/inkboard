@@ -4,8 +4,10 @@ import { useEditor, useMenuClipboardEvents, type TLShapeId, type VecLike } from 
 import { locateFile, openFile, removeItem } from '../files/fileActions'
 import { entryOf, isGone, useLinkStatus } from '../files/linkStatusStore'
 import { refOfShape } from '../files/refs'
+import { canEditAsSheets, canExportWord, canShowPages, editAsSheets, exportWord, showPages } from '../files/wordActions'
 import { logError } from '../ipc/errors'
 import { createSheetAt } from '../shapes/sheet/chain'
+import { activeTab, useWorkspace } from '../state/workspaceStore'
 import { ContextMenu, type MenuEntry } from '../ui/ContextMenu'
 import { bringSelectionToFront, deleteSelection, duplicateSelection, shapeAt } from './actions'
 
@@ -56,6 +58,7 @@ export function CanvasContextMenu({ sheetKey }: { sheetKey: string }) {
   const items: MenuEntry[] = menu.item
     ? [
         ...fileEntries(editor, menu.item),
+        ...sheetEntries(editor, menu.item),
         {
           label: 'Copy',
           keyHint: '⌘C',
@@ -96,5 +99,28 @@ function fileEntries(editor: ReturnType<typeof useEditor>, id: TLShapeId): MenuE
       '-',
     ]
   }
-  return [{ label: 'Open', testId: 'ctx-open', onSelect: () => void openFile(ref) }, '-']
+  const word: MenuEntry[] = canEditAsSheets(editor, id)
+    ? [
+        {
+          label: 'Edit as sheets',
+          icon: 'sheet',
+          testId: 'ctx-edit-sheets',
+          onSelect: () => void editAsSheets(editor, id),
+        },
+      ]
+    : []
+  const pages: MenuEntry[] = canShowPages(editor, id)
+    ? [{ label: 'Show pages', icon: 'page', testId: 'ctx-show-pages', onSelect: () => showPages(editor, id) }]
+    : []
+  return [{ label: 'Open', testId: 'ctx-open', onSelect: () => void openFile(ref) }, ...word, ...pages, '-']
+}
+
+/** Export as Word… on any sheet of a chain (07 §7), when export is on. */
+function sheetEntries(editor: ReturnType<typeof useEditor>, id: TLShapeId): MenuEntry[] {
+  if (!canExportWord(editor, id)) return []
+  const title = activeTab(useWorkspace.getState())?.title ?? 'Untitled'
+  return [
+    { label: 'Export as Word…', testId: 'ctx-export-word', onSelect: () => void exportWord(editor, id, title) },
+    '-',
+  ]
 }

@@ -1,3 +1,4 @@
+import { PDFDocument } from 'pdf-lib'
 import { describe, expect, test } from 'vitest'
 import { flagState } from '../../features/flags'
 import type { FileStatus } from '../types'
@@ -5,6 +6,7 @@ import { FakeLinks } from './fakeLinks'
 
 const PNG = '/Users/you/Pictures/carnot.png'
 const PDF = '/Users/you/Documents/lecture-slides.pdf'
+const DOCX = '/Users/you/Documents/essay-draft.docx'
 
 function setup(isOn = true) {
   const events: { ws: string; status: FileStatus }[] = []
@@ -87,5 +89,29 @@ describe('FakeLinks', () => {
     links.deleteAsset('w1', saved.path)
     expect(events.at(-1)?.status).toEqual({ assetPath: saved.path, status: 'missing' })
     expect(links.linkResolve('w1', [], [saved.path])[0].status).toBe('missing')
+  })
+
+  test("serves a document's pages and a Word document's own bytes", async () => {
+    const { links } = setup()
+    const pdf = links.linkAdd('w1', { sourcePath: PDF })
+    const doc = links.linkAdd('w1', { sourcePath: DOCX })
+    const png = links.linkAdd('w1', { sourcePath: PNG })
+    const pages = await links.linkPdf('w1', pdf.linkId)
+    expect(new TextDecoder().decode(pages.slice(0, 5))).toBe('%PDF-')
+    expect((await PDFDocument.load(await links.linkPdf('w1', doc.linkId))).getPageCount()).toBe(3)
+    expect((await PDFDocument.load(pages)).getPage(0).getSize()).toEqual({ width: 792, height: 612 })
+    const source = await links.linkSource('w1', doc.linkId)
+    expect(Array.from(source.slice(0, 2))).toEqual([0x50, 0x4b])
+    await expect(links.linkSource('w1', pdf.linkId)).rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(links.linkPdf('w1', png.linkId)).rejects.toMatchObject({ code: 'not_found' })
+    links.deleteFile(DOCX)
+    await expect(links.linkSource('w1', doc.linkId)).rejects.toMatchObject({ code: 'not_found' })
+    await expect(links.linkPdf('w1', doc.linkId)).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  test('serves no documents when fileImport is off', async () => {
+    const { links } = setup(false)
+    await expect(links.linkPdf('w1', 'l_1000')).rejects.toMatchObject({ code: 'feature_disabled' })
+    await expect(links.linkSource('w1', 'l_1000')).rejects.toMatchObject({ code: 'feature_disabled' })
   })
 })

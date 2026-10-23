@@ -1,9 +1,10 @@
 //! Generated files made from a linked original, all inside the inkboard's `assets/` (07 §1):
-//! document text, image previews and HEIC conversions. The original is only read.
+//! document text, Word pages drawn as PDF, image previews and HEIC conversions. The original is only read.
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use super::docpdf::{self, word_format};
 use super::model::{Derived, LinkKind};
 use super::sniff::ImageFormat;
 use crate::workspace::atomic;
@@ -27,14 +28,40 @@ pub fn converted_rel(link_id: &str) -> String {
     format!("assets/converted/{link_id}.jpg")
 }
 
+pub fn pages_rel(link_id: &str) -> String {
+    format!("assets/pages/{link_id}.pdf")
+}
+
 /// Generates the derived files for a link. Each step that fails is logged and left out.
 pub fn generate(folder: &Path, link_id: &str, kind: LinkKind, image: Option<ImageFormat>, source: &Path) -> Derived {
     match kind {
         LinkKind::Pdf => Derived { text: write_text(folder, link_id, pdf_text(source)), ..Default::default() },
-        LinkKind::Docx => Derived { text: write_text(folder, link_id, textutil_text(source)), ..Default::default() },
+        LinkKind::Docx => {
+            let pages = word_pages(folder, link_id, source);
+            Derived {
+                text: write_text(folder, link_id, textutil_text(source)),
+                pages_failed: pages.is_none(),
+                pages,
+                ..Default::default()
+            }
+        }
         LinkKind::Image => image_derived(folder, link_id, image, source),
         LinkKind::Other => Derived::default(),
     }
+}
+
+fn word_pages(folder: &Path, link_id: &str, source: &Path) -> Option<String> {
+    let format = word_format(&read_head(source)?)?;
+    let rel = pages_rel(link_id);
+    docpdf::render(source, format, &folder.join(&rel)).map(|_| rel)
+}
+
+/// The first bytes of a file, for its magic number.
+pub fn read_head(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut head = Vec::with_capacity(8);
+    std::fs::File::open(path).ok()?.take(8).read_to_end(&mut head).ok()?;
+    Some(head)
 }
 
 fn image_derived(folder: &Path, link_id: &str, image: Option<ImageFormat>, source: &Path) -> Derived {
@@ -43,7 +70,7 @@ fn image_derived(folder: &Path, link_id: &str, image: Option<ImageFormat>, sourc
         .flatten();
     let displayable = converted.as_ref().map_or_else(|| source.to_path_buf(), |rel| folder.join(rel));
     let preview = make_preview(&displayable, &folder.join(preview_rel(link_id))).then(|| preview_rel(link_id));
-    Derived { text: None, preview, converted }
+    Derived { preview, converted, ..Default::default() }
 }
 
 /// The image the canvas shows for a link: the converted JPEG for HEIC, otherwise the original.
@@ -115,6 +142,23 @@ fn textutil_text(source: &Path) -> Option<String> {
         return None;
     }
     Some(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// A Word 97 `.doc` converted to `.docx` bytes with `textutil`, through a temporary file that is
+/// removed afterwards.
+pub fn doc_as_docx(source: &Path) -> crate::error::AppResult<Vec<u8>> {
+    use crate::error::AppError;
+    let tmp = std::env::temp_dir().join(format!("inkboard-{}.docx", uuid::Uuid::new_v4().simple()));
+    let status = Command::new(TEXTUTIL)
+        .args(["-convert", "docx"])
+        .arg(source)
+        .arg("-output")
+        .arg(&tmp)
+        .status()
+        .map_err(|e| AppError::io("convert the document", &e))?;
+    let bytes = status.success().then(|| std::fs::read(&tmp).ok()).flatten();
+    let _ = std::fs::remove_file(&tmp);
+    bytes.ok_or_else(|| AppError::new("convert", "This Word document can't be read"))
 }
 
 fn write_text(folder: &Path, link_id: &str, text: Option<String>) -> Option<String> {
@@ -190,6 +234,8 @@ mod tests {
         let folder = dir.path().join("board");
         let derived = generate(&folder, "l_bbbb", LinkKind::Docx, None, &docx);
         assert_eq!(derived.text.as_deref(), Some("assets/text/l_bbbb.txt"));
+        assert_eq!(derived.pages.as_deref(), Some("assets/pages/l_bbbb.pdf"));
+        assert!(std::fs::read(folder.join("assets/pages/l_bbbb.pdf")).unwrap().starts_with(b"%PDF"));
         let text = std::fs::read_to_string(folder.join("assets/text/l_bbbb.txt")).unwrap();
         assert!(text.contains("Carnot cycle notes"));
     }

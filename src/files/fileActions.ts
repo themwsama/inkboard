@@ -6,16 +6,18 @@ import {
   type TLImageShape,
   type TLShape,
   type TLShapeId,
+  type TLShapePartial,
 } from 'tldraw'
 import { core } from '../ipc/commands'
 import { errorMessage, logError } from '../ipc/errors'
 import type { FileStatus, LinkRef } from '../ipc/types'
+import type { DocumentShape } from '../shapes/document/types'
 import type { FileCardShape } from '../shapes/filecard/types'
 import { useUi } from '../state/uiStore'
 import { useWorkspace } from '../state/workspaceStore'
 import { useLinkStatus } from './linkStatusStore'
-import { cardKindOf } from './placeFiles'
-import { refOfShape, srcOfRef, type FileRef } from './refs'
+import { kindOfItem } from './placeFiles'
+import { isFileItemType, refOfShape, srcOfRef, type FileRef } from './refs'
 
 export const openWorkspaceId = () => useWorkspace.getState().manifest?.id ?? null
 
@@ -48,16 +50,24 @@ function folderOf(location: string | undefined): string | undefined {
   return location.slice(0, location.lastIndexOf('/'))
 }
 
+type FileItemShape = FileCardShape | DocumentShape
+type FileItemProps = Omit<FileCardShape['props'], 'kind'> & {
+  kind: FileCardShape['props']['kind'] | DocumentShape['props']['kind']
+}
+
+/** Updates a file card or document; `kind` comes from `kindOfItem`, so it fits the item's type. */
+function updateFileItem(editor: Editor, item: FileItemShape, props: Partial<FileItemProps>) {
+  editor.updateShape({ id: item.id, type: item.type, props } as TLShapePartial<FileItemShape>)
+}
+
 /** Points a missing generated file's item at a file the user picked, which becomes a link. */
 function relinkItem(editor: Editor, shape: TLShape, link: LinkRef) {
   const ref: FileRef = { type: 'link', linkId: link.linkId }
   editor.run(() => {
-    if (shape.type === 'filecard') {
-      editor.updateShape({
-        id: shape.id,
-        type: 'filecard',
-        props: { ref, kind: cardKindOf(link.kind), name: link.name, size: link.size, textPath: link.textPath },
-      })
+    if (isFileItemType(shape.type)) {
+      const item = shape as FileItemShape
+      const kind = kindOfItem(item.type, link.kind, item.props.kind)
+      updateFileItem(editor, item, { ref, kind, name: link.name, size: link.size, textPath: link.textPath })
       return
     }
     const image = shape as TLImageShape
@@ -114,17 +124,13 @@ function fitItemsToRelocated(editor: Editor, linkId: string, status: FileStatus)
         if (image.props.assetId && assetIds.has(image.props.assetId)) {
           editor.updateShape({ id: image.id, type: 'image', props: { h: fittedHeight(image, status) } })
         }
-      } else if (shape.type === 'filecard') {
-        const card = shape as FileCardShape
-        if (card.props.ref.type !== 'link' || card.props.ref.linkId !== linkId) continue
-        editor.updateShape({
-          id: card.id,
-          type: 'filecard',
-          props: {
-            ...(status.kind ? { kind: cardKindOf(status.kind) } : {}),
-            ...(status.name ? { name: status.name } : {}),
-            ...(status.size !== undefined ? { size: status.size } : {}),
-          },
+      } else if (isFileItemType(shape.type)) {
+        const item = shape as FileItemShape
+        if (item.props.ref.type !== 'link' || item.props.ref.linkId !== linkId) continue
+        updateFileItem(editor, item, {
+          ...(status.kind ? { kind: kindOfItem(item.type, status.kind, item.props.kind) } : {}),
+          ...(status.name ? { name: status.name } : {}),
+          ...(status.size !== undefined ? { size: status.size } : {}),
         })
       }
     }
@@ -149,7 +155,7 @@ export async function locateFile(editor: Editor, shapeId: TLShapeId) {
       fitItemsToRelocated(editor, ref.linkId, status)
       return
     }
-    const replaces = shape.type === 'image' ? 'image' : (shape as FileCardShape).props.kind
+    const replaces = shape.type === 'image' ? 'image' : (shape as FileItemShape).props.kind
     const link = await core.linkAdd(workspaceId, { sourcePath: picked, replaces })
     useLinkStatus.getState().apply(workspaceId, [{ linkId: link.linkId, status: link.status, size: link.size }])
     editor.markHistoryStoppingPoint('locate file')

@@ -35,8 +35,10 @@ imagesize = "0.15"
 pdf-extract = "0.12"
 libc = "0.2"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSURL", "NSData", "NSString", "NSError", "NSFileManager", "NSArray", "NSDictionary", "NSObject", "NSValue"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem"] }
+objc2-foundation = { version = "0.3", features = ["NSURL", "NSData", "NSString", "NSError", "NSFileManager", "NSArray", "NSDictionary", "NSObject", "NSValue", "NSAttributedString", "NSRange", "NSGeometry", "NSAutoreleasePool"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-core-graphics", "NSPasteboard", "NSPasteboardItem", "NSAttributedString", "NSLayoutManager", "NSTextContainer", "NSTextStorage", "NSGraphicsContext"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes", "CFURL"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGContext", "CGPDFContext"] }
 
 [dev-dependencies]
 rstest = "0.28"

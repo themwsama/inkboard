@@ -1,5 +1,5 @@
-//! The mirror's "Images and files" lines (03 §6): each image and file card as generated or
-//! linked, with its text or preview path, or `MISSING` with the reason.
+//! The mirror's "Images and files" lines (03 §6): each image, document and file card as generated
+//! or linked, with its text or preview path, or `MISSING` with the reason.
 use std::path::Path;
 
 use serde_json::Value;
@@ -25,6 +25,7 @@ enum Source<'v> {
 
 pub fn lines(records: &Records, store: &Value, files: &FileContext) -> Vec<String> {
     let mut items = records.of_kind("image");
+    items.extend(records.of_kind("document"));
     items.extend(records.of_kind("filecard"));
     items.sort_by(|a, b| {
         let (ax, ay) = records.position(a);

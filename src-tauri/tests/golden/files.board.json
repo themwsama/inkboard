@@ -51,6 +51,10 @@
       "shape:f3": {
         "typeName": "shape", "id": "shape:f3", "type": "filecard", "x": 0, "y": 900, "parentId": "page:page", "index": "a7",
         "props": { "w": 240, "h": 64, "kind": "other", "name": "old.key", "ref": { "type": "link", "linkId": "l_0dd5" }, "size": 1 }
+      },
+      "shape:d1": {
+        "typeName": "shape", "id": "shape:d1", "type": "document", "x": 0, "y": 1100, "parentId": "page:page", "index": "a8",
+        "props": { "w": 320, "h": 450, "kind": "pdf", "name": "lecture-slides.pdf", "ref": { "type": "link", "linkId": "l_3f2a" }, "size": 482113, "textPath": "assets/text/l_3f2a.txt", "mode": "paged", "page": 1 }
       }
     }
   }

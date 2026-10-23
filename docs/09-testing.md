@@ -35,6 +35,8 @@ Every change passes the **fast tier** (§5.4), which includes the feature-flag m
 | `shapes/sheet/overflow` | Split at block boundary, split inside a long paragraph, underflow pull-back, trailing empty sheet removal, caret relocation |
 | `canvas/resizePolicy` | Contract test: every registered shape util has `canResize` and a policy. For each type: aspect lock, Shift lock, content rule (scale, reflow, layout), and minimum clamp. Sheet chain resize sets one width and re-stacks. Multi-selection resize applies each child's policy |
 | `shapes/missing` | Image and file card render the placeholder for `missing` and `offline`, keep their bounds, show the compact form below 160 × 64, and recover when the status returns to `ok`. Locate calls `link_relocate`. Remove is one history mark |
+| `files/docx` | Word fixtures (from pandoc and TextEdit) read to the expected sheet content: headings, marks, highlights, inks, relative font sizes, alignment, nested and typed lists, checkbox controls, `HYPERLINK` fields, and the left-out notice. Sheets → Word → sheets returns the same document. `chainDoc` joins split blocks |
+| `files/wordActions` | PDF and Word drops make documents, other files cards. Show pages is one undo step. Edit as sheets is offered for Word only and only with `fileImport`, places a chain to the right as one undo step, and toasts what was left out; a non-Word file adds nothing. Export as Word names the file after its source, writes bytes that read back, and writes nothing when the save is cancelled |
 | `canvas/assetStore` | `asset://` and `inklink://` sources resolve. A missing link resolves to the placeholder state, not a broken image |
 | `canvas/keymap` | Remap with clash swap, reset, overrides output |
 | `canvas/persistence` | Immediate save, in-flight coalescing, rev ordering |
@@ -72,13 +74,14 @@ Tauri's WebDriver does not support macOS. E2E therefore runs the **UI in Chromiu
 | Overflow | Paste 3 pages of text and expect 3 chained sheets. Delete text and the sheets shrink back |
 | Tools and keys | V/P/E/T/S/A/L switch tools. S cycles shapes. 1–5 change color. Keys are inert while typing |
 | Items | Draw, move, delete. Undo and redo through the buttons and ⌘Z / ⌘⇧Z |
-| Resize | One case per item type in [01 §7.1](01-ux-spec.md): sheet keeps Letter ratio and its text does not reflow, chain resizes together, text box reflows from a side handle and scales from a corner, shape, arrow, stroke, image, file card, missing-file placeholder, group, and a multi-selection holding an agent diagram. Shift locks the ratio. Minimums clamp. One undo reverts each resize |
+| Resize | One case per item type in [01 §7.1](01-ux-spec.md): sheet keeps Letter ratio and its text does not reflow, chain resizes together, text box reflows from a side handle and scales from a corner, shape, arrow, stroke, image, document, file card, missing-file placeholder, group, and a multi-selection holding an agent diagram. Shift locks the ratio. Minimums clamp. One undo reverts each resize |
 | Clipboard | Copy in tab A, paste in tab B. Paste a linked image and a linked PDF card into another inkboard: the target reuses its existing link for the same file or creates a new `linkId`, never the source's id, and the target's `assets/` gets the preview and extracted text. Paste a linked card whose original was deleted into another inkboard: the item shows "Item deleted or moved" with Locate… and Remove. Duplicate. Right-click menu |
 | Tabs | Create, inline rename (Enter, Esc), right-click delete (confirm), deleting the last tab leaves "Untitled", ⌘1–9, transition class applied |
 | Inkboards | New inkboard creates one folder with "Tab 1". Duplicate name rejected. Switch, chat note |
 | Chat | Send, stream renders, activity line, stop, collapse and reopen control, ⌘J |
 | Settings | Remap key → toolbar key label updates. Background preset and pattern apply. Feature toggle shows "Restart Inkboard to apply" |
-| Drop | Drop PNG/PDF fixtures → image and file card appear, toast says "linked" |
+| Drop | Drop PNG/PDF fixtures → image and document appear, toast says "linked" |
+| Documents | A dropped PDF shows its first page, takes the page's shape, and is linked, not copied. Paged: the arrows and number box change the page, Esc keeps it, a number past the end clamps, and page turns are not undo steps. Scroll: the wheel scrolls the pages of a selected item without moving the camera, the number box jumps, the page is kept when switching back, and an unselected item lets the board pan. Resize shows the name. A missing document recovers through Locate…. Show pages turns a card into a document. Word: Edit as sheets makes a chain with the mapped formatting and one undo removes it; Export as Word writes a `.docx` with the headings, bold and links; a PDF offers neither |
 | Missing files | The fake core reports a link `missing` → placeholder with "Item deleted or moved", Locate… restores the image, Remove deletes it. `offline` shows the drive message. Status `ok` again → item recovers |
 | Zoom/pan | ⌘+/⌘−/⌘0 change the zoom label. No scroll bars present (`scrollbar-width`/no overflow scroll) |
 

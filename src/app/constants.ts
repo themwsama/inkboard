@@ -29,6 +29,21 @@ export const FILECARD_W = 240
 export const FILECARD_H = 64
 /** Linked files over this size get no extraction or preview (07 §1). */
 export const MAX_LINKED_BYTES = 200_000_000
+/** Gap between pages in scroll mode, and around the page in paged mode. */
+export const DOC_PAGE_GAP = 8
+/** PDF and Word items show their pages (07 §1): 320 wide, a Letter page with its gap, plus the page bar. */
+export const DOCUMENT_W = 320
+export const DOC_BAR_H = 40
+export const DOCUMENT_H = Math.round(((DOCUMENT_W - 2 * DOC_PAGE_GAP) * 11) / 8.5 + 2 * DOC_PAGE_GAP) + DOC_BAR_H
+/** Below these sizes the page bar hides the name, then the mode switch. */
+export const DOC_BAR_NAME_W = 400
+export const DOC_BAR_MODES_W = 240
+/** A drawn page is at most this many device pixels wide, however far the board is zoomed in. */
+export const DOC_MAX_RENDER_PX = 2400
+/** Open PDF documents kept in memory, shared by items that show the same file. */
+export const DOC_CACHE_SIZE = 6
+/** Word body text is 11 pt; sheet body text (13 px) maps to it (07 §7). */
+export const DOCX_BODY_HALF_POINTS = 22
 
 /** Resize minimums (01 §7.1). */
 export const MIN_SHEET_W = 240
@@ -39,6 +54,10 @@ export const MIN_DRAW_SIDE = 8
 export const MIN_IMAGE = 24
 export const MIN_FILECARD_W = 160
 export const MIN_FILECARD_H = 48
+/** After scrolling stops for this long, the page in view is saved, so the item reopens there. */
+export const DOC_SCROLL_SAVE_MS = 400
+export const MIN_DOCUMENT_W = 160
+export const MIN_DOCUMENT_H = 120
 /** Below these sizes a file card hides its details, and a missing-file placeholder its actions. */
 export const FILECARD_COMPACT_W = 200
 export const FILECARD_COMPACT_H = 56

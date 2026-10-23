@@ -52,9 +52,13 @@ export interface CoreApi {
   /** A URL the webview can draw: a linked image (`version` busts the cache) or a generated file. */
   linkUrl(linkId: string, version: number): string
   assetUrl(workspaceId: string, path: string): Promise<string>
+  /** The pages of a linked PDF, or of a Word document as the core drew them (07 §6). */
+  linkPdf(linkId: string, version: number): Promise<Uint8Array>
+  /** A linked Word document's own bytes, as .docx, for Edit as sheets (07 §7). Never written. */
+  linkSource(workspaceId: string, linkId: string): Promise<Uint8Array>
   /** Native dialogs: the fake core answers them from test fixtures. */
   pickFolder(defaultPath?: string): Promise<string | null>
-  pickSavePath(defaultName: string, extension: 'pdf' | 'png'): Promise<string | null>
+  pickSavePath(defaultName: string, extension: 'pdf' | 'png' | 'docx'): Promise<string | null>
   pickFile(defaultPath?: string): Promise<string | null>
 }
 

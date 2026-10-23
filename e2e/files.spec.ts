@@ -38,7 +38,7 @@ test.beforeEach(async ({ app }) => {
 })
 
 test.describe('Drop', () => {
-  test('dropped files are linked in place: an image and a file card, cascading, one undo step', async ({
+  test('dropped files are linked in place: an image and a document, cascading, one undo step', async ({
     app,
     page,
   }) => {
@@ -50,24 +50,23 @@ test.describe('Drop', () => {
     await drop(app, [PNG, PDF])
     await expect(page.getByTestId('dropzone')).not.toHaveClass(/is-active/)
     await expect.poll(() => app.shapeCount('image')).toBe(1)
-    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+    await expect.poll(() => app.shapeCount('document')).toBe(1)
     await expect(
       page.locator('.ib-toast', { hasText: 'Added 2 files · linked from their current location' }),
     ).toBeVisible()
 
-    const card = page.getByTestId('filecard')
-    await expect(card).toContainText('PDF')
-    await expect(card).toContainText('lecture-slides.pdf')
-    await expect(card).toContainText('2.4 MB · text readable by chat')
+    const doc = page.getByTestId('document')
+    await expect(doc).toContainText('PDF')
+    await expect(doc).toHaveAttribute('data-pages', '12')
 
     const placed = await app.editor((e) => {
-      const shapes = e.getCurrentPageShapes().filter((s) => s.type === 'image' || s.type === 'filecard')
+      const shapes = e.getCurrentPageShapes().filter((s) => s.type === 'image' || s.type === 'document')
       const image = shapes.find((s) => s.type === 'image') as unknown as {
         x: number
         y: number
         props: { w: number; h: number; assetId: string }
       }
-      const card = shapes.find((s) => s.type === 'filecard') as unknown as {
+      const card = shapes.find((s) => s.type === 'document') as unknown as {
         x: number
         y: number
         props: { w: number; h: number }
@@ -80,19 +79,19 @@ test.describe('Drop', () => {
     })
     expect(placed.src).toBe(`asset://link/${placed.linkId}`)
     expect([placed.image.props.w, placed.image.props.h]).toEqual([240, 160])
-    expect([placed.card.props.w, placed.card.props.h]).toEqual([240, 64])
+    expect(placed.card.props.w).toBe(320)
     expect([placed.card.x - placed.image.x, placed.card.y - placed.image.y]).toEqual([28, 28])
     // Nothing was copied: the inkboard holds links to the files where they are.
     const links = await app.fake((f, ws) => Object.values(f.links.linksOf(ws)).map((l) => l.path), await welcomeId(app))
     expect(links.sort()).toEqual([PDF, PNG].sort())
 
     await page.keyboard.press('Meta+z')
-    await expect.poll(async () => (await app.shapeCount('image')) + (await app.shapeCount('filecard'))).toBe(0)
+    await expect.poll(async () => (await app.shapeCount('image')) + (await app.shapeCount('document'))).toBe(0)
   })
 
-  test('double-clicking a file card opens it in its app', async ({ app, page }) => {
+  test('double-clicking a document opens it in its app', async ({ app, page }) => {
     await drop(app, [PDF])
-    await page.getByTestId('filecard').dblclick()
+    await page.getByTestId('doc-paged').dblclick()
     await expect.poll(() => app.fake((f) => f.links.opened.length)).toBe(1)
   })
 
@@ -123,7 +122,7 @@ test.describe('Drop', () => {
     })
     await drop(app, ['/Users/you/Movies/huge.png', '/Users/you/Movies/huge.pdf'])
     await expect(page.getByTestId('image-too-large')).toContainText('Too large to display')
-    await expect(page.getByTestId('filecard')).toContainText('too large to read')
+    await expect(page.getByTestId('document-too-large')).toContainText('Too large to display')
   })
 
   test('pasted image data is saved inside the inkboard', async ({ app, page }) => {
@@ -170,16 +169,20 @@ test.describe('Missing files', () => {
     await expect(page.getByTestId('missing-file')).toHaveCount(1)
   })
 
-  test('Locate… gives the card the name, badge and size of the new document', async ({ app, page }) => {
+  test('Locate… gives the document the name, format and pages of the new file', async ({ app, page }) => {
     await drop(app, [PDF])
     await app.fake((f, path) => f.links.deleteFile(path), PDF)
     await refocus(app)
     await app.fake((f, path) => void (f.nextFile = path), DOCX)
     await page.getByTestId('missing-locate').click()
-    const card = page.getByTestId('filecard')
-    await expect(card).toContainText('DOCX')
-    await expect(card).toContainText('essay-draft.docx')
-    await expect(card).toContainText('48 KB')
+    const doc = page.getByTestId('document')
+    await expect(doc).toContainText('DOCX')
+    await expect(doc).toHaveAttribute('data-pages', '3')
+    const props = await app.editor(
+      (e) =>
+        (e.getCurrentPageShapes().find((s) => s.type === 'document') as unknown as { props: { name: string } }).props,
+    )
+    expect(props.name).toBe('essay-draft.docx')
   })
 
   test('Locate… gives an image the aspect ratio of the new picture', async ({ app, page }) => {
@@ -224,9 +227,9 @@ test.describe('Missing files', () => {
     await app.fake((f, path) => f.links.deleteFile(path), PDF)
     await refocus(app)
     await page.getByTestId('missing-remove').click()
-    await expect.poll(() => app.shapeCount('filecard')).toBe(0)
+    await expect.poll(() => app.shapeCount('document')).toBe(0)
     await page.keyboard.press('Meta+z')
-    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+    await expect.poll(() => app.shapeCount('document')).toBe(1)
   })
 
   test('a file on an unplugged drive says so, and recovers when the drive is back', async ({ app, page }) => {
@@ -267,10 +270,10 @@ test.describe('Missing files', () => {
 })
 
 test.describe('Clipboard between inkboards', () => {
-  /** Right-clicks the middle of the first file card or image and picks a menu entry. */
+  /** Right-clicks the middle of the first file item and picks a menu entry. */
   async function menuOnFile(app: App, testId: string) {
     const p = await app.editor((e) => {
-      const shape = e.getCurrentPageShapes().find((s) => s.type === 'filecard' || s.type === 'image')!
+      const shape = e.getCurrentPageShapes().find((s) => ['filecard', 'document', 'image'].includes(s.type))!
       return e.pageToScreen(e.getShapePageBounds(shape.id)!.center)
     })
     await app.page.mouse.click(p.x, p.y, { button: 'right' })
@@ -283,7 +286,7 @@ test.describe('Clipboard between inkboards', () => {
         void e.select(
           ...e
             .getCurrentPageShapes()
-            .filter((s) => s.type === 'filecard' || s.type === 'image')
+            .filter((s) => ['filecard', 'document', 'image'].includes(s.type))
             .map((s) => s.id),
         ),
     )
@@ -304,12 +307,12 @@ test.describe('Clipboard between inkboards', () => {
 
   test('pasting linked items into another inkboard links the same files there under its own ids', async ({ app }) => {
     await drop(app, [PNG, PDF])
-    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+    await expect.poll(() => app.shapeCount('document')).toBe(1)
     const source = await app.fake((f, ws) => Object.keys(f.links.linksOf(ws)), await welcomeId(app))
     await copyFilesAndOpen(app, 'Physics')
     await pasteOnEmptyBoard(app)
     await expect.poll(() => app.shapeCount('image')).toBe(1)
-    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+    await expect.poll(() => app.shapeCount('document')).toBe(1)
 
     const target = await app.fake((f) => f.links.linksOf(f.workspaceByName('Physics')!.manifest.id))
     expect(
@@ -318,7 +321,7 @@ test.describe('Clipboard between inkboards', () => {
         .sort(),
     ).toEqual([PDF, PNG].sort())
     const used = await app.editor((e) => {
-      const card = e.getCurrentPageShapes().find((s) => s.type === 'filecard') as unknown as {
+      const card = e.getCurrentPageShapes().find((s) => s.type === 'document') as unknown as {
         props: { ref: { linkId: string }; textPath: string }
       }
       const asset = e.getAssets()[0] as unknown as { props: { src: string }; meta: { linkId: string } }
@@ -335,9 +338,9 @@ test.describe('Clipboard between inkboards', () => {
     expect(used.src).toBe(`asset://link/${used.meta}`)
   })
 
-  test('a pasted card whose original was deleted shows "Item deleted or moved"', async ({ app, page }) => {
+  test('a pasted document whose original was deleted shows "Item deleted or moved"', async ({ app, page }) => {
     await drop(app, [PDF])
-    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+    await expect.poll(() => app.shapeCount('document')).toBe(1)
     await app.fake((f, path) => f.links.deleteFile(path), PDF)
     await copyFilesAndOpen(app, 'Chemistry')
     await pasteOnEmptyBoard(app)

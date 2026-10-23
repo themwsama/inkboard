@@ -1,4 +1,5 @@
 import { InkArrowShapeUtil, InkDrawShapeUtil, InkGeoShapeUtil, InkTextShapeUtil } from './builtins'
+import { DocumentShapeUtil } from './document/DocumentShapeUtil'
 import { FileCardShapeUtil } from './filecard/FileCardShapeUtil'
 import { InkImageShapeUtil } from './image/InkImageShapeUtil'
 import { InkSelectTool } from './sheet/InkSelectTool'
@@ -14,6 +15,7 @@ export const SHAPE_UTILS = [
   InkDrawShapeUtil,
   InkImageShapeUtil,
   FileCardShapeUtil,
+  DocumentShapeUtil,
 ]
 
 export const TOOLS = [InkSelectTool, SheetTool]
