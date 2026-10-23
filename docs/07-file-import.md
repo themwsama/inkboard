@@ -116,13 +116,13 @@ The board's lined sheets are a small word processor. A Word file can become shee
 
 1. The core returns the file's bytes as `.docx` (`link_source`). A `.doc` is converted with `textutil -convert docx` through a temporary file first. The original is only read.
 2. `files/docx/read.ts` maps the document to sheet rich text (table below).
-3. A new sheet chain is placed 40px to the right of the item, with the caption "From <name>". Text that overflows the first sheet moves on to new sheets of the chain ([04 §3.5](04-canvas-and-editor.md)).
-4. One undo step removes the sheets. The toast reads "Made sheets from <name> · the original is unchanged", followed by the notice of what was left out, if anything.
+3. A new sheet chain is placed 40px to the right of the item, with the caption "From \<name\>". Text that overflows the first sheet moves on to new sheets of the chain ([04 §3.5](04-canvas-and-editor.md)).
+4. One undo step removes the sheets. The toast reads "Made sheets from \<name\> · the original is unchanged", followed by the notice of what was left out, if anything.
 5. A file that is not a Word document shows "This file isn't a Word document" and adds nothing.
 
 The sheets are an independent copy: editing them never changes the Word file, and a later change to the file does not change them.
 
-**Export as Word…** (context menu of any sheet, while `export` is on) writes the sheet's whole chain as one `.docx`, joining blocks that were split across sheets. The save dialog suggests the Word file's name for a chain made from one ("From essay.docx" → `essay.docx`), otherwise the tab's title. The toast reads "Exported <file name>".
+**Export as Word…** (context menu of any sheet, while `export` is on) writes the sheet's whole chain as one `.docx`, joining blocks that were split across sheets. The save dialog suggests the Word file's name for a chain made from one ("From essay.docx" → `essay.docx`), otherwise the tab's title. The toast reads "Exported \<file name\>".
 
 **Mapping.** The reader and writer share one mapping (`files/docx/model.ts`), so Word → sheets → Word keeps every supported format.
 
