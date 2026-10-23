@@ -4,21 +4,16 @@ import { activeTab, useWorkspace } from '../state/workspaceStore'
 import { DrawnCheck, Icon } from '../ui/Icon'
 
 export function SaveIndicator({ state }: { state: 'saved' | 'saving' }) {
+  // Both icons stay mounted: every keystroke saves, and remounting them would restart their animations.
   return (
     <span className={`ib-save is-${state}`} aria-live="polite" data-testid="save-indicator">
-      {state === 'saving' ? (
-        <>
-          <span className="ib-save-pencil">
-            <Icon name="pen" size={13} />
-          </span>
-          Saving…
-        </>
-      ) : (
-        <>
-          <DrawnCheck className="ib-save-check" size={13} />
-          Saved
-        </>
-      )}
+      <span className="ib-save-icon">
+        <span className="ib-save-pencil">
+          <Icon name="pen" size={13} />
+        </span>
+        <DrawnCheck className="ib-save-check" size={13} />
+      </span>
+      {state === 'saving' ? 'Saving…' : 'Saved'}
     </span>
   )
 }
