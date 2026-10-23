@@ -109,7 +109,7 @@ test('the hide control, the robot, ⌘J and the menu collapse and reopen the cha
 
 test('the selection chip and suggestions follow the canvas selection', async ({ app, page }) => {
   await expect(panel(page).locator('.ib-chip-suggest')).toHaveText(['Summarize this tab', 'Quiz me on this tab'])
-  await app.editor((e) => e.selectAll())
+  await app.editor((e) => void e.selectAll())
   await expect(panel(page).getByTestId('chat-context')).toContainText('Selection: 1 sheet')
   await expect(panel(page).locator('.ib-chip-suggest')).toHaveText(['Explain this', 'Summarize this'])
   await panel(page).locator('.ib-chip-suggest').first().click()
