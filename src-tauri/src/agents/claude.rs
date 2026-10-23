@@ -42,6 +42,9 @@ impl AgentDriver for ClaudeDriver {
         }
         if run.allow_shell {
             args.push("Bash".into());
+        } else {
+            // A deny wins over any allow rule, including one in a `.claude/settings.json` in the folder.
+            args.extend(["--disallowedTools".into(), "Bash".into()]);
         }
         args.extend(["--append-system-prompt-file".into(), run.system_prompt_file.to_string_lossy().into_owned()]);
         args
@@ -198,6 +201,8 @@ mod tests {
             "Edit",
             "Write",
             "mcp__inkboard__*",
+            "--disallowedTools",
+            "Bash",
             "--append-system-prompt-file",
             "/run/system-claude.md",
         ];
@@ -214,8 +219,13 @@ mod tests {
 
     #[test]
     fn bash_only_when_the_shell_is_allowed() {
-        assert!(ClaudeDriver.args(&request(None, true, true)).contains(&"Bash".to_string()));
-        assert!(!ClaudeDriver.args(&request(None, false, true)).contains(&"Bash".to_string()));
+        let allowed = ClaudeDriver.args(&request(None, true, true));
+        assert!(allowed.contains(&"Bash".to_string()));
+        assert!(!allowed.contains(&"--disallowedTools".to_string()));
+        let denied = ClaudeDriver.args(&request(None, false, true));
+        let at = denied.iter().position(|a| a == "--disallowedTools").unwrap();
+        assert_eq!(denied[at + 1], "Bash");
+        assert_eq!(denied.iter().filter(|a| *a == "Bash").count(), 1);
     }
 
     #[test]

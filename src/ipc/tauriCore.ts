@@ -45,6 +45,10 @@ export const tauriCore: CoreApi = {
   assetCopy: (workspaceId, fromWorkspaceId, path) => invoke('asset_copy', { workspaceId, fromWorkspaceId, path }),
   assetOpen: (workspaceId, target) => invoke('asset_open', { workspaceId, target }),
   clipboardFiles: () => invoke('clipboard_files'),
+  agentSend: (workspaceId, agent, text, context) => invoke('agent_send', { workspaceId, agent, text, context }),
+  agentStop: (runId) => invoke('agent_stop', { runId }),
+  agentHistory: (workspaceId, agent) => invoke('agent_history', { workspaceId, agent }),
+  agentCheck: (agent) => invoke('agent_check', { agent }),
   linkUrl: (linkId, version) => `inklink://localhost/${encodeURIComponent(linkId)}?v=${version}`,
   assetUrl: async (workspaceId, path) => convertFileSrc(await invoke<string>('asset_path', { workspaceId, path })),
   pickFile: async (defaultPath) => {

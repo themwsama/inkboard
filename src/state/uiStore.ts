@@ -19,6 +19,8 @@ export interface ConfirmRequest {
 
 interface UiState {
   sidebarOpen: boolean
+  /** The chat panel is shown (with the `chat` feature on); ⌘J or its hide control toggles it. */
+  chatOpen: boolean
   settingsSection: SettingsSection | null
   switcherOpen: boolean
   newInkboardOpen: boolean
@@ -26,6 +28,7 @@ interface UiState {
   confirm: ConfirmRequest | null
   toasts: Toast[]
   toggleSidebar(): void
+  setChatOpen(open: boolean): void
   openSettings(section?: SettingsSection): void
   closeSettings(): void
   setSwitcherOpen(open: boolean): void
@@ -40,6 +43,7 @@ let toastId = 0
 
 export const useUi = create<UiState>((set, get) => ({
   sidebarOpen: true,
+  chatOpen: true,
   settingsSection: null,
   switcherOpen: false,
   newInkboardOpen: false,
@@ -47,6 +51,7 @@ export const useUi = create<UiState>((set, get) => ({
   confirm: null,
   toasts: [],
   toggleSidebar: () => set({ sidebarOpen: !get().sidebarOpen }),
+  setChatOpen: (open) => set({ chatOpen: open }),
   openSettings: (section = 'general') => set({ settingsSection: section, switcherOpen: false }),
   closeSettings: () => set({ settingsSection: null }),
   setSwitcherOpen: (open) => set({ switcherOpen: open }),

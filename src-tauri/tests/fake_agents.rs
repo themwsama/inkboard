@@ -100,6 +100,15 @@ impl Fixture {
         std::fs::read_to_string(self.folder.join(rel)).unwrap_or_default()
     }
 
+    /// Waits until the fake agent created `rel` (for example once its SIGINT trap is set).
+    fn wait_for(&self, rel: &str) {
+        let start = Instant::now();
+        while !self.folder.join(rel).exists() {
+            assert!(start.elapsed() < RUN_DEADLINE, "the fake agent never created {rel}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     /// Waits until the fake agent wrote its pid, which is also its process group.
     fn agent_pid(&self) -> i32 {
         let start = Instant::now();
@@ -130,6 +139,8 @@ fn group_gone(pgid: i32) -> bool {
 fn claude_streams_saves_history_and_resumes() {
     // A build secret in the app's environment must never reach an agent.
     std::env::set_var("VITE_TLDRAW_LICENSE_KEY", "secret");
+    // Nor any other tool's token: the agent gets only its own allowlisted environment.
+    std::env::set_var("GITHUB_TOKEN", "secret");
     let f = Fixture::new(FeatureSet::all_on());
     let run = f.send("claude", "What's on my Lecture 1 tab?");
     let end = f.end(&run);
@@ -143,7 +154,9 @@ fn claude_streams_saves_history_and_resumes() {
     assert_eq!(f.file(".inkboard/fake-env.txt"), "", "no secret or Inkboard variable reaches the agent");
     let argv = f.file(".inkboard/fake-argv.txt");
     assert!(argv.starts_with("-p\n[context]\n"), "{argv}");
-    assert!(!argv.contains("--resume") && !argv.contains("Bash") && !argv.contains("mcp"), "{argv}");
+    assert!(!argv.contains("--resume") && !argv.contains("mcp"), "{argv}");
+    // Shell commands are off: Bash is denied, never allowed.
+    assert!(argv.contains("--disallowedTools\nBash\n") && argv.matches("Bash").count() == 1, "{argv}");
 
     let history = f.core.agent_history(&f.ws, "claude").unwrap();
     assert_eq!(history.len(), 2);
@@ -189,10 +202,11 @@ fn stop_interrupts_the_agent(#[case] agent: &str) {
     let f = Fixture::new(FeatureSet::all_on());
     let run = f.send(agent, "FAKE_SLOW");
     let pid = f.agent_pid();
-    let started = Instant::now();
+    f.wait_for(".inkboard/fake-ready");
     f.core.agent_stop(&run).unwrap();
     let end = f.end(&run);
-    assert!(started.elapsed() < Duration::from_secs(3), "SIGINT ends a cooperative agent at once");
+    // The fake's SIGINT trap ran: Stop ended it cooperatively, not with the SIGKILL fallback.
+    assert!(f.folder.join(".inkboard/fake-interrupted").exists(), "SIGINT ends a cooperative agent");
     assert_eq!(end["kind"], "done");
     assert_eq!(end["message"]["stopped"], true);
     assert!(group_gone(pid));
@@ -299,4 +313,14 @@ fn chat_is_gated_in_every_flag_state(#[values(0, 1, 2, 3, 4, 5, 6, 7, 8)] index:
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(f.file(".inkboard/fake-pid"), "", "{name}: no agent process exists with chat off");
     }
+}
+
+#[test]
+fn a_new_inkboard_chats_with_the_default_agent() {
+    let fx = Fixture::new(FeatureSet::defaults());
+    assert_eq!(fx.core.workspace_open(&fx.ws).unwrap().agent, "claude");
+    let settings = fx.core.settings_get().settings;
+    fx.core.settings_set(inkboard_lib::settings::Settings { default_agent: "codex".into(), ..settings }).unwrap();
+    let id = fx.core.workspace_create("Chemistry").unwrap().id;
+    assert_eq!(fx.core.workspace_open(&id).unwrap().agent, "codex");
 }

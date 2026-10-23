@@ -18,6 +18,7 @@ export default defineConfig({
         'src/richtext/{docsInputRules,docsKeymap,fontSize,links}.ts',
         'src/shapes/sheet/{geometry,types}.ts',
         'src/ipc/fake/**/*.ts',
+        'src/chat/{chatModel,chatStore,copy,markdown}.ts',
       ],
       thresholds: { lines: 80 },
     },

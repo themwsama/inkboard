@@ -20,6 +20,7 @@ body {
   background: var(--surface);
 }
 .ib-app-main {
+  position: relative;
   flex: 1;
   display: flex;
   min-height: 0;

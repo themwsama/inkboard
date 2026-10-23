@@ -2,7 +2,6 @@
 //! Everything here needs the `chat` feature; with it off no agent process is ever started.
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -149,8 +148,8 @@ impl Core {
             return Ok(AgentStatus { installed: false, version: None, logged_in: None });
         };
         let command = |args: Vec<String>| {
-            let mut command = Command::new(&binary);
-            command.args(args).env("PATH", env.child_path(&binary));
+            let mut command = run::agent_command(&binary, env);
+            command.args(args);
             command
         };
         let version = probe(command(vec!["--version".into()]), CHECK_TIMEOUT)
@@ -225,6 +224,11 @@ impl Core {
         let deltas = self.delta_emitter(&end);
         // Holding the lock across the spawn keeps a fast run from finishing before it is listed.
         let mut runs = self.agents.runs.lock().map_err(|_| state_error())?;
+        // Checked again under the lock: two sends at once must not both resume the same session.
+        if runs.values().any(|r| r.workspace_id == workspace_id) {
+            let _ = std::fs::remove_file(&request.system_prompt_file);
+            return Err(AppError::conflict("Wait for the current reply to finish, or stop it."));
+        }
         let config = *self.agents.config.lock().map_err(|_| state_error())?;
         let handle = run::start(&binary, &env, driver(agent), &request, config, deltas, Box::new(|r| end.finish(r)))
             .inspect_err(|_| {

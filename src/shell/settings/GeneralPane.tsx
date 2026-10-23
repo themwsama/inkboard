@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { AgentPicker } from '../../chat/ChatParts'
 import { DEFAULT_FEATURES, effectiveFeatures, FEATURE_PARENT } from '../../features/flags'
 import { core } from '../../ipc/commands'
 import { errorMessage, logError } from '../../ipc/errors'
@@ -89,12 +90,18 @@ export function GeneralPane() {
         label="Open last inkboard on launch"
         onChange={(openLastWorkspace) => update({ openLastWorkspace })}
       />
-      <Toggle
-        checked={view.allowAgentShell}
-        label="Allow agents to run shell commands"
-        hint="Off by default"
-        onChange={(allowAgentShell) => update({ allowAgentShell })}
-      />
+      {session.chat && (
+        <>
+          <div className="ib-setting-label">Default agent</div>
+          <AgentPicker value={view.defaultAgent} onChange={(defaultAgent) => update({ defaultAgent })} />
+          <Toggle
+            checked={view.allowAgentShell}
+            label="Allow agents to run shell commands"
+            hint="Off by default"
+            onChange={(allowAgentShell) => update({ allowAgentShell })}
+          />
+        </>
+      )}
       <div className="ib-setting-label">Features</div>
       {FEATURES.map((f) => {
         const parent = FEATURE_PARENT[f]

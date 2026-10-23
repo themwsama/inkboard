@@ -17,8 +17,9 @@ case "$prompt" in
     echo '{"type":"error","message":"Not logged in. Run `codex login`."}'
     exit 1 ;;
   *FAKE_SLOW*)
+    trap 'touch .inkboard/fake-interrupted; exit 130' INT
+    touch .inkboard/fake-ready
     head -n 2 "$fixture"
-    trap 'exit 130' INT
     while :; do sleep 1; done ;;
 esac
 head -n 9 "$fixture" | while IFS= read -r line; do

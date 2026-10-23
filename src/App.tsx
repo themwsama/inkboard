@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { CanvasHost } from './canvas/CanvasHost'
+import { ChatPanel } from './chat/ChatPanel'
+import { ChatReopenButton } from './chat/ChatReopenButton'
+import { useChat } from './chat/chatStore'
 import { DEFAULT_KEYMAP } from './canvas/keymap'
 import { externalChange } from './canvas/storeCache'
 import { useLinkStatus } from './files/linkStatusStore'
@@ -36,6 +39,7 @@ function useCoreEvents() {
           (e) => logError('reload tab from disk', e),
         )
       }),
+      events.listen('chat-delta', (delta) => useChat.getState().apply(delta)),
       events.listen('link-status-changed', (event) => useLinkStatus.getState().apply(event.workspaceId, [event])),
       events.listen('workspace-changed', ({ workspaceId }) => {
         if (useWorkspace.getState().manifest?.id !== workspaceId) return
@@ -61,6 +65,7 @@ function useCoreEvents() {
 export function App() {
   const [boot, setBoot] = useState<Boot>({ status: 'loading' })
   const view = useSettings((s) => s.view)
+  const chatOn = useSettings((s) => s.features.chat)
   const manifest = useWorkspace((s) => s.manifest)
   const tab = useWorkspace(activeTab)
   const ui = useUi()
@@ -82,7 +87,7 @@ export function App() {
 
   const rootMissing = view !== null && !view.rootOk
   return (
-    <div className={cx('ib-app', !ui.sidebarOpen && 'no-sidebar')}>
+    <div className={cx('ib-app', !ui.sidebarOpen && 'no-sidebar', chatOn && !ui.chatOpen && 'no-chat')}>
       <TitleBar />
       <div className="ib-app-main">
         <div className="ib-app-sidebar">
@@ -97,6 +102,14 @@ export function App() {
           />
         ) : (
           <div className="ib-app-empty">{rootMissing ? '' : 'No inkboard is open'}</div>
+        )}
+        {chatOn && manifest && (
+          <>
+            {!ui.chatOpen && <ChatReopenButton />}
+            <div className="ib-app-chat" inert={!ui.chatOpen}>
+              <ChatPanel />
+            </div>
+          </>
         )}
       </div>
       {rootMissing && <RootPicker />}

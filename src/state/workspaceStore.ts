@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { useLinkStatus } from '../files/linkStatusStore'
 import { core } from '../ipc/commands'
 import { logError } from '../ipc/errors'
-import type { BoardSettings, TabMeta, WorkspaceManifest, WorkspaceSummary } from '../ipc/types'
+import type { AgentId, BoardSettings, TabMeta, WorkspaceManifest, WorkspaceSummary } from '../ipc/types'
 
 export type SaveState = 'saved' | 'saving'
 
@@ -22,6 +22,8 @@ interface WorkspaceState {
   duplicateTab(tabId: string): Promise<void>
   deleteTab(tabId: string): Promise<void>
   setBoard(board: BoardSettings): Promise<void>
+  /** The inkboard's chat agent; each agent keeps its own conversation (05 §9). */
+  setAgent(agent: AgentId): void
   setSaveState(state: SaveState): void
 }
 
@@ -120,6 +122,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     if (!manifest) return
     set({ manifest: { ...manifest, board } })
     set({ manifest: await core.workspaceUpdate(manifest.id, { board }) })
+  },
+
+  setAgent(agent) {
+    const manifest = get().manifest
+    if (!manifest || manifest.agent === agent) return
+    set({ manifest: { ...manifest, agent } })
+    core.workspaceUpdate(manifest.id, { agent }).catch((e) => logError('remember agent', e))
   },
 
   setSaveState: (saveState) => set({ saveState }),

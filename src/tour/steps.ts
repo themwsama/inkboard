@@ -1,4 +1,4 @@
-// The first-launch tour (01 §15): five coach marks, skippable, replayed from Help → Show tour.
+// The first-launch tour (01 §15): five coach marks (six with chat on), skippable, replayed from Help → Show tour.
 import type { Keymap } from '../ipc/types'
 
 export interface TourStep {
@@ -9,9 +9,17 @@ export interface TourStep {
   body: string
 }
 
-export function tourSteps(keymap: Keymap): TourStep[] {
+const CHAT_STEP: TourStep = {
+  id: 'chat',
+  target: '[data-tour="chat"]',
+  title: 'Ask an agent',
+  body: 'Ask Claude Code or Codex about this inkboard. They read your tabs as text and answer here. ⌘J hides or shows the chat.',
+}
+
+/** With `chat` on, one more step points at the chat panel (or the robot while it is hidden). */
+export function tourSteps(keymap: Keymap, chat = false): TourStep[] {
   const k = (tool: keyof Keymap) => keymap[tool].toUpperCase()
-  return [
+  const steps: TourStep[] = [
     {
       id: 'tools',
       target: '[data-tour="toolbar"]',
@@ -36,6 +44,10 @@ export function tourSteps(keymap: Keymap): TourStep[] {
       title: 'Inkboards',
       body: 'An inkboard is a folder of tabs in your notes folder. Switch or create one here, or press ⌘O.',
     },
+  ]
+  return [
+    ...steps,
+    ...(chat ? [CHAT_STEP] : []),
     {
       id: 'settings',
       target: '[data-tour="settings"]',

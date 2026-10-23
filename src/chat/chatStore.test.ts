@@ -1,0 +1,103 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { events } from '../ipc/commands'
+import type { FakeCore } from '../ipc/fake/fakeCore'
+import { conversationKey } from './chatModel'
+import { useChat } from './chatStore'
+
+const fake = window.__inkboardFake as FakeCore
+const ws = () => fake.workspaceByName('Welcome')!.manifest
+const context = () => ({ tabId: ws().tabs[0].id, selection: [] })
+const conversation = (agent: 'claude' | 'codex' = 'claude') =>
+  useChat.getState().conversations[conversationKey(ws().id, agent)]
+
+let unlisten: () => void = () => {}
+
+beforeEach(async () => {
+  vi.useFakeTimers()
+  useChat.setState({ conversations: {}, runs: {}, statuses: {} })
+  fake.agents.status.claude = { installed: true, loggedIn: true }
+  unlisten = await events.listen('chat-delta', (d) => useChat.getState().apply(d))
+})
+afterEach(() => {
+  unlisten()
+  vi.useRealTimers()
+})
+
+describe('chat store', () => {
+  test('a reply streams into the pending bubble, then lands as a saved message', async () => {
+    await useChat.getState().open(ws().id, 'claude')
+    const sending = useChat.getState().send(ws().id, 'claude', 'What is here?', context())
+    expect(conversation().pending).toMatchObject({ runId: '' })
+    await sending
+    await vi.advanceTimersByTimeAsync(fake.agents.stepMs * 3)
+    expect(conversation().pending?.activity).toEqual(['read tabs/getting-started.md'])
+    expect(conversation().pending?.text).not.toBe('')
+    await vi.runAllTimersAsync()
+    const [user, reply] = conversation().entries
+    expect(user).toMatchObject({ kind: 'message', message: { role: 'user', text: 'What is here?' } })
+    expect(reply).toMatchObject({ kind: 'message', message: { role: 'assistant' } })
+    expect(conversation().pending).toBeNull()
+    expect(useChat.getState().runs).toEqual({})
+  })
+
+  test('a second send while a reply streams is ignored, and Stop ends it', async () => {
+    await useChat.getState().send(ws().id, 'claude', 'FAKE_SLOW', context())
+    await useChat.getState().send(ws().id, 'claude', 'again', context())
+    expect(fake.agents.sent.at(-1)?.text).toBe('FAKE_SLOW')
+    useChat.getState().stop(ws().id, 'claude')
+    await vi.runAllTimersAsync()
+    expect(conversation().pending).toBeNull()
+    expect(conversation().entries.at(-1)).toMatchObject({ message: { stopped: true } })
+  })
+
+  test('Stop before the core names the run still stops it', async () => {
+    const sending = useChat.getState().send(ws().id, 'claude', 'FAKE_SLOW', context())
+    expect(conversation().pending).toMatchObject({ runId: '' })
+    useChat.getState().stop(ws().id, 'claude')
+    await sending
+    await vi.runAllTimersAsync()
+    expect(conversation().pending).toBeNull()
+    expect(conversation().entries.at(-1)).toMatchObject({ message: { stopped: true } })
+  })
+
+  test('a refused send shows the core error as an agent message', async () => {
+    fake.agents.status.claude = { installed: false }
+    await useChat.getState().send(ws().id, 'claude', 'hi', context())
+    expect(conversation().pending).toBeNull()
+    expect(conversation().entries.at(-1)).toMatchObject({
+      message: { role: 'assistant', error: expect.stringContaining('npm i -g @anthropic-ai/claude-code') },
+    })
+  })
+
+  test('opening checks the agent once and says how to log in', async () => {
+    fake.agents.status.codex = { installed: true, loggedIn: false }
+    const check = vi.spyOn(fake, 'agentCheck')
+    await useChat.getState().open(ws().id, 'codex')
+    await useChat.getState().open(ws().id, 'codex')
+    expect(check).toHaveBeenCalledTimes(1)
+    expect(conversation('codex').entries).toEqual([
+      expect.objectContaining({ message: expect.objectContaining({ error: expect.stringContaining('codex login') }) }),
+    ])
+    fake.agents.status.codex = { installed: true, loggedIn: true }
+  })
+
+  test('events that beat the run id are held, then applied', () => {
+    const key = conversationKey('w', 'claude')
+    useChat.setState({
+      conversations: { [key]: { entries: [], pending: { runId: 'r9', text: '', activity: [] }, loaded: true } },
+    })
+    const delta = { runId: 'r9', workspaceId: 'w', agent: 'claude', kind: 'text', text: 'early' } as const
+    useChat.getState().apply(delta)
+    expect(useChat.getState().conversations[key].pending?.text).toBe('')
+    useChat.setState({ runs: { r9: key } })
+    useChat.getState().apply(delta)
+    expect(useChat.getState().conversations[key].pending?.text).toBe('early')
+  })
+
+  test('notes are added as system lines', () => {
+    useChat.getState().note('w', 'codex', 'Switched to Codex. Same inkboard, separate conversation.')
+    expect(useChat.getState().conversations[conversationKey('w', 'codex')].entries).toEqual([
+      { kind: 'system', id: expect.any(String), text: 'Switched to Codex. Same inkboard, separate conversation.' },
+    ])
+  })
+})

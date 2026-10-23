@@ -17,14 +17,15 @@ done
 mkdir -p .inkboard
 echo $$ > .inkboard/fake-pid
 printf '%s\n' "$@" > .inkboard/fake-argv.txt
-env | grep -E '^(VITE_|INKBOARD_)' > .inkboard/fake-env.txt
+env | grep -E '^(VITE_|INKBOARD_|GITHUB_TOKEN)' > .inkboard/fake-env.txt
 case "$prompt" in
   *FAKE_AUTH*)
     echo "Invalid API key · Please run /login" >&2
     exit 1 ;;
   *FAKE_SLOW*)
+    trap 'echo "interrupted" >&2; touch .inkboard/fake-interrupted; exit 130' INT
+    touch .inkboard/fake-ready
     head -n 1 "$fixture"
-    trap 'echo "interrupted" >&2; exit 130' INT
     while :; do sleep 1; done ;;
   *FAKE_STUBBORN*)
     head -n 1 "$fixture"

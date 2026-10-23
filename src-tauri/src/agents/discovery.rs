@@ -9,6 +9,8 @@ use crate::paths;
 
 const LOGIN_SHELL: &str = "/bin/zsh";
 const PROBE_POLL: Duration = Duration::from_millis(20);
+/// How long to wait for a probe's stdout to close after the command exited.
+const PROBE_DRAIN: Duration = Duration::from_millis(500);
 /// A login shell that hangs on a prompt or a slow rc file must not hold up the first message.
 const LOGIN_PATH_TIMEOUT: Duration = Duration::from_secs(5);
 const FALLBACK_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
@@ -94,10 +96,11 @@ pub fn probe(mut command: Command, timeout: Duration) -> Option<(bool, String)> 
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     let mut child = command.spawn().ok()?;
     let mut stdout = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
         let mut out = String::new();
         let _ = stdout.read_to_string(&mut out);
-        out
+        let _ = tx.send(out);
     });
     let started = Instant::now();
     let status = loop {
@@ -111,7 +114,9 @@ pub fn probe(mut command: Command, timeout: Duration) -> Option<(bool, String)> 
             }
         }
     };
-    let out = reader.join().unwrap_or_default();
+    // A background job the command started may keep stdout open after it exits; its output so far
+    // is not worth waiting for.
+    let out = rx.recv_timeout(PROBE_DRAIN).unwrap_or_default();
     status.map(|s| (s.success(), out))
 }
 
@@ -164,6 +169,15 @@ mod tests {
         let slow = script(dir.path(), "slow", "exec sleep 30");
         let started = Instant::now();
         assert_eq!(probe(Command::new(slow), Duration::from_millis(200)), None);
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn probe_returns_when_a_background_job_keeps_stdout_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let leaky = script(dir.path(), "leaky", "echo /usr/bin; (sleep 30 &)");
+        let started = Instant::now();
+        assert!(probe(Command::new(leaky), Duration::from_secs(5)).is_some_and(|(ok, _)| ok));
         assert!(started.elapsed() < Duration::from_secs(5));
     }
 }

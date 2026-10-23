@@ -10,33 +10,39 @@ Inkboard does not ship a model. It drives the **Claude Code** and **Codex** CLIs
 ## 1. Agent driver abstraction (`agents/mod.rs`)
 
 ```rust
-#[async_trait]
 pub trait AgentDriver: Send + Sync {
-    fn id(&self) -> AgentId;                         // Claude | Codex
-    async fn check(&self) -> AgentStatus;            // installed? version? logged in?
-    fn command(&self, run: &RunRequest) -> Command;  // argv only, no shell
-    fn parse_line(&self, line: &str) -> Vec<StreamEvent>;  // JSONL -> events
-    fn session_from(&self, ev: &StreamEvent) -> Option<String>;
+    fn id(&self) -> AgentId;                                    // Claude | Codex
+    fn args(&self, run: &RunRequest) -> Vec<String>;            // argv only, no shell
+    fn env(&self, run: &RunRequest) -> Vec<(String, String)>;   // extra child env (Codex MCP token)
+    fn parse_line(&self, line: &str, workspace: &str) -> Vec<StreamEvent>;  // JSONL -> events
+    fn login_args(&self) -> Vec<String>;                        // prints the login state
+    fn logged_in(&self, success: bool, stdout: &str) -> Option<bool>;
 }
 
 pub enum StreamEvent {
+    TextStart,                  // a new text block; set apart from earlier text by a blank line
     TextDelta(String),
-    ToolUse { name: String, summary: String },
+    ToolUse { summary: String },
+    Session(String),            // the session or thread id, as soon as the CLI reports it
     Final { text: String, session_id: Option<String> },
     Error { message: String },
 }
 ```
 
+The runner (`agents/run.rs`) is plain threads: one reads stdout, one keeps the stderr tail, and a watchdog enforces the timeout. `agent_check` (installed, version, logged in) lives in `core/agents.rs` and uses the driver's `login_args`.
+
 ### Run lifecycle
 
 1. `agent_send` builds the prompt (§4), resolves the driver, and spawns the child with:
    - `cwd = workspace`
-   - environment inherited from the user's login shell. A Tauri app launched from Finder has a minimal `PATH`, so `sidecars.rs` resolves the user's login-shell `PATH` once by running `/bin/zsh -lic 'echo $PATH'` at startup and caches it.
-   - a new process group, so Stop can kill the whole tree.
+   - `PATH` from the user's login shell. A Tauri app launched from Finder has a minimal `PATH`, so `agents/discovery.rs` resolves the user's login-shell `PATH` once by running `/bin/zsh -lic 'echo $PATH'` on the first agent call and caches it. The probe has a 5 s deadline, and a background job left by the shell profile does not hold it up.
+   - an allowlisted environment, not the app's: `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, `LANG`, `TERM`, `TZ`, `LC_*`, `XDG_*`, the proxy and CA variables, the provider's own `ANTHROPIC_*`, `CLAUDE_*`, `OPENAI_*`, `CODEX_*`, and `AWS_PROFILE`/`AWS_REGION`/`GOOGLE_CLOUD_PROJECT` for cloud-hosted models (`PASSED_ENV` in `agents/run.rs`). Everything else stays out: `VITE_*` build keys such as the tldraw license, `INKBOARD_*`, and other tools' tokens. The driver adds back only what the agent needs. `agent_check` starts the CLI the same way.
+   - a new process group, so Stop can kill the whole tree. When the CLI exits, whatever is left in its group is killed, so a background job cannot outlive the run or keep its output pipe open.
 2. A reader task reads stdout line by line, parses events, and emits `chat-delta`. stderr is captured to the log, and its last 20 lines are shown in an error bubble.
 3. On `Final`, the session id is stored in `.inkboard/sessions.json` and both messages are appended to `.inkboard/chat/<agent>.jsonl`.
-4. **Stop** sends `SIGINT` to the process group, then `SIGKILL` after 3 s.
-5. **Timeout:** 15 minutes per run (configurable later). One run per workspace at a time; the composer is disabled while a run is active.
+4. **Stop** sends `SIGINT` to the process group, then `SIGKILL` after 3 s. A Stop clicked before `agent_send` returns the run id is kept and sent once the id arrives.
+5. **Timeout:** 15 minutes per run (configurable later). One run per workspace at a time: while a run is active the composer still takes typing, but Enter does not send and the send button is Stop.
+6. Before each run the core makes sure `AGENTS.md` and `CLAUDE.md` exist in the inkboard (§8). The system prompt is written to `<app support>/run/system-<runId>.md` and removed when the run ends.
 
 ### Locating the binaries
 
@@ -56,6 +62,7 @@ claude -p "<prompt>"
   --setting-sources project,local             # keep the user's global hooks and settings out
   --allowedTools "Read" "Glob" "Grep" "Edit" "Write" "mcp__inkboard__*"
   [--allowedTools "Bash"]                     # only if Settings → allow agent shell
+  [--disallowedTools "Bash"]                  # otherwise; a deny beats an allow in the folder's .claude/settings.json
   --append-system-prompt-file <app-data>/run/system-claude.md
 ```
 
@@ -248,7 +255,7 @@ Drawing on the Inkboard canvas
 
 ## 8. Workspace `AGENTS.md` template (`resources/templates/AGENTS.md`)
 
-This file is written when an inkboard is created. Users may edit it, and the app never overwrites a modified copy (it compares against the stored template hash).
+This file is written when an inkboard is created (and before a chat run if it is missing). Users may edit it, and the app never overwrites a modified copy: it rewrites the file only when its sha256 still matches the one stored in `.inkboard/agents-md.sha256`.
 
 ```markdown
 # Inkboard: {{name}}
@@ -284,3 +291,9 @@ Use the `inkboard` MCP tools — never write files to change the board.
 - **Context chips** read from editor state: the active tab and the selected shape count and type.
 - **Suggestions:** two static prompts per context. Prompts that need drawing are hidden when `mcpCanvasTools` is off, and video prompts when `youtubeImport` is off. With a selection: "Explain this", "Make a diagram from this". With video context: "Summarize the video", "What did the video say about …". Otherwise: "Make a mind map of my notes", "Turn this tab into a study sheet".
 - **History** loads the last 200 messages from JSONL when the inkboard opens.
+- **Selection context:** each selected shape is sent with its id, type and text (a sheet's text from its document, others from tldraw's `getText`). The prompt clips each text to 300 characters and lists at most 20 items.
+- **Phase 3:** the MCP server arrives in Phase 4, so `mcpCanvasTools` prompts stay hidden (`MCP_SERVER_AVAILABLE` in `ChatPanel.tsx`) and agents run without MCP config.
+- **Errors** (CLI missing, not logged in, timeout, crash) end the run with an agent message whose text is the fix; the last 20 stderr lines sit under it in a closed "Details".
+- **New inkboards** start with the Settings default agent; the picker changes the inkboard's `agent` in `workspace.json`.
+- **Idle motion:** the empty state and the reopen robot stay still (no bob loop); only the typing dots move, and only while a reply streams.
+- **E2E fake:** the browser E2E runs against the fake core, whose pretend agents live in `src/ipc/fake/fakeAgents.ts` (message keywords `FAKE_SLOW`, `FAKE_AUTH`). Integration test 3 runs the real runner against the shell fakes in `src-tauri/tests/bin/`, which replay the recorded JSONL fixtures.

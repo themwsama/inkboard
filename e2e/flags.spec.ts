@@ -91,3 +91,31 @@ test('@flags dropped files are linked only when fileImport is on, and the core r
   })
   expect(refused).toBe('feature_disabled')
 })
+
+test('@flags chat exists only when its flag is on, and the core refuses agents otherwise', async ({
+  app,
+  page,
+  flagState,
+}) => {
+  await app.open()
+  await app.ready()
+  const isOn = featuresOf(flagState).chat
+  await expect(page.getByTestId('chat-panel')).toHaveCount(isOn ? 1 : 0)
+  await page.keyboard.press('Meta+j')
+  await expect(page.getByRole('button', { name: 'Open chat (⌘J)' })).toHaveCount(isOn ? 1 : 0)
+  await page.getByTestId('open-settings').click()
+  await page.getByTestId('settings-general').click()
+  const settings = page.getByRole('dialog')
+  await expect(settings.getByRole('radiogroup', { name: 'Agent' })).toHaveCount(isOn ? 1 : 0)
+  await expect(settings.getByText('Allow agents to run shell commands')).toHaveCount(isOn ? 1 : 0)
+  if (isOn) return
+  const refused = await app.fake((f) => {
+    const ws = f.workspaceByName('Welcome')!.manifest.id
+    return f.agentSend(ws, 'claude', 'hi', { tabId: null, selection: [] }).then(
+      () => 'ok',
+      (e: { code: string }) => e.code,
+    )
+  })
+  expect(refused).toBe('feature_disabled')
+  expect(await app.fake((f) => [f.agents.running, f.agents.sent.length])).toEqual([0, 0])
+})

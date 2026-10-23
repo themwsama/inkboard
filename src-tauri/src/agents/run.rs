@@ -1,7 +1,8 @@
 //! One agent run (05 §1): a child process in its own process group, a reader thread that turns its
 //! JSONL into deltas, a watchdog for the timeout, and Stop (SIGINT to the group, SIGKILL 3 s later).
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader};
+use std::ffi::OsString;
+use std::io::{BufRead, BufReader, Read};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -15,9 +16,37 @@ use super::{AgentDriver, AgentId, RunRequest, StreamEvent};
 use crate::error::{AppError, AppResult};
 
 const STDERR_LINES: usize = 20;
-/// Environment variables a child never inherits: build secrets (`VITE_*`, e.g. the tldraw key) and
-/// Inkboard's own settings. The driver adds back only what the agent needs.
-const PRIVATE_ENV_PREFIXES: [&str; 2] = ["VITE_", "INKBOARD_"];
+/// The only environment an agent CLI gets: the user's identity, locale, temp dir and network setup,
+/// plus each provider's own settings. Everything else (build secrets such as `VITE_*`, Inkboard's
+/// `INKBOARD_*`, tokens of other tools) stays out. The driver adds back only what the agent needs.
+const PASSED_ENV: [&str; 25] = [
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TMPDIR",
+    "LANG",
+    "TERM",
+    "TZ",
+    "__CF_USER_TEXT_ENCODING",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "ALL_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "all_proxy",
+    "NODE_EXTRA_CA_CERTS",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "AWS_PROFILE",
+    "AWS_REGION",
+    "AWS_DEFAULT_REGION",
+    "GOOGLE_CLOUD_PROJECT",
+    "CLOUD_ML_REGION",
+];
+const PASSED_ENV_PREFIXES: [&str; 6] = ["LC_", "XDG_", "ANTHROPIC_", "CLAUDE_", "OPENAI_", "CODEX_"];
 const AUTH_HINTS: [&str; 6] =
     ["not logged in", "/login", "codex login", "invalid api key", "unauthorized", "authentication"];
 /// How long to wait for the last stderr lines after the child exits.
@@ -221,8 +250,22 @@ pub fn start(
     Ok(RunHandle { pid, stopped, finished, kill_grace: config.kill_grace })
 }
 
-fn spawn(binary: &Path, env: &AgentEnv, driver: &dyn AgentDriver, request: &RunRequest) -> AppResult<Child> {
+fn is_passed(key: &str) -> bool {
+    PASSED_ENV.contains(&key) || PASSED_ENV_PREFIXES.iter().any(|p| key.starts_with(p))
+}
+
+/// An agent CLI command (no shell) with the login `PATH` and only the environment in `PASSED_ENV`.
+/// Runs and `agent_check` both start the CLI this way.
+pub fn agent_command(binary: &Path, env: &AgentEnv) -> Command {
+    let passed: Vec<(OsString, OsString)> =
+        std::env::vars_os().filter(|(key, _)| key.to_str().is_some_and(is_passed)).collect();
     let mut command = Command::new(binary);
+    command.env_clear().envs(passed).env("PATH", env.child_path(binary));
+    command
+}
+
+fn spawn(binary: &Path, env: &AgentEnv, driver: &dyn AgentDriver, request: &RunRequest) -> AppResult<Child> {
+    let mut command = agent_command(binary, env);
     command
         .args(driver.args(request))
         .current_dir(&request.workspace)
@@ -231,17 +274,42 @@ fn spawn(binary: &Path, env: &AgentEnv, driver: &dyn AgentDriver, request: &RunR
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0)
-        .env("PATH", env.child_path(binary));
-    for (key, _) in std::env::vars_os() {
-        let key = key.to_string_lossy();
-        if PRIVATE_ENV_PREFIXES.iter().any(|p| key.starts_with(p)) {
-            command.env_remove(key.as_ref());
-        }
-    }
-    command.envs(driver.env(request));
+        .envs(driver.env(request));
     command.spawn().map_err(|e| {
         AppError::new("agent_spawn", format!("{} couldn't start", driver.id().label())).with_detail(e.to_string())
     })
+}
+
+/// Lines of a pipe until it closes. Bytes that are not UTF-8 are replaced, never the end of reading,
+/// so the pipe keeps draining and the child cannot block on a full pipe.
+fn lossy_lines(pipe: impl Read) -> impl Iterator<Item = String> {
+    let mut reader = BufReader::new(pipe);
+    std::iter::from_fn(move || {
+        let mut line = Vec::new();
+        match reader.read_until(b'\n', &mut line) {
+            Ok(0) | Err(_) => None,
+            Ok(_) => {
+                while line.last().is_some_and(|b| *b == b'\n' || *b == b'\r') {
+                    line.pop();
+                }
+                Some(String::from_utf8_lossy(&line).into_owned())
+            }
+        }
+    })
+}
+
+/// Waits for the CLI on its own thread. When it exits, whatever it left in its process group is
+/// killed: that ends background jobs, and with them any pipe they held, so reading always ends.
+fn wait_and_clean(mut child: Child, finished: Arc<AtomicBool>) -> mpsc::Receiver<Option<i32>> {
+    let (tx, rx) = mpsc::channel();
+    let pid = child.id() as i32;
+    std::thread::spawn(move || {
+        let code = child.wait().ok().and_then(|s| s.code());
+        signal_group(pid, libc::SIGKILL);
+        finished.store(true, Ordering::SeqCst);
+        let _ = tx.send(code);
+    });
+    rx
 }
 
 type StderrTail = Arc<Mutex<VecDeque<String>>>;
@@ -254,7 +322,7 @@ fn collect_stderr(child: &mut Child) -> (StderrTail, mpsc::Receiver<()>) {
         let tail = tail.clone();
         std::thread::spawn(move || {
             let _done = done_tx;
-            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            for line in lossy_lines(stderr) {
                 tracing::info!(target: "agent", "{line}");
                 if let Ok(mut tail) = tail.lock() {
                     if tail.len() == STDERR_LINES {
@@ -283,21 +351,18 @@ struct Reader {
 impl Reader {
     fn read(self, mut child: Child, mut on_delta: OnDelta) -> RunResult {
         let mut reply = Reply::default();
-        if let Some(stdout) = child.stdout.take() {
-            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                for event in self.driver.parse_line(&line, &self.workspace) {
-                    if let Some(delta) = reply.apply(event) {
-                        on_delta(delta);
-                    }
+        let stdout = child.stdout.take();
+        let exited = wait_and_clean(child, self.finished.clone());
+        for line in stdout.into_iter().flat_map(lossy_lines) {
+            for event in self.driver.parse_line(&line, &self.workspace) {
+                if let Some(delta) = reply.apply(event) {
+                    on_delta(delta);
                 }
             }
         }
-        let status = child.wait();
-        self.finished.store(true, Ordering::SeqCst);
-        // The stderr reader ends when the child's stderr closes; a grandchild holding it open only
-        // delays the result by the drain time.
+        let code = exited.recv().ok().flatten();
+        // The stderr reader ends when the child's stderr closes, at the latest when its group is killed.
         let _ = self.stderr_done.recv_timeout(STDERR_DRAIN);
-        let code = status.ok().and_then(|s| s.code());
         self.finish(reply, code, &mut on_delta)
     }
 
@@ -349,6 +414,25 @@ mod tests {
         let mut reply = Reply::default();
         let deltas = events.into_iter().filter_map(|e| reply.apply(e)).collect();
         (reply, deltas)
+    }
+
+    #[test]
+    fn only_the_agents_own_environment_is_passed() {
+        for key in ["HOME", "LANG", "LC_ALL", "ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR", "OPENAI_API_KEY", "CODEX_HOME"]
+        {
+            assert!(is_passed(key), "{key}");
+        }
+        for key in
+            ["VITE_TLDRAW_LICENSE_KEY", "INKBOARD_MCP_TOKEN", "INKBOARD_ROOT", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY"]
+        {
+            assert!(!is_passed(key), "{key}");
+        }
+    }
+
+    #[test]
+    fn lines_with_bad_bytes_are_kept_and_reading_goes_on() {
+        let input: &[u8] = b"one\r\n\xff\xfe two\nthree";
+        assert_eq!(lossy_lines(input).collect::<Vec<_>>(), ["one", "\u{fffd}\u{fffd} two", "three"]);
     }
 
     #[test]

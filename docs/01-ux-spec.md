@@ -297,7 +297,7 @@ A modal with three sections: General, Board, Keyboard.
    - Root folder (text field plus a Choose… folder picker).
    - "Open last inkboard on launch".
    - Default agent (shown only when `chat` is on).
-   - Agent permissions toggle "Allow agents to run shell commands" (off by default; see [05](05-agents-and-mcp.md)).
+   - Agent permissions toggle "Allow agents to run shell commands" (off by default, shown only when `chat` is on; see [05](05-agents-and-mcp.md)).
    - **Features:** one toggle per feature flag ([09 §4](09-testing.md)): Chat with agents, Agents draw on the canvas, YouTube import, Speech-to-text fallback, File import, Search, Export. A changed toggle shows "Restart Inkboard to apply". Dependent toggles are disabled while their parent is off.
 2. **Board**
    - Background color: 5 presets from the design system.
@@ -340,7 +340,7 @@ Menu items of a feature that is off are removed, and their shortcuts do nothing:
 
 ### 15.1 First-launch tour
 
-Five coach marks, shown once on first launch and replayable from Help → Show tour. Each mark rings its target, and a bubble beside it shows "*n* of 5", a title, one or two sentences, **Skip tour**, **Back** (from the second mark on) and **Next** (**Done** on the last mark). Escape, Skip tour and Done all end the tour.
+Five coach marks (six with `chat` on), shown once on first launch and replayable from Help → Show tour. Each mark rings its target, and a bubble beside it shows "*n* of 5" (or "of 6"), a title, one or two sentences, **Skip tour**, **Back** (from the second mark on) and **Next** (**Done** on the last mark). Escape, Skip tour and Done all end the tour.
 
 | # | Points at | Title | Says |
 |---|---|---|---|
@@ -348,7 +348,8 @@ Five coach marks, shown once on first launch and replayable from Help → Show t
 | 2 | The first sheet | Type on a lined sheet | Click a line and type; `# `, `- `, `[] ` at line start; text flows onto the next sheet; the sheet key adds one |
 | 3 | Tab strip | Tabs | Each tab is its own canvas; double-click renames, right-click for more; ⌘T and ⌘1–9 |
 | 4 | Inkboard switcher | Inkboards | An inkboard is a folder of tabs in the notes folder; ⌘O |
-| 5 | Settings button | Settings | Board colors, tool keys and features live there (⌘,); the tour replays from Help |
+| 5 | Chat panel header (or the robot while chat is hidden); only with `chat` on | Ask an agent | Claude Code or Codex answer about this inkboard from its tabs; ⌘J hides or shows the chat |
+| 5 or 6 | Settings button | Settings | Board colors, tool keys and features live there (⌘,); the tour replays from Help |
 
 - Ending the tour in any way saves `tourSeen: true` in `settings.json`, so it does not start again. Show tour replays it without changing the setting.
 - The tour waits for the root folder: while the "Choose a notes folder" dialog is up, it does not start.
