@@ -40,7 +40,9 @@ The runner (`agents/run.rs`) is plain threads: one reads stdout, one keeps the s
    - a new process group, so Stop can kill the whole tree. When the CLI exits, whatever is left in its group is killed, so a background job cannot outlive the run or keep its output pipe open.
 2. A reader task reads stdout line by line, parses events, and emits `chat-delta`. stderr is captured to the log, and its last 20 lines are shown in an error bubble.
 3. On `Final`, the session id is stored in `.inkboard/sessions.json` and both messages are appended to `.inkboard/chat/<agent>.jsonl`.
-4. **Stop** sends `SIGINT` to the process group, then `SIGKILL` after 3 s. A Stop clicked before `agent_send` returns the run id is kept and sent once the id arrives.
+   - **Lost session:** a resumed run that fails without the CLI ever confirming the session (no Claude `system/init`, no Codex `thread.started`) and not for a login reason means the CLI no longer knows it (deleted after 30 days, or made on another Mac). The same message is sent once more in a new session under the same run id, and the new session replaces the stored one only once the CLI reports it. A failure after the session was confirmed (overloaded API, rate limit, network) keeps the session and shows the error bubble.
+4. **Stop** sends `SIGINT` to the process group, then `SIGKILL` after 3 s. A Stop clicked before `agent_send` returns the run id is kept and sent once the id arrives. A Stop that lands between a lost-session failure and its retry ends the run instead of starting the retry.
+   - **Quit** stops every run the same way (no retry starts), sends `SIGKILL` after 300 ms, then waits up to about 2 s for each run to save its messages before the app exits.
 5. **Timeout:** 15 minutes per run (configurable later). One run per workspace at a time: while a run is active the composer still takes typing, but Enter does not send and the send button is Stop.
 6. Before each run the core makes sure `AGENTS.md` and `CLAUDE.md` exist in the inkboard (§8). The system prompt is written to `<app support>/run/system-<runId>.md` and removed when the run ends.
 
