@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fake Claude Code for integration test 3 (09 §2): replays the A1 fixture. Words in the prompt pick
 # other behavior: FAKE_AUTH fails like a logged-out CLI, FAKE_SLOW waits until SIGINT, FAKE_STUBBORN
-# ignores SIGINT so only SIGKILL ends it.
+# ignores SIGINT so only SIGKILL ends it, FAKE_STALE knows no session so it rejects any --resume.
 here=$(cd "$(dirname "$0")" && pwd)
 fixture="$here/../fixtures/claude-stream.jsonl"
 case "$1" in
@@ -9,9 +9,11 @@ case "$1" in
   auth) echo '{"loggedIn": true, "authMethod": "fake"}'; exit 0 ;;
 esac
 prompt=""
+resume=""
 prev=""
 for arg in "$@"; do
   [ "$prev" = "-p" ] && prompt=$arg
+  [ "$prev" = "--resume" ] && resume=$arg
   prev=$arg
 done
 mkdir -p .inkboard
@@ -19,6 +21,11 @@ echo $$ > .inkboard/fake-pid
 printf '%s\n' "$@" > .inkboard/fake-argv.txt
 env | grep -E '^(VITE_|INKBOARD_|GITHUB_TOKEN)' > .inkboard/fake-env.txt
 case "$prompt" in
+  *FAKE_STALE*)
+    if [ -n "$resume" ]; then
+      echo "No conversation found with session ID: $resume" >&2
+      exit 1
+    fi ;;
   *FAKE_AUTH*)
     echo "Invalid API key · Please run /login" >&2
     exit 1 ;;

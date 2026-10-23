@@ -8,11 +8,18 @@ case "$1" in
   login) echo "Logged in using ChatGPT"; exit 0 ;;
 esac
 for arg in "$@"; do prompt=$arg; done
+resume=""
+[ "$2" = "resume" ] && resume=$3
 mkdir -p .inkboard
 echo $$ > .inkboard/fake-pid
 printf '%s\n' "$@" > .inkboard/fake-argv.txt
 env | grep -E '^(VITE_|INKBOARD_)' > .inkboard/fake-env.txt
 case "$prompt" in
+  *FAKE_STALE*)
+    if [ -n "$resume" ]; then
+      echo "{\"type\":\"error\",\"message\":\"no rollout found for thread id $resume\"}"
+      exit 1
+    fi ;;
   *FAKE_AUTH*)
     echo '{"type":"error","message":"Not logged in. Run `codex login`."}'
     exit 1 ;;

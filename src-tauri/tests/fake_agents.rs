@@ -18,6 +18,8 @@ use serde_json::{json, Value};
 
 const RUN_DEADLINE: Duration = Duration::from_secs(10);
 const SESSION: &str = "00000000-0000-4000-8000-000000000001";
+/// A session this machine's CLI does not know (cleaned up, or made on another Mac).
+const STALE: &str = "11111111-1111-4111-8111-111111111111";
 
 #[derive(Default)]
 struct RecordingSink(Mutex<Vec<(String, Value)>>);
@@ -98,6 +100,11 @@ impl Fixture {
 
     fn file(&self, rel: &str) -> String {
         std::fs::read_to_string(self.folder.join(rel)).unwrap_or_default()
+    }
+
+    fn store_session(&self, agent: &str, id: &str) {
+        std::fs::create_dir_all(self.folder.join(".inkboard")).unwrap();
+        std::fs::write(self.folder.join(".inkboard/sessions.json"), json!({ agent: id }).to_string()).unwrap();
     }
 
     /// Waits until the fake agent created `rel` (for example once its SIGINT trap is set).
@@ -251,6 +258,56 @@ fn a_logged_out_agent_says_how_to_log_in(#[case] agent: &str, #[case] copy: &str
     assert_eq!(end["message"]["error"], copy);
     // The session id seen before the failure is kept only when the run produced one.
     assert!(!f.file(".inkboard/sessions.json").contains(agent));
+}
+
+#[rstest]
+#[case("claude")]
+#[case("codex")]
+fn a_session_the_cli_lost_is_forgotten_and_the_message_sent_again(#[case] agent: &str) {
+    let f = Fixture::new(FeatureSet::all_on());
+    f.store_session(agent, STALE);
+    let run = f.send(agent, "FAKE_STALE hello");
+    let end = f.end(&run);
+    assert_eq!(end["kind"], "done", "{end}");
+    assert!(f.of_kind(&run, "text", "text").concat().ends_with("done"));
+    let argv = f.file(".inkboard/fake-argv.txt");
+    assert!(!argv.contains(STALE), "the answer came from a new session: {argv}");
+    if agent == "codex" {
+        assert!(argv.contains("[instructions]"), "a new Codex thread gets the system prompt again");
+    }
+    let sessions = f.file(".inkboard/sessions.json");
+    assert!(sessions.contains(SESSION) && !sessions.contains(STALE), "{sessions}");
+    let history = f.core.agent_history(&f.ws, agent).unwrap();
+    assert_eq!(history.len(), 2, "the message is saved once");
+    assert_eq!(history[0].text, "FAKE_STALE hello");
+    assert_eq!(history[1].error, None);
+
+    let again = f.send(agent, "More");
+    assert_eq!(f.end(&again)["kind"], "done");
+    assert!(f.file(".inkboard/fake-argv.txt").contains(SESSION), "later messages resume the new session");
+}
+
+#[test]
+fn a_logged_out_agent_keeps_its_session() {
+    let f = Fixture::new(FeatureSet::all_on());
+    f.store_session("claude", STALE);
+    let run = f.send("claude", "FAKE_AUTH");
+    assert_eq!(f.end(&run)["kind"], "error");
+    assert!(f.file(".inkboard/sessions.json").contains(STALE));
+    assert_eq!(f.core.agent_history(&f.ws, "claude").unwrap().len(), 2);
+}
+
+#[test]
+fn quitting_mid_reply_saves_the_message_and_the_partial_reply() {
+    let f = Fixture::new(FeatureSet::all_on());
+    f.send("claude", "FAKE_STUBBORN");
+    let pid = f.agent_pid();
+    f.core.agent_shutdown();
+    let history = f.core.agent_history(&f.ws, "claude").unwrap();
+    assert_eq!(history.len(), 2, "saved before shutdown returns");
+    assert_eq!(history[0].text, "FAKE_STUBBORN");
+    assert!(history[1].stopped);
+    assert!(group_gone(pid));
 }
 
 #[test]

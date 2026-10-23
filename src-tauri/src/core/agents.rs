@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -23,6 +23,9 @@ use crate::workspace::templates;
 const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long quitting waits between SIGINT and SIGKILL for a run still going.
 const QUIT_GRACE: Duration = Duration::from_millis(300);
+/// How long quitting then waits for killed runs to save their messages.
+const QUIT_SAVE: Duration = Duration::from_millis(1700);
+const QUIT_POLL: Duration = Duration::from_millis(20);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,7 +74,17 @@ fn short_id(prefix: &str) -> String {
     format!("{prefix}_{}", &uuid::Uuid::new_v4().simple().to_string()[..12])
 }
 
+/// A resumed run started again without its session, for when the CLI no longer knows that session.
+#[derive(Clone)]
+struct Retry {
+    binary: PathBuf,
+    env: AgentEnv,
+    config: RunConfig,
+    request: RunRequest,
+}
+
 /// Where a run's results go when it ends.
+#[derive(Clone)]
 struct RunEnd {
     run_id: String,
     workspace_id: String,
@@ -81,6 +94,7 @@ struct RunEnd {
     system_file: PathBuf,
     sink: Arc<dyn EventSink>,
     runs: Arc<Mutex<HashMap<String, ActiveRun>>>,
+    retry: Option<Retry>,
 }
 
 impl RunEnd {
@@ -94,7 +108,58 @@ impl RunEnd {
         payload
     }
 
-    fn finish(self, result: RunResult) {
+    fn deltas(&self) -> run::OnDelta {
+        let sink = self.sink.clone();
+        let base = self.event("", json!({}));
+        Box::new(move |delta| {
+            let mut payload = base.clone();
+            let (kind, field, value) = match delta {
+                Delta::Text(text) => ("text", "text", text),
+                Delta::Tool(line) => ("tool", "line", line),
+            };
+            payload["kind"] = json!(kind);
+            payload[field] = json!(value);
+            sink.emit("chat-delta", payload);
+        })
+    }
+
+    /// A resumed run that failed before replying, for a reason other than login, could not resume:
+    /// the session is gone (deleted by the CLI, or made on another Mac).
+    fn lost_session(&self, result: &RunResult) -> bool {
+        result.outcome == Outcome::Failed
+            && result.reply.trim().is_empty()
+            && result.activity.is_empty()
+            && result.error != Some(self.agent.login_message())
+    }
+
+    /// Forgets the session and sends the same message again in a new one, under the same run id.
+    fn restart(&self, retry: Retry) -> AppResult<()> {
+        if let Err(err) = history::clear_session(&self.folder, self.agent) {
+            tracing::error!(error = %err, "could not forget the agent session");
+        }
+        tracing::warn!(run = %self.run_id, agent = self.agent.key(), "the session could not be resumed; starting a new one");
+        let next = RunEnd { retry: None, ..self.clone() };
+        let mut runs = self.runs.lock().map_err(|_| state_error())?;
+        let handle = run::start(
+            &retry.binary,
+            &retry.env,
+            driver(self.agent),
+            &retry.request,
+            retry.config,
+            next.deltas(),
+            Box::new(|r| next.finish(r)),
+        )?;
+        runs.insert(self.run_id.clone(), ActiveRun { workspace_id: self.workspace_id.clone(), handle });
+        Ok(())
+    }
+
+    fn finish(mut self, result: RunResult) {
+        if let Some(retry) = self.retry.take().filter(|_| self.lost_session(&result)) {
+            match self.restart(retry) {
+                Ok(()) => return,
+                Err(err) => tracing::error!(error = %err, "could not start the agent again"),
+            }
+        }
         if let Some(session) = &result.session {
             if let Err(err) = history::save_session(&self.folder, self.agent, session) {
                 tracing::error!(error = %err, "could not store the agent session");
@@ -185,9 +250,19 @@ impl Core {
         runs.values().for_each(|r| r.handle.stop());
         drop(runs);
         std::thread::sleep(QUIT_GRACE);
-        if let Ok(runs) = self.agents.runs.lock() {
+        // Each run leaves the map once its messages are saved; killing on every pass also ends a
+        // run that restarted meanwhile.
+        let deadline = Instant::now() + QUIT_SAVE;
+        while Instant::now() < deadline {
+            let Ok(runs) = self.agents.runs.lock() else { return };
+            if runs.is_empty() {
+                return;
+            }
             runs.values().for_each(|r| r.handle.kill());
+            drop(runs);
+            std::thread::sleep(QUIT_POLL);
         }
+        tracing::warn!("quit before every agent run saved its messages");
     }
 
     pub fn agent_send(
@@ -210,7 +285,8 @@ impl Core {
             tracing::warn!(error = %err, "could not write the agent files");
         }
         let run_id = short_id("r");
-        let request = self.run_request(&run_id, agent, &folder, &manifest, text, context)?;
+        let (request, fresh) = self.run_request(&run_id, agent, &folder, &manifest, text, context)?;
+        let config = *self.agents.config.lock().map_err(|_| state_error())?;
         let end = RunEnd {
             run_id: run_id.clone(),
             workspace_id: workspace_id.to_string(),
@@ -220,8 +296,9 @@ impl Core {
             system_file: request.system_prompt_file.clone(),
             sink: self.sink.clone(),
             runs: self.agents.runs.clone(),
+            retry: fresh.map(|request| Retry { binary: binary.clone(), env: env.clone(), config, request }),
         };
-        let deltas = self.delta_emitter(&end);
+        let deltas = end.deltas();
         // Holding the lock across the spawn keeps a fast run from finishing before it is listed.
         let mut runs = self.agents.runs.lock().map_err(|_| state_error())?;
         // Checked again under the lock: two sends at once must not both resume the same session.
@@ -229,7 +306,6 @@ impl Core {
             let _ = std::fs::remove_file(&request.system_prompt_file);
             return Err(AppError::conflict("Wait for the current reply to finish, or stop it."));
         }
-        let config = *self.agents.config.lock().map_err(|_| state_error())?;
         let handle = run::start(&binary, &env, driver(agent), &request, config, deltas, Box::new(|r| end.finish(r)))
             .inspect_err(|_| {
                 let _ = std::fs::remove_file(&request.system_prompt_file);
@@ -237,21 +313,6 @@ impl Core {
         tracing::info!(run = %run_id, agent = agent.key(), resumed = request.session.is_some(), "agent run started");
         runs.insert(run_id.clone(), ActiveRun { workspace_id: workspace_id.to_string(), handle });
         Ok(RunStarted { run_id })
-    }
-
-    fn delta_emitter(&self, end: &RunEnd) -> run::OnDelta {
-        let sink = self.sink.clone();
-        let base = end.event("", json!({}));
-        Box::new(move |delta| {
-            let mut payload = base.clone();
-            let (kind, field, value) = match delta {
-                Delta::Text(text) => ("text", "text", text),
-                Delta::Tool(line) => ("tool", "line", line),
-            };
-            payload["kind"] = json!(kind);
-            payload[field] = json!(value);
-            sink.emit("chat-delta", payload);
-        })
     }
 
     fn run_request(
@@ -262,7 +323,7 @@ impl Core {
         manifest: &WorkspaceManifest,
         text: &str,
         context: &ChatContext,
-    ) -> AppResult<RunRequest> {
+    ) -> AppResult<(RunRequest, Option<RunRequest>)> {
         let allow_shell = self.settings_snapshot().allow_agent_shell;
         // The MCP server arrives with the canvas tools (Phase 4); until then no run gets it.
         let mcp = None;
@@ -274,17 +335,22 @@ impl Core {
         let tab_ref = tab.zip(mirror.as_deref()).map(|(t, m)| TabRef { id: &t.id, title: &t.title, mirror: m });
         let session = history::session(folder, agent);
         let message = prompt::message(tab_ref.as_ref(), &context.selection, text);
-        let prompt = match agent {
-            AgentId::Codex if session.is_none() => prompt::with_preamble(&system, &message),
-            _ => message,
+        let first = |message: &str| match agent {
+            AgentId::Codex => prompt::with_preamble(&system, message),
+            AgentId::Claude => message.to_string(),
         };
-        Ok(RunRequest {
+        let fresh = RunRequest {
             workspace: folder.to_path_buf(),
-            prompt,
-            session,
+            prompt: first(&message),
+            session: None,
             allow_shell,
             mcp,
             system_prompt_file: system_file,
+        };
+        // A resumed run keeps a fresh request in case the CLI no longer knows the session.
+        Ok(match session {
+            Some(session) => (RunRequest { prompt: message, session: Some(session), ..fresh.clone() }, Some(fresh)),
+            None => (fresh, None),
         })
     }
 }
