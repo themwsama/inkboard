@@ -36,11 +36,15 @@ pub fn pages_rel(link_id: &str) -> String {
 pub fn generate(folder: &Path, link_id: &str, kind: LinkKind, image: Option<ImageFormat>, source: &Path) -> Derived {
     match kind {
         LinkKind::Pdf => Derived { text: write_text(folder, link_id, pdf_text(source)), ..Default::default() },
-        LinkKind::Docx => Derived {
-            text: write_text(folder, link_id, textutil_text(source)),
-            pages: word_pages(folder, link_id, source),
-            ..Default::default()
-        },
+        LinkKind::Docx => {
+            let pages = word_pages(folder, link_id, source);
+            Derived {
+                text: write_text(folder, link_id, textutil_text(source)),
+                pages_failed: pages.is_none(),
+                pages,
+                ..Default::default()
+            }
+        }
         LinkKind::Image => image_derived(folder, link_id, image, source),
         LinkKind::Other => Derived::default(),
     }

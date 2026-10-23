@@ -247,6 +247,25 @@ fn a_word_link_from_before_pages_gets_its_pages_drawn() {
 }
 
 #[test]
+fn an_undrawable_word_document_is_drawn_again_only_when_it_changes() {
+    let b = Board::new();
+    let broken = b.file("broken.docx", b"PK\x03\x04 not really a zip");
+    let link = add_path(&b.folder, &broken, &locator()).unwrap();
+    assert_eq!(link.kind, LinkKind::Docx);
+    let entry = store::load(&b.folder).links[&link.link_id].clone();
+    assert!(entry.derived.pages_failed);
+    assert!(!missing_derived(&b.folder, &entry));
+    assert_eq!(servable_document(&b.folder, &link.link_id), None);
+
+    let drawable = word_file(&b, "fixed", "docx");
+    std::fs::copy(&drawable, &broken).unwrap();
+    resolve_links(&b.folder, None, &locator()).unwrap();
+    let entry = &store::load(&b.folder).links[&link.link_id];
+    assert!(!entry.derived.pages_failed);
+    assert!(servable_document(&b.folder, &link.link_id).is_some());
+}
+
+#[test]
 fn a_word_97_document_source_is_converted_to_docx() {
     let b = Board::new();
     let doc = word_file(&b, "old", "doc");

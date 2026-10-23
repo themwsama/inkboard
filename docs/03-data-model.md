@@ -320,7 +320,7 @@ One file per inkboard. It maps a `linkId` to a file the user brought in from els
 | `relPath` | Set when the file is inside the inkboard folder, so the link survives moving the whole folder |
 | `bookmark` | macOS bookmark data (`NSURL bookmarkDataWithOptions`, not security-scoped because the app is not sandboxed). Tracks the file across moves and renames on the same volume. Re-created whenever it resolves as stale, which happens after every move or rename. An atomic save by another app breaks it ([07 §2](07-file-import.md#2-links-that-survive-moves-and-renames)) |
 | `identity` | Volume UUID, file id (inode), size, and modification time. Used as a fallback lookup and to detect content changes. An atomic save gives the file a new file id, so the id is updated whenever the file is found by path |
-| `derived` | Generated files made from the original (`text`, `preview`, `converted`, and `pages` for a Word document drawn as PDF), all inside `assets/` |
+| `derived` | Generated files made from the original (`text`, `preview`, `converted`, and `pages` for a Word document drawn as PDF), all inside `assets/`. `pagesFailed: true` records that a Word document could not be drawn, so drawing is tried again only when the file changes |
 | `status` | `ok`, `missing`, or `offline` (the volume is not mounted), as of `resolvedAt`. Used by the mirror; the UI always re-resolves |
 
 Rules:
