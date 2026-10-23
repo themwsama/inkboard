@@ -1,0 +1,158 @@
+/* A PDF or Word document on the board (07 §6): the design system's DocumentView. Pages are paper on a
+   sunken well inside a raised card, with the page bar below. design-system/components/DocumentView. */
+.ib-doc {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-paper);
+  color: var(--ink);
+  pointer-events: all;
+  transition: box-shadow var(--dur-base) var(--ease-out);
+}
+.ib-doc:hover {
+  box-shadow: var(--shadow-lift);
+}
+.ib-doc-body {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  background: var(--surface-sunken);
+}
+.ib-doc-paged {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+.ib-doc-page {
+  overflow: hidden;
+  background: var(--paper);
+  border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-paper);
+}
+.ib-doc-stack .ib-doc-page {
+  position: absolute;
+}
+.ib-doc-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ib-doc-scroll {
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.ib-doc-stack {
+  position: relative;
+}
+.ib-doc-note {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--space-3);
+  text-align: center;
+  font: 400 12px/16px var(--font-ui);
+  color: var(--ink-muted);
+}
+
+/* The page bar: badge and name · pager · paged / scroll switch. */
+.ib-doc-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
+  border-top: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.ib-doc-id {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ib-doc-bar.is-opening .ib-doc-id {
+  grid-column: 1 / -1;
+}
+.ib-doc-name {
+  min-width: 0;
+  font: 500 12px/16px var(--font-ui);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ib-pager {
+  grid-column: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+}
+.ib-pager .ib-iconbtn,
+.ib-docmode .ib-iconbtn {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+}
+.ib-pager .ib-iconbtn:hover:not(:disabled) {
+  background: var(--surface-raised);
+}
+.ib-pager-prev .ib-icon {
+  transform: rotate(90deg);
+}
+.ib-pager-next .ib-icon {
+  transform: rotate(-90deg);
+}
+.ib-pager-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 2px;
+  font: 500 12px/16px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.ib-pager-field input {
+  min-width: 2ch;
+  padding: 2px var(--space-1);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+  font: inherit;
+  color: var(--ink);
+  text-align: center;
+  outline: none;
+}
+.ib-pager-field input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.ib-docmode {
+  grid-column: 3;
+  justify-self: end;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+}

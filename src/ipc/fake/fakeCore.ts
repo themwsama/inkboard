@@ -59,6 +59,8 @@ export class FakeCore implements CoreApi, CoreEventsApi {
   nextFile: string | null = null
   nextSavePath: string | null = null
   exports: { path: string; size: number; head: number[] }[] = []
+  /** The bytes of the last file written by an export. */
+  lastExport: Uint8Array | null = null
   saveCount = 0
   logs: { level: string; message: string }[] = []
 
@@ -341,6 +343,7 @@ export class FakeCore implements CoreApi, CoreEventsApi {
   async exportWrite(path: string, bytes: Uint8Array) {
     if (!this.features.export) throw { code: 'feature_disabled', message: 'Export is turned off' } satisfies AppError
     this.exports.push({ path, size: bytes.byteLength, head: Array.from(bytes.slice(0, 8)) })
+    this.lastExport = bytes.slice()
   }
 
   async logWrite(level: string, message: string) {
@@ -400,6 +403,15 @@ export class FakeCore implements CoreApi, CoreEventsApi {
 
   async assetUrl(workspaceId: string, path: string) {
     return this.links.assetUrl(workspaceId, path)
+  }
+
+  async linkPdf(linkId: string) {
+    return this.links.linkPdf(this.openWorkspaceId, linkId)
+  }
+
+  async linkSource(workspaceId: string, linkId: string) {
+    this.ws(workspaceId)
+    return this.links.linkSource(workspaceId, linkId)
   }
 
   async pickSavePath(defaultName: string) {

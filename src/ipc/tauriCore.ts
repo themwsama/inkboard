@@ -3,7 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import type { CoreApi, CoreEventsApi } from './core'
-import type { CoreEvents } from './types'
+import type { AppError, CoreEvents } from './types'
 
 export const tauriCore: CoreApi = {
   settingsGet: () => invoke('settings_get'),
@@ -46,6 +46,13 @@ export const tauriCore: CoreApi = {
   assetOpen: (workspaceId, target) => invoke('asset_open', { workspaceId, target }),
   clipboardFiles: () => invoke('clipboard_files'),
   linkUrl: (linkId, version) => `inklink://localhost/${encodeURIComponent(linkId)}?v=${version}`,
+  linkPdf: async (linkId, version) => {
+    const response = await fetch(tauriCore.linkUrl(linkId, version))
+    if (!response.ok) throw { code: 'not_found', message: "That file can't be found" } satisfies AppError
+    return new Uint8Array(await response.arrayBuffer())
+  },
+  linkSource: async (workspaceId, linkId) =>
+    new Uint8Array(await invoke<ArrayBuffer>('link_source', { workspaceId, linkId })),
   assetUrl: async (workspaceId, path) => convertFileSrc(await invoke<string>('asset_path', { workspaceId, path })),
   pickFile: async (defaultPath) => {
     const picked = await open({ directory: false, multiple: false, defaultPath })

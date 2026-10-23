@@ -124,7 +124,7 @@ One toolbar floats over the canvas. Its controls are grouped as history, tools, 
 
 ### 7.1 Resizing
 
-**Every kind of item on the board is resizable**: sheets, text boxes, shapes, arrows, freehand strokes, images, file cards, missing-file placeholders, agent-drawn diagrams, groups, and multi-selections. Any item type added later must declare a resize rule in this table before it ships ([04 §10](04-canvas-and-editor.md)).
+**Every kind of item on the board is resizable**: sheets, text boxes, shapes, arrows, freehand strokes, images, documents, file cards, missing-file placeholders, agent-drawn diagrams, groups, and multi-selections. Any item type added later must declare a resize rule in this table before it ships ([04 §10](04-canvas-and-editor.md)).
 
 Holding **Shift** while dragging a handle locks the aspect ratio for every type that resizes freely.
 
@@ -136,6 +136,7 @@ Holding **Shift** while dragging a handle locks the aspect ratio for every type 
 | Arrow | Start and end handles, plus the selection box | Free (Shift locks) | Dragging an endpoint moves that end. Bound ends stay attached to their shapes. Resizing the box scales the unbound geometry | 24px long |
 | Freehand stroke | Corners and sides | Free (Shift locks) | The stroke path scales. Stroke thickness stays the same | 8px on the longer side |
 | Image | Corners and sides | Free (Shift locks) | The image stretches to the box. Pixels are never resampled on disk | 24 × 24 |
+| Document (PDF or Word pages) | Corners and sides | Free (Shift locks) | The pages refit inside the item and redraw sharper when larger. The page bar hides the name below 400px wide and the mode switch below 240px | 160 × 120 |
 | File card | Corners and sides | Free (Shift locks) | The layout adapts: the name truncates and the details hide when the card is too small | 160 × 48 |
 | Missing-file placeholder | Same as the item it stands in for | Same as that item | Keeps the item's size and rules. Below 160 × 64 it shows only an icon and the file name, and Locate and Remove move to the right-click menu | That item's minimum |
 | Multi-selection, group, or agent-drawn diagram | Corners and sides of the selection box | Free (Shift locks) | Every child scales its position and size proportionally and then applies its own rule (sheets stay Letter, labels keep their font size, bound arrows follow their shapes) | Each child's own minimum |
@@ -157,9 +158,9 @@ Holding **Shift** while dragging a handle locks the aspect ratio for every type 
   | Bring to front | — |
   | Delete | ⌫ |
 
-  Right-clicking empty canvas offers Paste here and Add lined sheet here. Right-clicking a missing-file placeholder adds Locate… and Remove (§12.2).
+  Right-clicking empty canvas offers Paste here and Add lined sheet here. Right-clicking a missing-file placeholder adds Locate… and Remove (§12.2). Files add their own items above Copy (§12.1): **Open** on a document or file card, **Edit as sheets** on a Word document, **Show pages** on a PDF or Word file card, and **Export as Word…** on a lined sheet.
 - **Clipboard:**
-  - Copied items paste at the pointer, in **any tab or inkboard**. Pasting a linked image or file card into another inkboard links the same original file there: it reuses that inkboard's link if the file is already linked, and the text and previews chat reads are generated inside the target inkboard. Pasting an item whose file was generated inside the source inkboard copies that file into the target inkboard ([07 §4](07-file-import.md)).
+  - Copied items paste at the pointer, in **any tab or inkboard**. Pasting a linked image, document or file card into another inkboard links the same original file there: it reuses that inkboard's link if the file is already linked, and the text and previews chat reads are generated inside the target inkboard. Pasting an item whose file was generated inside the source inkboard copies that file into the target inkboard ([07 §4](07-file-import.md)).
   - Duplicate offsets the copy by 24px.
   - Pasting image data from the system clipboard (a screenshot) saves it inside the inkboard and places it.
 - **Multi-select** (shift-click and marquee) comes from tldraw for free and is kept.
@@ -269,11 +270,22 @@ Present only when the `fileImport` feature is on.
 - Dragging files over the canvas shows a drop zone over the whole canvas: "Drop images, PDFs or Word docs onto the board".
 - **Dropped files are linked, not copied.** The item points at the file where it already lives on the Mac. Inkboard never moves, copies, or modifies the original ([07](07-file-import.md)).
 - **Images** become image items at the drop point, sized 240px wide at their natural aspect ratio.
-- **PDF and DOCX** files become file cards (240 × 64) showing a type badge (`PDF`, `DOCX`, or `FILE`), the file name, the size, and "text readable by chat". Double-clicking a card, or **Open** in its context menu, opens the file in its default macOS app. Only an accepted file whose type matches the card is opened; anything else (a script, an app, an executable, a generic `FILE`) is shown in Finder instead, with the toast "Shown in Finder · not a file Inkboard opens" ([07 §1](07-file-import.md)).
-- Files over 200 MB are still linked. An image that large shows "Too large to display" instead of the picture; a card reads "too large to read" and still opens on double-click.
+- **PDF and Word** files (`pdf`, `docx`, `doc`) become **documents** that show their real pages, 320px wide and as tall as the first page plus the page bar ([07 §6](07-file-import.md#6-pages-on-the-board)):
+  - The page bar shows the type badge (`PDF` or `DOCX`), the name when the item is wide enough, the pager `‹ [3] of 12 ›`, and the mode switch.
+  - **One page at a time** (the default): the arrows step a page, and typing a number and pressing Enter jumps to it. Esc puts back the page shown.
+  - **Scroll through pages**: the pages stack inside the item. Select the item, then scroll with the wheel or trackpad; an unselected item lets the board pan.
+  - The item remembers its page and mode. Page turns are not undo steps; switching modes is.
+  - Pages are drawn on the Mac: a PDF by a renderer bundled with the app, a Word file by the core into the inkboard's `assets/pages/`. Nothing goes to the network.
+- **Other files** become file cards (240 × 64) showing the `FILE` badge, the file name, the size, and "text readable by chat". PDF and Word cards from an older inkboard offer **Show pages** in their context menu, which turns them into documents in place.
+- Double-clicking a document or card, or **Open** in its context menu, opens the file in its default macOS app. Only an accepted file whose type matches the item is opened; anything else (a script, an app, an executable, a generic `FILE`) is shown in Finder instead, with the toast "Shown in Finder · not a file Inkboard opens" ([07 §1](07-file-import.md)).
+- Files over 200 MB are still linked. An image or document that large shows "Too large to display"; a card reads "too large to read". Each still opens on double-click.
 - Several files cascade by 28px each.
 - A toast reports "Added N files · linked from their current location".
 - **Pasted image data** (a screenshot) has no original file, so it is saved inside the inkboard folder and placed.
+- **Word documents and sheets** ([07 §7](07-file-import.md#7-word-documents-and-sheets)):
+  - **Edit as sheets** (right-click a Word document) puts its text on new lined sheets to the right, with the caption "From <name>". Headings, bold, italic, underline, strikethrough, highlights, ink colors, font sizes, alignment, lists, checklists and links carry over, and text that does not fit runs on to more sheets of the chain. The toast reads "Made sheets from <name> · the original is unchanged", followed by what was left out (for example "tables became paragraphs · pictures left out"). One undo removes the sheets. The Word file is never changed.
+  - **Export as Word…** (right-click any sheet, when export is on) saves the sheet's chain as a `.docx` with the same formatting. It suggests the original Word file's name for sheets made from one.
+  - **Google Docs:** download a Doc as Word (File → Download → Microsoft Word) and drop it on the board; upload an exported `.docx` with File → Open → Upload. There is no Google account connection.
 
 ### 12.2 Missing files
 
@@ -284,7 +296,7 @@ When a file an item depends on is gone (a linked original was deleted, moved whe
   - "Item deleted or moved" with the last known location.
   - "On a drive that isn't connected" when the file's volume is not mounted.
 - It offers two actions:
-  - **Locate…** opens a file picker. The chosen file must be the same kind (an image for an image item, a document for a file card). Every item in the inkboard that uses the same link updates at once.
+  - **Locate…** opens a file picker. The chosen file must be the same kind (an image for an image item, a document for a document or file card). Every item in the inkboard that uses the same link updates at once.
   - **Remove** deletes the item, as one undo step.
 - When the file comes back (the drive is reconnected, or the file is restored from the Trash), the item recovers on its own the next time the inkboard opens or the app regains focus.
 - Agents see the same state: the mirror and MCP tools report the item as missing ([03 §6](03-data-model.md), [05 §5.1](05-agents-and-mcp.md)).

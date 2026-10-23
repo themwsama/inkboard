@@ -14,7 +14,7 @@ async function png(editor: Editor, ids: TLShapeId[], background: boolean): Promi
   return new Uint8Array(await blob.arrayBuffer())
 }
 
-const safeName = (title: string) => title.replace(/[/\\:*?"<>|]/g, '-').trim() || 'Untitled'
+export const safeName = (title: string) => title.replace(/[/\\:*?"<>|]/g, '-').trim() || 'Untitled'
 
 /** Returns the saved path, or null when the user cancelled or there is nothing to export. */
 export async function exportPng(editor: Editor, title: string): Promise<string | null> {

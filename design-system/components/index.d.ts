@@ -64,6 +64,8 @@ export interface ContextMenuProps { items?: MenuRow[]; x?: number; y?: number }
 export declare function ContextMenu(p: ContextMenuProps): El;
 export interface FileCardProps { name: string; kind?: 'PDF' | 'DOCX' | 'FILE'; bytes?: number; tooLarge?: boolean; width?: number; height?: number; selected?: boolean }
 export declare function FileCard(p: FileCardProps): El;
+export interface DocumentViewProps { name?: string; kind?: 'PDF' | 'DOCX'; pages?: number; page?: number; mode?: 'paged' | 'scroll'; width?: number; height?: number; ratio?: number; selected?: boolean }
+export declare function DocumentView(p: DocumentViewProps): El;
 export interface MissingFileProps { name: string; reason?: 'moved' | 'drive'; lastLocation?: string; width?: number; height?: number }
 export declare function MissingFile(p: MissingFileProps): El;
 export interface DropZoneProps { active?: boolean }

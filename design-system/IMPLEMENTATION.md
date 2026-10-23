@@ -42,6 +42,7 @@ Shared primitives go in a new `src/ui/` folder (an addition to the layout in doc
 | `BoardBackground` | `src/canvas/background.tsx` | Draw the pattern in page space: set `background-size` to `20px × zoom` and `background-position` from the camera `x, y` |
 | `Sheet` | `src/shapes/sheet/SheetShapeUtil.tsx` + `sheet.css` | The `.ib-sheet` styles are the `.paper` div from docs/04 §3.1; keep the `transform: scale(w/816)` model; selection outline and handles come from tldraw, styled with `--selection` |
 | `FileCard` | `src/shapes/filecard/FileCardShapeUtil.tsx` | |
+| `DocumentView` | `src/shapes/document/` (`DocumentShapeUtil.tsx`, `DocumentView.tsx`, `DocBar.tsx`, `document.css`) | Pages are drawn by pdf.js on canvases; the reference draws sketch pages instead |
 | `MissingFile` | `src/shapes/missing/MissingFilePlaceholder.tsx` | Compact layout below 160 × 64 |
 | `DropZone` | overlay rendered by `src/canvas/dropFiles.ts` | |
 | `FormatBar` | `src/richtext/FormatBar.tsx` | Wire buttons to the TipTap commands |

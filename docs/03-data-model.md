@@ -33,6 +33,7 @@ All persistent data is plain files. Each inkboard the user creates is exactly on
       converted/l_7d21.jpg           # display copy of a linked HEIC image
       text/l_3f2a.txt                # extracted text of a linked PDF/DOCX, for agents
       previews/l_9c1e.jpg            # downscaled copy of a linked image, for agents
+      pages/l_b81c.pdf               # a linked Word document's pages, drawn for the board
     videos/
       dQw4w9WgXcQ/
         meta.json
@@ -150,6 +151,21 @@ props: {
 }
 ```
 
+**Document** (`type: "document"`): a linked PDF or Word file shown as its pages ([07 §6](07-file-import.md#6-pages-on-the-board)).
+
+```ts
+props: {
+  w: number, h: number // min 160 × 120; new items are 320 wide
+  kind: 'pdf' | 'docx'
+  name: string
+  ref: { type: 'link', linkId: string }       // always linked
+  size: number
+  textPath?: string
+  mode: 'paged' | 'scroll'
+  page: number         // the page shown, from 1
+}
+```
+
 **Missing state.** Whether a file is missing is not stored in the shape. It is derived at runtime from link resolution (§10) or the existence of the generated file, so a file that comes back recovers with no edit to the tab.
 
 Built-in tldraw shapes used:
@@ -190,7 +206,7 @@ The mirror is generated on every save and is read-only for humans and agents. It
 ## Images and files
 - (image:i1) generated assets/pasted/img-2026-10-21-1f3a.png 240×160
 - (image:i2) linked ~/Pictures/carnot.png 320×200 (preview: assets/previews/l_9c1e.jpg)
-- (filecard:f1) linked ~/Documents/lecture-slides.pdf (text: assets/text/l_3f2a.txt)
+- (document:d1) linked ~/Documents/lecture-slides.pdf (text: assets/text/l_3f2a.txt)
 - (filecard:f2) MISSING (deleted or moved) essay-draft.docx · last seen ~/Downloads/essay-draft.docx
 - (image:i3) MISSING (drive not connected) scan.png · last seen /Volumes/USB/scan.png
 
@@ -304,7 +320,7 @@ One file per inkboard. It maps a `linkId` to a file the user brought in from els
 | `relPath` | Set when the file is inside the inkboard folder, so the link survives moving the whole folder |
 | `bookmark` | macOS bookmark data (`NSURL bookmarkDataWithOptions`, not security-scoped because the app is not sandboxed). Tracks the file across moves and renames on the same volume. Re-created whenever it resolves as stale, which happens after every move or rename. An atomic save by another app breaks it ([07 §2](07-file-import.md#2-links-that-survive-moves-and-renames)) |
 | `identity` | Volume UUID, file id (inode), size, and modification time. Used as a fallback lookup and to detect content changes. An atomic save gives the file a new file id, so the id is updated whenever the file is found by path |
-| `derived` | Generated files made from the original (`text`, `preview`, `converted`), all inside `assets/` |
+| `derived` | Generated files made from the original (`text`, `preview`, `converted`, and `pages` for a Word document drawn as PDF), all inside `assets/` |
 | `status` | `ok`, `missing`, or `offline` (the volume is not mounted), as of `resolvedAt`. Used by the mirror; the UI always re-resolves |
 
 Rules:
@@ -312,6 +328,6 @@ Rules:
 - Resolution order and recovery are defined in [07 §2](07-file-import.md).
 - When a file is found at a new location, `path`, `bookmark`, and `identity` are updated.
 - When `size` or `mtime` changed, the derived files are regenerated.
-- Entries no item references any more are kept, together with their derived files, so a tab restored from the Trash, a restored backup, or an undo still finds its links. Only "Clean up unused assets" (v1.1) removes them ([07 §6](07-file-import.md)).
+- Entries no item references any more are kept, together with their derived files, so a tab restored from the Trash, a restored backup, or an undo still finds its links. Only "Clean up unused assets" (v1.1) removes them ([07 §8](07-file-import.md#8-deleting)).
 - Pasting a linked item into another inkboard goes through `link_add` in the target with the source link record carried on the clipboard: the same file (volume and file id) reuses the target's existing `linkId`, otherwise a new `linkId` is created, and derived files are generated inside the target ([07 §4](07-file-import.md)).
 - `links.json` is ordinary workspace content and is treated as untrusted input like any other file in the inkboard folder: agents and folders added from Finder can edit it. Before serving an entry through `inklink://` or extracting from it, the core checks that the resolved path is absolute and is a regular file. An entry whose file is over 200 MB is not served through `inklink://` and gets no extraction ([07 §1](07-file-import.md)). A forged entry can still point at any file the user can read; that risk is accepted for this personal, single-user app because the local agents already have read access beyond the inkboard folder ([02 §8](02-architecture.md)).

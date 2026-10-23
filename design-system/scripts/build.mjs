@@ -31,7 +31,8 @@ console.log('wrote tokens.css');
 // ---- components/bundle.js ----
 let esbuild;
 try { esbuild = await import('esbuild'); } catch { console.log('esbuild not installed — skipping bundle (npm i -D esbuild@0.24.0)'); process.exit(0); }
-const r = await esbuild.build({ entryPoints: [path.join(DS, 'components/src/index.jsx')], bundle: true, format: 'iife', minify: true, write: false, jsx: 'transform', jsxFactory: 'React.createElement', jsxFragment: 'React.Fragment', target: 'es2019', legalComments: 'none' });
+// tsconfigRaw: the app's tsconfig.json (jsx: react-jsx) would otherwise inline React's jsx runtime.
+const r = await esbuild.build({ entryPoints: [path.join(DS, 'components/src/index.jsx')], bundle: true, format: 'iife', minify: true, write: false, jsx: 'transform', jsxFactory: 'React.createElement', jsxFragment: 'React.Fragment', target: 'es2019', legalComments: 'none', tsconfigRaw: '{}' });
 const src = fs.readFileSync(path.join(DS, 'components/src/index.jsx'), 'utf8');
 const names = [...src.matchAll(/^export function (\w+)/gm)].map(m => m[1]);
 const code = r.outputFiles[0].text;

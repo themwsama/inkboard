@@ -1,5 +1,6 @@
 // Linked and generated files for the fake core (07): a pretend Mac file system and each
 // inkboard's links.json and assets/. Follows the rules of src-tauri/src/links.
+import { fakeDocx, fakePdf } from './fakeDocs'
 import type {
   AppError,
   AssetRef,
@@ -24,6 +25,11 @@ export interface FakeFile {
   size: number
   width?: number
   height?: number
+  /** A PDF's or Word document's page count and page size in points (Letter when unset). */
+  pages?: number
+  pageSize?: [number, number]
+  /** A Word document's bytes; a sample document when unset. */
+  source?: Uint8Array
 }
 
 interface FakeLink {
@@ -50,8 +56,8 @@ interface FakeAsset {
 const STARTING_FILES: Record<string, FakeFile> = {
   [`${HOME}/Pictures/carnot.png`]: { kind: 'image', size: 182_000, width: 1200, height: 800 },
   [`${HOME}/Pictures/diagram.png`]: { kind: 'image', size: 96_000, width: 800, height: 800 },
-  [`${HOME}/Documents/lecture-slides.pdf`]: { kind: 'pdf', size: 2_400_000 },
-  [`${HOME}/Documents/essay-draft.docx`]: { kind: 'docx', size: 48_000 },
+  [`${HOME}/Documents/lecture-slides.pdf`]: { kind: 'pdf', size: 2_400_000, pages: 12, pageSize: [792, 612] },
+  [`${HOME}/Documents/essay-draft.docx`]: { kind: 'docx', size: 48_000, pages: 3 },
   [`${HOME}/Documents/notes.key`]: { kind: 'other', size: 900_000 },
 }
 
@@ -320,6 +326,29 @@ export class FakeLinks {
     const link = workspaceId ? this.linkMap(workspaceId).get(linkId) : undefined
     const file = link ? this.files.get(link.path) : undefined
     return file && file.size <= MAX_LINKED_BYTES ? `${PNG_DATA_URL}#${linkId}` : `${PNG_DATA_URL}#missing`
+  }
+
+  /** The file behind a link, if the link exists and its file can be read. */
+  private readable(workspaceId: string | null, linkId: string) {
+    const link = workspaceId ? this.linkMap(workspaceId).get(linkId) : undefined
+    const file = link ? this.files.get(link.path) : undefined
+    if (!link || !file) throw notFound("That file can't be found")
+    if (file.size > MAX_LINKED_BYTES) throw invalid('This file is too large to show')
+    return { link, file }
+  }
+
+  async linkPdf(workspaceId: string | null, linkId: string): Promise<Uint8Array> {
+    this.require()
+    const { file } = this.readable(workspaceId, linkId)
+    if (file.kind !== 'pdf' && file.kind !== 'docx') throw notFound("That file can't be found")
+    return fakePdf(file.pages ?? 1, file.pageSize)
+  }
+
+  async linkSource(workspaceId: string, linkId: string): Promise<Uint8Array> {
+    this.require()
+    const { link, file } = this.readable(workspaceId, linkId)
+    if (link.kind !== 'docx') throw invalid('Only a Word document can become sheets')
+    return file.source ?? fakeDocx()
   }
 
   assetUrl(workspaceId: string, path: string): string {

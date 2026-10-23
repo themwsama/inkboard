@@ -14,8 +14,8 @@ import {
 } from 'tldraw'
 import { openWorkspaceId } from '../files/fileActions'
 import { useLinkStatus } from '../files/linkStatusStore'
-import { cardKindOf, linkFiles, saveImages } from '../files/placeFiles'
-import { parseRef, refOfSrc, refsInRecords, srcOfRef, type FileRef } from '../files/refs'
+import { kindOfItem, linkFiles, saveImages } from '../files/placeFiles'
+import { isFileItemType, parseRef, refOfSrc, refsInRecords, srcOfRef, type FileRef } from '../files/refs'
 import { core } from '../ipc/commands'
 import { logError } from '../ipc/errors'
 import type { LinkRecord, LinkRef } from '../ipc/types'
@@ -47,7 +47,7 @@ const refOfRecord = (r: TLAsset | TLShape): FileRef | null =>
     ? r.type === 'image'
       ? refOfSrc(r.props.src)
       : null
-    : r.type === 'filecard'
+    : isFileItemType(r.type)
       ? parseRef((r.props as { ref?: unknown }).ref)
       : null
 
@@ -124,7 +124,7 @@ async function adoptPastedFiles(content: TLContent, workspaceId: string): Promis
     if (!link) return { ...plain, props: { ...plain.props, ref: next } }
     const { textPath: _stale, ...props } = plain.props as { textPath?: string }
     const fromLink = {
-      kind: cardKindOf(link.kind),
+      kind: kindOfItem(plain.type, link.kind, (plain.props as { kind?: string }).kind),
       size: link.size,
       ...(link.textPath ? { textPath: link.textPath } : {}),
     }

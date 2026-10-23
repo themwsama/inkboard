@@ -54,8 +54,9 @@ Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` wi
 3. Drop zone, drop handler, paste handler, file card shape, double-click to open, cross-inkboard paste.
 4. Missing-file placeholder with Locate… and Remove for images and file cards, including missing generated files. *Spec:* [01 §12.2](01-ux-spec.md), [04 §11](04-canvas-and-editor.md).
 5. Mirror listing for generated, linked, and missing files.
+6. PDF and Word files show their pages: the `document` shape with paged and scroll modes, Word pages drawn by the core into `assets/pages/`, PDF.js bundled under the CSP. Word ↔ lined sheets: Edit as sheets and Export as Word…, which also cover Google Docs through `.docx` download and upload. Added after Phase 2 at the owner's request; it needs nothing from Phases 3–6. *Spec:* [07 §6–7](07-file-import.md#6-pages-on-the-board), [01 §12.1](01-ux-spec.md), [04 §4](04-canvas-and-editor.md).
 
-*Accept:* the E2E "Drop" and "Missing files" flows and integration tests 5 and 6 pass. Release checklist items 7 and 8 pass. Everything is gated by `fileImport`.
+*Accept:* the E2E "Drop", "Documents" and "Missing files" flows and integration tests 5 and 6 pass. Release checklist items 7 and 8 pass. Everything is gated by `fileImport`.
 
 ## Phase 3 · Chat with Claude Code and Codex
 
@@ -97,7 +98,7 @@ Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` wi
 ## v1.1 backlog (not required for v1)
 
 - Drag to reorder tabs.
-- PDF and DOCX thumbnails on large file cards.
+- Thumbnails on large file cards for files other than PDF and Word (PDF and Word items already show their pages).
 - "Clean up unused assets": removes unreferenced link entries and moves unreferenced generated files to the Trash.
 - Intel or universal build.
 - Per-tab persistent undo history.

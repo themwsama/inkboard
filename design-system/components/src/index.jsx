@@ -394,6 +394,55 @@ export function FileCard({ name = 'Lecture 3 slides.pdf', kind, bytes = 2400000,
   );
 }
 
+/** A sketch of a page: a title bar and lines of text, standing in for a drawn PDF page. */
+function DocPage({ n, width, height, style }) {
+  const lines = Math.max(3, Math.floor((height - 40) / 14));
+  return (
+    <div className="ib-doc-page" style={{ width, height, ...style }} aria-label={'Page ' + n}>
+      <div className="ib-doc-mock">
+        <span className="ib-doc-mock-title" />
+        {Array.from({ length: lines }, (_, i) => <span key={i} className="ib-doc-mock-line" style={{ width: (i % 4 === 3 ? 62 : 100 - (i % 3) * 6) + '%' }} />)}
+      </div>
+    </div>
+  );
+}
+
+export function DocumentView({ name = 'Lecture 3 slides.pdf', kind, pages = 12, page = 3, mode = 'paged', width = 320, height = 449, ratio = 11 / 8.5, selected }) {
+  const k = kind || (/\.docx?$/i.test(name) ? 'DOCX' : 'PDF');
+  const gap = 8, bar = 40, bodyH = height - bar;
+  const pageW = mode === 'scroll' ? width - 2 * gap : Math.min(width - 2 * gap, (bodyH - 2 * gap) / ratio);
+  const pageH = pageW * ratio;
+  const scroller = useRef(null);
+  // Scroll opens on the page shown, as the app does.
+  useEffect(() => { if (scroller.current) scroller.current.scrollTop = (page - 1) * (pageH + gap); }, [mode, page, pageH]);
+  return (
+    <div className={cx('ib-doc', selected && 'is-selected')} style={{ width, height }} title="Double-click to open" data-mode={mode}>
+      <div className="ib-doc-body" style={{ height: bodyH }}>
+        {mode === 'scroll'
+          ? <div className="ib-doc-scroll" ref={scroller}><div className="ib-doc-stack" style={{ height: pages * (pageH + gap) + gap }}>
+              {[page - 1, page, page + 1].filter((n) => n >= 1 && n <= pages).map((n) => <DocPage key={n} n={n} width={pageW} height={pageH} style={{ position: 'absolute', left: gap, top: gap + (n - 1) * (pageH + gap) }} />)}
+            </div></div>
+          : <div className="ib-doc-paged"><DocPage n={page} width={pageW} height={pageH} /></div>}
+      </div>
+      <div className="ib-doc-bar">
+        <span className="ib-doc-id">
+          <span className={cx('ib-badge', 'ib-badge-' + k.toLowerCase())}>{k}</span>
+          {width >= 400 && <span className="ib-doc-name">{name}</span>}
+        </span>
+        <div className="ib-pager">
+          <IconButton icon="chevron" label="Previous page" size={16} className="ib-pager-prev" disabled={page <= 1} />
+          <label className="ib-pager-field"><input aria-label="Page number" size={String(pages).length} defaultValue={page} /><span>of {pages}</span></label>
+          <IconButton icon="chevron" label="Next page" size={16} className="ib-pager-next" disabled={page >= pages} />
+        </div>
+        {pages > 1 && width >= 240 && <div className="ib-docmode" role="group" aria-label="Page view">
+          <IconButton icon="page" label="One page at a time" size={16} active={mode === 'paged'} />
+          <IconButton icon="pages" label="Scroll through pages" size={16} active={mode === 'scroll'} />
+        </div>}
+      </div>
+    </div>
+  );
+}
+
 export function MissingFile({ name = 'diagram-final.png', reason = 'moved', lastLocation = '~/Desktop/diagram-final.png', width = 260, height = 140 }) {
   const compact = width < 160 || height < 64;
   return (
@@ -697,7 +746,7 @@ C.Inkboard = Object.assign(C.Inkboard || {}, {
   Icon, Logo, Scribble, Kbd, Button, IconButton, Tooltip, Toggle, Checkbox,
   ToolButton, ShapePicker, ColorSwatches, Toolbar, ZoomControl, ChatReopenButton,
   SaveIndicator, TitleBar, TabItem, TabList, InkboardSwitcher, Sidebar,
-  BoardBackground, Sheet, FormatBar, ContextMenu, FileCard, MissingFile, DropZone, Toast,
+  BoardBackground, Sheet, FormatBar, ContextMenu, FileCard, DocumentView, MissingFile, DropZone, Toast,
   AgentPicker, Bubble, SystemLine, TypingIndicator, Suggestions, ContextChips, Composer, ChatPanel,
   Dialog, StepList, ImportDialog, BoardPresetPicker, KeyRecorder, SettingsModal, AppWindow,
   ICONS,

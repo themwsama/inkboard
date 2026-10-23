@@ -74,11 +74,12 @@ test('@flags dropped files are linked only when fileImport is on, and the core r
   await expect(page.getByTestId('dropzone')).toHaveCount(isOn ? 1 : 0)
   await app.fake((f, p) => f.dragFiles(['/Users/you/Documents/lecture-slides.pdf'], p.x, p.y), point)
   if (isOn) {
-    await expect.poll(() => app.shapeCount('filecard')).toBe(1)
+    await expect.poll(() => app.shapeCount('document')).toBe(1)
+    await expect(page.getByTestId('document')).toHaveAttribute('data-pages', '12')
     return
   }
   await page.waitForTimeout(300)
-  expect(await app.shapeCount('filecard')).toBe(0)
+  expect(await app.shapeCount('document')).toBe(0)
   const refused = await app.fake((f) => {
     const ws = f.workspaceByName('Welcome')!.manifest.id
     return Promise.all([

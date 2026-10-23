@@ -2,6 +2,8 @@
 import { Vec, type TLResizeInfo, type TLShape } from 'tldraw'
 import {
   MIN_ARROW_LEN,
+  MIN_DOCUMENT_H,
+  MIN_DOCUMENT_W,
   MIN_DRAW_SIDE,
   MIN_FILECARD_H,
   MIN_FILECARD_W,
@@ -37,6 +39,12 @@ export const RESIZE_POLICIES: Record<string, ResizePolicy> = {
     aspect: 'free',
     content: 'layout',
     min: { w: MIN_FILECARD_W, h: MIN_FILECARD_H },
+  },
+  document: {
+    handles: 'corners-and-sides',
+    aspect: 'free',
+    content: 'layout',
+    min: { w: MIN_DOCUMENT_W, h: MIN_DOCUMENT_H },
   },
   // Groups and multi-selections scale their children, which then apply their own rules.
   group: { handles: 'corners-and-sides', aspect: 'free', content: 'scale', min: {} },

@@ -185,12 +185,27 @@ StarterKit's own markdown rules (for example `>` for blockquote and backticks) a
 | `serif` | `--font-sheet-serif` | `"New York", "Iowan Old Style", Georgia, serif` |
 | `hand` | `--font-sheet-hand` | bundled **Caveat** in `resources/fonts` (OFL) |
 
-## 4. File card shape (`FileCardShapeUtil`)
+## 4. File card and document shapes
+
+### File card (`FileCardShapeUtil`)
 
 - A 240 × 64 default card showing a type badge (`PDF`, `DOCX`, or `FILE`; badge colors from the design system), the name with ellipsis, and `size · text readable by chat`.
 - `props.ref` points at a linked file or a generated asset ([03 §5](03-data-model.md)). Double-click calls `asset_open` with that target.
 - It resizes freely (minimum 160 × 48, §10). When its file is missing it renders the placeholder in §11.
 - v1.1: show a `qlmanage` thumbnail when the card is taller than 160px.
+- New drops make cards only for files that are not PDF or Word. A PDF or Word card from an older inkboard has **Show pages** in its context menu, which replaces it with a document shape at the same position as one undo step.
+
+### Document (`shapes/document/`)
+
+A linked PDF or Word file shown as its pages ([07 §6](07-file-import.md#6-pages-on-the-board)); the design system's `DocumentView`.
+
+- Props: `w`, `h`, `kind` (`pdf` · `docx`), `name`, `ref`, `size`, `textPath?`, `mode` (`paged` · `scroll`), `page` (from 1). `ref` is always a link.
+- `DocumentShapeUtil` renders `DocumentView` (the pages) and `DocBar` (badge, name, pager, mode switch). `pdfDocuments.ts` opens the PDF from `inklink://localhost/<linkId>` with PDF.js and keeps open documents in a small shared cache (`DOC_CACHE_SIZE`).
+- Pages are drawn to canvases at the zoom rounded up to a power of two times the screen density, capped at `DOC_MAX_RENDER_PX`, off screen first so a redraw never flashes blank. Scroll mode draws only the pages near the view.
+- A new item is 320 wide (`DOCUMENT_W`) and takes its first page's height once, without an undo step.
+- The page bar's controls stop pointer events, so they never start a drag. The number box marks its keys as handled for tldraw (`editor.markEventAsHandled` on a native listener), because tldraw listens on its container below React's root: without it, Esc would clear the selection and digits would switch tools.
+- In scroll mode the item takes wheel events only while it is selected and no modifier is held; otherwise the board pans or zooms.
+- Double-click calls `asset_open`. A missing or offline file renders the placeholder (§11); over 200 MB, "Too large to display".
 
 ## 5. Board background (`background.tsx`)
 
@@ -209,6 +224,7 @@ It uses a CSS background on the canvas container, with `background-position` and
 Available only when the `export` feature is on ([09 §4](09-testing.md)). A missing image exports as its placeholder.
 
 - **PNG:** `editor.toImage(shapeIds, { format: 'png', scale: 2, background: true })`.
+- **Word:** **Export as Word…** on a sheet writes its chain as one `.docx` ([07 §7](07-file-import.md#7-word-documents-and-sheets)): `chainDoc.ts` joins the chain's documents, then `files/docx/write.ts` builds the file and the core writes it where the save dialog says.
 - **PDF:** each sheet in tab order becomes one Letter page.
   1. Render each sheet with `toSvg` at 816 × 1056.
   2. Rasterize at 2× (or embed the SVG).
@@ -220,7 +236,7 @@ Available only when the `export` feature is on ([09 §4](09-testing.md)). A miss
 - Registered only when the `fileImport` feature is on. With it off, drops and file pastes do nothing and no drop zone appears.
 - tldraw's external content handlers are overridden with `editor.registerExternalContentHandler('files', handler)`. The handler:
   1. Calls `link_add` for each file that has a path. The core records a link and extracts text into the inkboard; the file is not copied ([07](07-file-import.md)). Image data without a path (a screenshot) goes to `asset_save` instead and becomes a generated file.
-  2. Creates an `image` shape (with an asset record whose `src` is `asset://link/<linkId>` with `meta.linkId`, or `asset://assets/pasted/…`) or a `filecard` shape at the drop point, cascading 28px per file. tldraw accepts only `http:`, `https:`, `data:`, and `asset:` sources, so a linked image is never stored as `inklink://`; the asset store resolves it to `inklink://localhost/<linkId>` ([S4](spikes/S4.md)).
+  2. Creates an `image` shape (with an asset record whose `src` is `asset://link/<linkId>` with `meta.linkId`, or `asset://assets/pasted/…`), a `document` shape for a PDF or Word file, or a `filecard` shape at the drop point, cascading 28px per file. tldraw accepts only `http:`, `https:`, `data:`, and `asset:` sources, so a linked image is never stored as `inklink://`; the asset store resolves it to `inklink://localhost/<linkId>` ([S4](spikes/S4.md)).
 - **Accepted types:**
   - Images: `png`, `jpg`, `jpeg`, `gif`, `webp`, `heic` (HEIC is converted to JPEG by the core using `sips`).
   - Documents: `pdf`, `docx`, `doc`.
@@ -233,7 +249,8 @@ Available only when the `export` feature is on ([09 §4](09-testing.md)). A miss
 - tldraw history is per store, which makes it per tab.
 - **Toolbar ↶ ↷** and **⌘Z / ⌘⇧Z** call `editor.undo()` and `editor.redo()`.
 - **Inside a sheet** while editing, ⌘Z goes to tldraw (TipTap history is disabled), so all undo has one source of truth.
-- **MCP edits, imports, and re-flows** each create one history mark, so one undo reverts each.
+- **MCP edits, imports, and re-flows** each create one history mark, so one undo reverts each. **Edit as sheets** is one mark too.
+- **Document page turns** (arrows, the number box, scrolling) and a new document's first fit run with `history: 'ignore'`, so undo never steps through pages. Switching between paged and scroll is an undo step.
 - **History is in memory.** It is kept for the 5 cached tabs and lost on quit (as in Google Docs offline).
 
 ## 9. Performance budgets
@@ -261,13 +278,14 @@ The behavior is specified in [01 §7.1](01-ux-spec.md). The implementation keeps
 - **Draw:** scale the points; keep the `size` style, so the stroke weight does not change. Minimum 8px on the longer side.
 - **Image** (`InkImageShapeUtil`): free, Shift locks. The asset file is never resampled.
 - **File card:** free. Below the size that fits all details, hide the details line, then truncate the name.
+- **Document:** free, minimum 160 × 120. The pages refit (`content: 'layout'`) and redraw at the new size; the page bar drops the name below 400 wide and the mode switch below 240.
 - **Group and multi-selection:** tldraw scales children proportionally. Each child's policy is then applied, so sheets stay Letter and minimums hold.
 - Shift locks the aspect ratio for every `free` policy; tldraw provides this during resize.
 
 ## 11. Missing-file rendering (`shapes/missing/`)
 
 - `linkStatusStore.ts` holds the status of every link and generated asset in the open inkboard, filled by `link_resolve` and `link-status-changed` ([02 §7.5](02-architecture.md)).
-- `InkImageShapeUtil` and `FileCardShapeUtil` read that store. For `missing` or `offline` they render `MissingFilePlaceholder` inside the shape's own bounds instead of the content. The shape record is unchanged, so the item keeps its position, size, bindings, and history.
+- `InkImageShapeUtil`, `DocumentShapeUtil` and `FileCardShapeUtil` read that store. For `missing` or `offline` they render `MissingFilePlaceholder` inside the shape's own bounds instead of the content. The shape record is unchanged, so the item keeps its position, size, bindings, and history.
 - The placeholder shows the file name, the reason ("Item deleted or moved" with the last known location, or "On a drive that isn't connected"), and the **Locate…** and **Remove** actions. Below 160 × 64 it shows an icon and the name only, and the actions move to the context menu ([01 §12.2](01-ux-spec.md)).
 - **Locate…** opens the `dialog` plugin's file picker in the last known folder (if it still exists) and calls `link_relocate`. For a missing generated file, Locate… links the chosen file instead, turning the item's `ref` into a link.
 - **Remove** calls `editor.deleteShapes` as one history mark.

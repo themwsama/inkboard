@@ -103,6 +103,7 @@ inkboard/
 │  ├─ shapes/
 │  │  ├─ sheet/ SheetShapeUtil.tsx · SheetEditor.tsx · overflow.ts · chain.ts · sheet.css
 │  │  ├─ filecard/ FileCardShapeUtil.tsx
+│  │  ├─ document/ DocumentShapeUtil.tsx · DocumentView.tsx · DocBar.tsx · pdfDocuments.ts   # PDF and Word pages (07 §6)
 │  │  ├─ image/ InkImageShapeUtil.tsx   # tldraw image shape plus the missing-file state
 │  │  ├─ missing/ MissingFilePlaceholder.tsx · linkStatusStore.ts
 │  │  └─ index.ts                 # customShapeUtils
