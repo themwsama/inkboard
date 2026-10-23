@@ -103,15 +103,6 @@ pub fn save_session(folder: &Path, agent: AgentId, id: &str) -> AppResult<()> {
     atomic::write_json(&folder.join(SESSIONS_FILE), &sessions).map(|_| ())
 }
 
-/// Forgets an agent's session, so its next run starts a new conversation.
-pub fn clear_session(folder: &Path, agent: AgentId) -> AppResult<()> {
-    let mut sessions = read_sessions(folder);
-    if sessions.remove(agent.key()).is_none() {
-        return Ok(());
-    }
-    atomic::write_json(&folder.join(SESSIONS_FILE), &sessions).map(|_| ())
-}
-
 /// Session ids go back into an argv, so only plain ids are accepted (UUIDs and similar), and never
 /// one that starts like an option.
 fn is_session_id(id: &str) -> bool {
@@ -180,9 +171,6 @@ mod tests {
         assert_eq!(session(dir.path(), AgentId::Claude).as_deref(), Some("00000000-0000-4000-8000-000000000001"));
         assert_eq!(session(dir.path(), AgentId::Codex).as_deref(), Some("thread_2"));
         assert!(save_session(dir.path(), AgentId::Codex, "--help me").is_err());
-        clear_session(dir.path(), AgentId::Claude).unwrap();
-        assert_eq!(session(dir.path(), AgentId::Claude), None);
-        assert_eq!(session(dir.path(), AgentId::Codex).as_deref(), Some("thread_2"));
     }
 
     #[test]

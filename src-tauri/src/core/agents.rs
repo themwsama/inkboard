@@ -36,6 +36,8 @@ pub struct RunStarted {
 struct ActiveRun {
     workspace_id: String,
     handle: RunHandle,
+    /// Set by Stop, so a run between a failed resume and its retry is not started again.
+    stop_requested: bool,
 }
 
 /// Agent state inside the core: the resolved environment, run settings, and the runs in progress.
@@ -123,23 +125,23 @@ impl RunEnd {
         })
     }
 
-    /// A resumed run that failed before replying, for a reason other than login, could not resume:
-    /// the session is gone (deleted by the CLI, or made on another Mac).
+    /// A resumed run that failed, for a reason other than login, without the CLI ever confirming the
+    /// session could not resume: the session is gone (deleted by the CLI, or made on another Mac).
     fn lost_session(&self, result: &RunResult) -> bool {
         result.outcome == Outcome::Failed
-            && result.reply.trim().is_empty()
-            && result.activity.is_empty()
+            && result.session.is_none()
             && result.error != Some(self.agent.login_message())
     }
 
-    /// Forgets the session and sends the same message again in a new one, under the same run id.
-    fn restart(&self, retry: Retry) -> AppResult<()> {
-        if let Err(err) = history::clear_session(&self.folder, self.agent) {
-            tracing::error!(error = %err, "could not forget the agent session");
-        }
-        tracing::warn!(run = %self.run_id, agent = self.agent.key(), "the session could not be resumed; starting a new one");
+    /// Sends the same message again in a new session, under the same run id. The new session
+    /// replaces the stored one once the CLI reports it. False when Stop came first.
+    fn restart(&self, retry: Retry) -> AppResult<bool> {
         let next = RunEnd { retry: None, ..self.clone() };
         let mut runs = self.runs.lock().map_err(|_| state_error())?;
+        if runs.get(&self.run_id).is_some_and(|r| r.stop_requested) {
+            return Ok(false);
+        }
+        tracing::warn!(run = %self.run_id, agent = self.agent.key(), "the session could not be resumed; starting a new one");
         let handle = run::start(
             &retry.binary,
             &retry.env,
@@ -149,14 +151,16 @@ impl RunEnd {
             next.deltas(),
             Box::new(|r| next.finish(r)),
         )?;
-        runs.insert(self.run_id.clone(), ActiveRun { workspace_id: self.workspace_id.clone(), handle });
-        Ok(())
+        let run = ActiveRun { workspace_id: self.workspace_id.clone(), handle, stop_requested: false };
+        runs.insert(self.run_id.clone(), run);
+        Ok(true)
     }
 
-    fn finish(mut self, result: RunResult) {
+    fn finish(mut self, mut result: RunResult) {
         if let Some(retry) = self.retry.take().filter(|_| self.lost_session(&result)) {
             match self.restart(retry) {
-                Ok(()) => return,
+                Ok(true) => return,
+                Ok(false) => result = RunResult { outcome: Outcome::Stopped, error: None, detail: None, ..result },
                 Err(err) => tracing::error!(error = %err, "could not start the agent again"),
             }
         }
@@ -235,7 +239,8 @@ impl Core {
 
     pub fn agent_stop(&self, run_id: &str) -> AppResult<()> {
         self.features.require(Feature::Chat)?;
-        if let Some(run) = self.agents.runs.lock().map_err(|_| state_error())?.get(run_id) {
+        if let Some(run) = self.agents.runs.lock().map_err(|_| state_error())?.get_mut(run_id) {
+            run.stop_requested = true;
             run.handle.stop();
         }
         Ok(())
@@ -311,7 +316,10 @@ impl Core {
                 let _ = std::fs::remove_file(&request.system_prompt_file);
             })?;
         tracing::info!(run = %run_id, agent = agent.key(), resumed = request.session.is_some(), "agent run started");
-        runs.insert(run_id.clone(), ActiveRun { workspace_id: workspace_id.to_string(), handle });
+        runs.insert(
+            run_id.clone(),
+            ActiveRun { workspace_id: workspace_id.to_string(), handle, stop_requested: false },
+        );
         Ok(RunStarted { run_id })
     }
 

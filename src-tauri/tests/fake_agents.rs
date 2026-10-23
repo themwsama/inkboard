@@ -287,6 +287,36 @@ fn a_session_the_cli_lost_is_forgotten_and_the_message_sent_again(#[case] agent:
     assert!(f.file(".inkboard/fake-argv.txt").contains(SESSION), "later messages resume the new session");
 }
 
+#[rstest]
+#[case("claude")]
+#[case("codex")]
+fn a_transient_failure_on_a_resumed_session_keeps_it(#[case] agent: &str) {
+    let f = Fixture::new(FeatureSet::all_on());
+    f.store_session(agent, SESSION);
+    let run = f.send(agent, "FAKE_TRANSIENT");
+    let end = f.end(&run);
+    assert_eq!(end["kind"], "error", "{end}");
+    assert!(f.file(".inkboard/fake-argv.txt").contains(SESSION), "not sent again in a new session");
+    assert!(f.file(".inkboard/sessions.json").contains(SESSION));
+    assert_eq!(f.core.agent_history(&f.ws, agent).unwrap().len(), 2);
+}
+
+#[test]
+fn stop_before_a_lost_session_is_retried_ends_the_run() {
+    let f = Fixture::new(FeatureSet::all_on());
+    f.store_session("claude", STALE);
+    let run = f.send("claude", "FAKE_STALE HOLD_OUTPUT");
+    f.wait_for(".inkboard/fake-ready");
+    // The CLI has exited; its output is still open, so the run has not ended yet.
+    std::thread::sleep(Duration::from_millis(200));
+    f.core.agent_stop(&run).unwrap();
+    let end = f.end(&run);
+    assert_eq!(end["kind"], "done", "{end}");
+    assert_eq!(end["message"]["stopped"], true);
+    assert!(f.file(".inkboard/fake-argv.txt").contains(STALE), "no retry started after Stop");
+    assert!(f.file(".inkboard/sessions.json").contains(STALE));
+}
+
 #[test]
 fn a_logged_out_agent_keeps_its_session() {
     let f = Fixture::new(FeatureSet::all_on());
