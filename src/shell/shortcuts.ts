@@ -27,6 +27,7 @@ const MOD_KEYS: Record<string, string> = {
   o: 'open-inkboard',
   'shift+r': 'reveal',
   '\\': 'toggle-sidebar',
+  j: 'toggle-chat',
   '=': 'zoom-in',
   '+': 'zoom-in',
   'shift+=': 'zoom-in',

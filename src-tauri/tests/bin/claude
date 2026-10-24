@@ -1,0 +1,57 @@
+#!/bin/sh
+# Fake Claude Code for integration test 3 (09 §2): replays the A1 fixture. Words in the prompt pick
+# other behavior: FAKE_AUTH fails like a logged-out CLI, FAKE_SLOW waits until SIGINT, FAKE_STUBBORN
+# ignores SIGINT so only SIGKILL ends it, FAKE_STALE knows no session so it rejects any --resume
+# (with HOLD_OUTPUT a stray process keeps its output open for a second after it exits),
+# FAKE_TRANSIENT confirms the session and then fails like an overloaded API.
+here=$(cd "$(dirname "$0")" && pwd)
+fixture="$here/../fixtures/claude-stream.jsonl"
+case "$1" in
+  --version) echo "2.1.308 (Claude Code)"; exit 0 ;;
+  auth) echo '{"loggedIn": true, "authMethod": "fake"}'; exit 0 ;;
+esac
+prompt=""
+resume=""
+prev=""
+for arg in "$@"; do
+  [ "$prev" = "-p" ] && prompt=$arg
+  [ "$prev" = "--resume" ] && resume=$arg
+  prev=$arg
+done
+mkdir -p .inkboard
+echo $$ > .inkboard/fake-pid
+printf '%s\n' "$@" > .inkboard/fake-argv.txt
+env | grep -E '^(VITE_|INKBOARD_|GITHUB_TOKEN)' > .inkboard/fake-env.txt
+case "$prompt" in
+  *FAKE_STALE*)
+    if [ -n "$resume" ]; then
+      echo "No conversation found with session ID: $resume" >&2
+      case "$prompt" in
+        *HOLD_OUTPUT*)
+          perl -e 'setpgrp(0, 0); open(my $f, ">", ".inkboard/fake-ready"); close($f); sleep 1' &
+          while [ ! -e .inkboard/fake-ready ]; do sleep 0.01; done ;;
+      esac
+      exit 1
+    fi ;;
+  *FAKE_TRANSIENT*)
+    head -n 1 "$fixture"
+    echo "API Error: 529 overloaded" >&2
+    exit 1 ;;
+  *FAKE_AUTH*)
+    echo "Invalid API key · Please run /login" >&2
+    exit 1 ;;
+  *FAKE_SLOW*)
+    trap 'echo "interrupted" >&2; touch .inkboard/fake-interrupted; exit 130' INT
+    touch .inkboard/fake-ready
+    head -n 1 "$fixture"
+    while :; do sleep 1; done ;;
+  *FAKE_STUBBORN*)
+    head -n 1 "$fixture"
+    trap '' INT
+    while :; do sleep 1; done ;;
+esac
+echo "fake claude: replaying" >&2
+while IFS= read -r line; do
+  printf '%s\n' "$line"
+  sleep 0.01
+done < "$fixture"

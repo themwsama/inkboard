@@ -1,5 +1,6 @@
 // The fast tier (`pnpm test`, 09 §5.4): the UI checks, the Rust suite and E2E start together, then the perf smoke
-// runs last and alone so nothing skews its measurements. A run past the 8 min hard cap fails.
+// runs last and alone so nothing skews its measurements. The Rust test with a time budget (`perf_links`) is part of
+// it. A run past the 8 min hard cap fails.
 import { spawn } from 'node:child_process'
 
 const TARGET_MS = 5 * 60 * 1000
@@ -16,10 +17,15 @@ const PHASES = [
       ['pnpm', 'exec', 'tsc', '--noEmit', '-p', 'tsconfig.json'],
       ['pnpm', 'exec', 'vitest', 'run', '--coverage'],
     ],
-    rust: [['cargo', 'nextest', 'run', '--manifest-path', 'src-tauri/Cargo.toml']],
+    rust: [['cargo', 'nextest', 'run', '--manifest-path', 'src-tauri/Cargo.toml', '-E', 'not binary(=perf_links)']],
     e2e: [['pnpm', 'exec', 'playwright', 'test', '--project=chromium', '--project=flags-*']],
   },
-  { perf: [['pnpm', 'exec', 'playwright', 'test', '--project=perf']] },
+  {
+    perf: [
+      ['cargo', 'nextest', 'run', '--manifest-path', 'src-tauri/Cargo.toml', '-E', 'binary(=perf_links)'],
+      ['pnpm', 'exec', 'playwright', 'test', '--project=perf'],
+    ],
+  },
 ]
 
 const started = Date.now()

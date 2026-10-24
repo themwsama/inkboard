@@ -1,14 +1,16 @@
 import { expect, test } from './app'
 
-test('the tour shows on first launch and Next walks all five steps', async ({ app, page }) => {
+// With `chat` on (the default) a sixth step points at the chat panel, before Settings.
+test('the tour shows on first launch and Next walks all six steps', async ({ app, page }) => {
   await app.open({ tour: true })
   await app.ready()
   const tour = page.getByTestId('tour')
   await expect(tour).toBeVisible()
-  await expect(tour).toContainText('1 of 5')
-  for (let i = 2; i <= 5; i++) {
+  await expect(tour).toContainText('1 of 6')
+  for (let i = 2; i <= 6; i++) {
     await page.getByTestId('tour-next').click()
-    await expect(tour).toContainText(`${i} of 5`)
+    await expect(tour).toContainText(`${i} of 6`)
+    if (i === 5) await expect(tour).toContainText('Ask an agent')
   }
   await page.getByTestId('tour-next').click()
   await expect(tour).toHaveCount(0)
@@ -47,5 +49,5 @@ test('the tour starts once a missing notes folder is chosen', async ({ app, page
   })
   await page.getByTestId('choose-root').click()
   await app.ready()
-  await expect(page.getByTestId('tour')).toContainText('1 of 5')
+  await expect(page.getByTestId('tour')).toContainText('1 of 6')
 })

@@ -47,7 +47,8 @@ function bubblePosition(rect: Rect | null): CSSProperties {
 
 export function Tour() {
   const keymap = useSettings((s) => s.view?.keymap ?? DEFAULT_KEYMAP)
-  const steps = tourSteps(keymap)
+  const chat = useSettings((s) => s.features.chat)
+  const steps = tourSteps(keymap, chat)
   const [index, setIndex] = useState(0)
   const [rect, setRect] = useState<Rect | null>(null)
   const step = steps[index]

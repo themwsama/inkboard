@@ -1,7 +1,11 @@
 import type {
+  AgentId,
+  AgentStatus,
   AssetRef,
   BackupInfo,
   BoardFile,
+  ChatContext,
+  ChatMessage,
   ClipRecord,
   CoreEvents,
   FileDragEvent,
@@ -49,6 +53,11 @@ export interface CoreApi {
   assetOpen(workspaceId: string, target: OpenTarget): Promise<OpenResult>
   /** Paths of files copied in Finder. */
   clipboardFiles(): Promise<string[]>
+  // Chat (05): replies stream as `chat-delta` events.
+  agentSend(workspaceId: string, agent: AgentId, text: string, context: ChatContext): Promise<{ runId: string }>
+  agentStop(runId: string): Promise<void>
+  agentHistory(workspaceId: string, agent: AgentId): Promise<ChatMessage[]>
+  agentCheck(agent: AgentId): Promise<AgentStatus>
   /** A URL the webview can draw: a linked image (`version` busts the cache) or a generated file. */
   linkUrl(linkId: string, version: number): string
   assetUrl(workspaceId: string, path: string): Promise<string>

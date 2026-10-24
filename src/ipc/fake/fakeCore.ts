@@ -2,10 +2,12 @@
 import { DEFAULT_FEATURES, effectiveFeatures, flagState } from '../../features/flags'
 import type { CoreApi, CoreEventsApi, Unlisten } from '../core'
 import type {
+  AgentId,
   AppError,
   BackupInfo,
   BoardFile,
   BoardTemplate,
+  ChatContext,
   CoreEvents,
   FeatureSet,
   FileDragEvent,
@@ -17,6 +19,7 @@ import type {
   WorkspaceManifest,
   WorkspaceSummary,
 } from '../types'
+import { FakeAgents } from './fakeAgents'
 import { FakeLinks } from './fakeLinks'
 import { invalid, slugify, uniqueSlug, validateName } from './names'
 
@@ -54,6 +57,15 @@ export class FakeCore implements CoreApi, CoreEventsApi {
     () => this.features.fileImport,
     (workspaceId, status) => this.emit('link-status-changed', { workspaceId, ...status }),
   )
+  /** The pretend Claude Code and Codex. */
+  readonly agents = new FakeAgents({
+    chatOn: () => this.features.chat,
+    workspace: (id) => {
+      const { name, tabs } = this.ws(id).manifest
+      return { name, tabs: clone(tabs) }
+    },
+    emit: (event) => this.emit('chat-delta', event),
+  })
   /** Test controls. */
   nextFolder: string | null = null
   nextFile: string | null = null
@@ -181,7 +193,7 @@ export class FakeCore implements CoreApi, CoreEventsApi {
         tabs: [],
         lastTabId: null,
         board: { background: 'bg-1', pattern: 'dots' },
-        agent: 'claude',
+        agent: this.settings.defaultAgent,
       },
       boards: new Map(),
       backups: new Map(),
@@ -228,6 +240,10 @@ export class FakeCore implements CoreApi, CoreEventsApi {
     }
     if (patch.lastTabId && next.tabs.some((t) => t.id === patch.lastTabId))
       next = { ...next, lastTabId: patch.lastTabId }
+    if (patch.agent !== undefined) {
+      if (patch.agent !== 'claude' && patch.agent !== 'codex') throw invalid('Unknown agent')
+      next = { ...next, agent: patch.agent }
+    }
     ws.manifest = next
     return clone(next)
   }
@@ -395,6 +411,23 @@ export class FakeCore implements CoreApi, CoreEventsApi {
 
   async clipboardFiles() {
     return this.links.clipboardFiles()
+  }
+
+  // ---- chat ----
+  async agentSend(workspaceId: string, agent: AgentId, text: string, context: ChatContext) {
+    return this.agents.send(workspaceId, agent, text, context)
+  }
+
+  async agentStop(runId: string) {
+    return this.agents.stop(runId)
+  }
+
+  async agentHistory(workspaceId: string, agent: AgentId) {
+    return this.agents.load(workspaceId, agent)
+  }
+
+  async agentCheck(agent: AgentId) {
+    return this.agents.check(agent)
   }
 
   linkUrl(linkId: string) {

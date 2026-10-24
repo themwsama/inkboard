@@ -58,6 +58,9 @@ const COMMANDS: Record<string, () => void> = {
   'export-pdf': () => void runExport('pdf').catch(fail('export PDF')),
   'export-png': () => void runExport('png').catch(fail('export PNG')),
   'toggle-sidebar': () => useUi.getState().toggleSidebar(),
+  'toggle-chat': () => {
+    if (useSettings.getState().features.chat) useUi.getState().setChatOpen(!useUi.getState().chatOpen)
+  },
   'zoom-in': () => withEditor(zoomIn),
   'zoom-out': () => withEditor(zoomOut),
   'zoom-reset': () => withEditor(zoomReset),

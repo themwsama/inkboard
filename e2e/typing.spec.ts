@@ -59,6 +59,19 @@ test('⌘B bolds, and the size box steps to 14px', async ({ app, page }) => {
   await expect(writing(app).locator('[style*="font-size"]').first()).toHaveCSS('font-size', '14px')
 })
 
+test('typing does not restart the save indicator animations', async ({ app, page }) => {
+  await app.clickSheetLine(0)
+  await page.evaluate(() => {
+    const started: string[] = []
+    ;(window as unknown as { __saveAnims: string[] }).__saveAnims = started
+    const indicator = document.querySelector('[data-testid="save-indicator"]')!
+    indicator.addEventListener('animationstart', (e) => started.push((e as AnimationEvent).animationName))
+  })
+  await page.keyboard.type('each key saves', { delay: 20 })
+  await expect(page.getByTestId('save-indicator')).toHaveText('Saved')
+  expect(await page.evaluate(() => (window as unknown as { __saveAnims: string[] }).__saveAnims)).toEqual([])
+})
+
 test('typing is saved to the tab file', async ({ app, page }) => {
   await app.clickSheetLine(0)
   await page.keyboard.type('saved words')

@@ -1,10 +1,12 @@
 import { expect, test } from './app'
 
-// Page points right of the first sheet (Letter width 816), on empty board.
+// Page points right of the first sheet (Letter width 816), on empty board. The chat panel is hidden
+// so that board stays on screen at the test window width.
 const FREE = { x: 900, y: 120 }
 
 test.beforeEach(async ({ app }) => {
   await app.open()
+  await app.hideChat()
 })
 
 test('draws a stroke, moves it, deletes it', async ({ app, page }) => {

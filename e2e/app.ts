@@ -37,6 +37,13 @@ export class App {
     await this.page.waitForFunction(() => !!window.__inkboardEditor)
   }
 
+  /** Hides the chat panel (⌘J) and waits for the canvas to take its room. */
+  async hideChat() {
+    await this.page.keyboard.press('Meta+j')
+    await expect(this.page.getByRole('button', { name: 'Open chat (⌘J)' })).toBeVisible()
+    await expect.poll(async () => (await this.page.locator('.ib-app-chat').boundingBox())?.width ?? 0).toBe(0)
+  }
+
   tabs() {
     return this.page.getByTestId('tab')
   }

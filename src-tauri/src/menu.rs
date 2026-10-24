@@ -66,16 +66,16 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, features: FeatureSet) -> tauri::Res
             ("format-checklist", "Checklist", None),
         ],
     )?;
-    let view = submenu(
-        app,
-        "View",
-        &[
-            ("toggle-sidebar", "Toggle Sidebar", Some("CmdOrCtrl+\\")),
-            ("zoom-in", "Zoom In", Some("CmdOrCtrl+=")),
-            ("zoom-out", "Zoom Out", Some("CmdOrCtrl+-")),
-            ("zoom-reset", "Actual Size", Some("CmdOrCtrl+0")),
-        ],
-    )?;
+    let mut view_items: Vec<Item> = vec![("toggle-sidebar", "Toggle Sidebar", Some("CmdOrCtrl+\\"))];
+    if features.is_on(Feature::Chat) {
+        view_items.push(("toggle-chat", "Toggle Chat", Some("CmdOrCtrl+J")));
+    }
+    view_items.extend([
+        ("zoom-in", "Zoom In", Some("CmdOrCtrl+=")),
+        ("zoom-out", "Zoom Out", Some("CmdOrCtrl+-")),
+        ("zoom-reset", "Actual Size", Some("CmdOrCtrl+0")),
+    ]);
+    let view = submenu(app, "View", &view_items)?;
     let window = Submenu::with_items(
         app,
         "Window",

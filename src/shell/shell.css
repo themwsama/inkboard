@@ -25,12 +25,25 @@
   color: var(--ink-muted);
   animation: ib-fade var(--dur-base) var(--ease-out);
 }
+.ib-save-icon {
+  display: inline-grid;
+}
+.ib-save-icon > * {
+  grid-area: 1 / 1;
+}
 .ib-save-pencil {
   display: inline-block;
   animation: ib-scribble-pencil var(--loop-fast) linear infinite;
 }
 .ib-save-check {
   color: var(--success);
+}
+.ib-save.is-saved .ib-save-pencil {
+  visibility: hidden;
+  animation-play-state: paused;
+}
+.ib-save.is-saving .ib-save-check {
+  visibility: hidden;
 }
 .ib-save-check path {
   stroke-dasharray: 1;

@@ -9,10 +9,18 @@ declare global {
 }
 
 let active: Editor | null = null
+const listeners = new Set<() => void>()
 
 export function setActiveEditor(editor: Editor | null) {
   active = editor
   if (import.meta.env.MODE !== 'production') window.__inkboardEditor = editor
+  listeners.forEach((l) => l())
+}
+
+/** For `useSyncExternalStore`: panels outside the canvas (chat) follow the visible tab's editor. */
+export function subscribeActiveEditor(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }
 
 export function activeEditor(): Editor | null {

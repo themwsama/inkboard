@@ -10,7 +10,7 @@ import { ENABLED_INPUT_RULES } from '../../richtext/docsInputRules'
 import { openLinkAt } from '../../richtext/links'
 import { chainOf } from './geometry'
 import { reflow } from './overflow'
-import { caretPoints, handoff, pendingCaret, sheetEditors } from './registry'
+import { caretPoints, handoff, loadSheetDoc, pendingCaret, sheetDoc, sheetEditors } from './registry'
 import type { SheetShape } from './types'
 
 let reflowing = false
@@ -95,7 +95,7 @@ export function SheetEditor({ shape }: { shape: SheetShape }) {
         if (now - lastTypedAt.current > TYPING_IDLE_MS) editor.markHistoryStoppingPoint('typing')
         lastTypedAt.current = now
       }
-      editor.updateShape({ id: shape.id, type: 'sheet', props: { doc: t.getJSON() } })
+      editor.updateShape({ id: shape.id, type: 'sheet', props: { doc: sheetDoc(t) } })
       runReflow(editor, shape.id)
     },
     onBlur: () => {
@@ -115,8 +115,8 @@ export function SheetEditor({ shape }: { shape: SheetShape }) {
   useLayoutEffect(() => {
     // Read the live record: the mount re-flow above may already have moved this render's doc on.
     const doc = editor.getShape<SheetShape>(shape.id)?.props.doc ?? shape.props.doc
-    if (JSON.stringify(doc) === JSON.stringify(tt.getJSON())) return
-    tt.commands.setContent(doc, { emitUpdate: false })
+    if (JSON.stringify(doc) === JSON.stringify(sheetDoc(tt))) return
+    loadSheetDoc(tt, doc)
     applyPendingCaret()
     runReflow(editor, shape.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps

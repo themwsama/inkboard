@@ -1,0 +1,371 @@
+/* Chat panel, from design-system/components/bundle.css (chat). Idle loops are left out: the empty
+   state and the reopen robot stay still, and only a streaming reply animates its dots. */
+.ib-chat {
+  display: flex;
+  flex-direction: column;
+  width: var(--chat-width);
+  box-sizing: border-box;
+  height: 100%;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+}
+.ib-chat-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px 10px 10px var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.ib-chat-title {
+  font-weight: 600;
+  flex: 1;
+}
+
+.ib-seg {
+  position: relative;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+}
+.ib-seg button {
+  position: relative;
+  z-index: 1;
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-pill);
+  font: 500 11.5px/14px var(--font-ui);
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition: color var(--dur-base);
+  white-space: nowrap;
+}
+.ib-seg button.is-active {
+  color: var(--ink);
+}
+.ib-seg-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: 83px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-knob);
+  transition:
+    transform var(--dur-slow) var(--ease-spring),
+    width var(--dur-slow) var(--ease-spring);
+}
+.ib-seg[data-v='codex'] .ib-seg-thumb {
+  width: 52px;
+  transform: translateX(83px);
+}
+
+.ib-chat-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: var(--space-4);
+  overflow: auto;
+}
+.ib-chat-empty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+  color: var(--ink-muted);
+  font-family: var(--font-doodle);
+  font-size: 19px;
+  line-height: 21px;
+}
+
+.ib-msg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  animation: ib-msg-in var(--dur-slow) var(--ease-spring) both;
+}
+.ib-msg-user {
+  align-items: flex-end;
+}
+.ib-msg-who {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--ink-muted);
+}
+.ib-bubble {
+  max-width: 92%;
+  font-size: 13px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+.ib-msg-user .ib-bubble {
+  max-width: 82%;
+  padding: 7px 11px;
+  background: var(--marker-soft);
+  border-radius: 14px 14px 4px 14px;
+  white-space: pre-wrap;
+}
+.ib-msg-agent .ib-bubble {
+  padding: 0;
+}
+.ib-msg-error {
+  color: var(--danger);
+}
+.ib-msg-note {
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--ink-muted);
+}
+.ib-activity {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.ib-activity .ib-icon {
+  flex: none;
+  color: var(--success);
+}
+
+/* Agent replies (Markdown). */
+.ib-md > * {
+  margin: 0;
+}
+.ib-md > * + * {
+  margin-top: var(--space-2);
+}
+.ib-md ul,
+.ib-md ol {
+  padding-left: var(--space-5);
+}
+.ib-md code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 0 3px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-sunken);
+}
+.ib-md pre {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  overflow-x: auto;
+}
+.ib-md pre code {
+  padding: 0;
+  background: transparent;
+}
+.ib-md a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--marker);
+}
+
+.ib-sysline {
+  text-align: center;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--ink-muted);
+}
+.ib-sysline span {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+}
+.ib-typing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+.ib-typing-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+.ib-typing-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 45% 55% 50% 50%;
+  background: var(--ink-muted);
+  animation: ib-dot var(--loop-slow) var(--ease-in-out) infinite;
+}
+.ib-typing-dots i:nth-child(2) {
+  animation-delay: calc(var(--loop-slow) / 8);
+}
+.ib-typing-dots i:nth-child(3) {
+  animation-delay: calc(var(--loop-slow) / 4);
+}
+
+.ib-chat-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+.ib-suggest {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+.ib-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  font: 500 11.5px/14px var(--font-ui);
+  color: var(--ink-muted);
+  border: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ib-chip-suggest {
+  height: 26px;
+  color: var(--ink);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  font-size: 12px;
+  animation: ib-pop-in var(--dur-base) var(--ease-spring) both;
+  animation-delay: calc(var(--dur-fast) + var(--i) * var(--dur-stagger) * 2);
+  transition:
+    background var(--dur-fast),
+    transform var(--dur-base) var(--ease-spring),
+    border-color var(--dur-fast);
+}
+.ib-chip-suggest .ib-icon {
+  color: var(--ink-muted);
+  transition: transform var(--dur-slow) var(--ease-spring);
+}
+.ib-chip-suggest:hover {
+  background: var(--marker-soft);
+  border-color: var(--marker);
+  transform: translateX(3px);
+}
+.ib-chip-suggest:hover .ib-icon {
+  transform: rotate(72deg) scale(1.15);
+  color: var(--ink);
+}
+.ib-ctxchips {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.ib-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 6px 6px 6px 12px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  transition:
+    border-color var(--dur-fast),
+    box-shadow var(--dur-base);
+}
+.ib-composer:focus-within {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-float);
+}
+.ib-composer textarea {
+  flex: 1;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: 13px/19px var(--font-ui);
+  color: var(--ink);
+  padding: var(--space-1) 0;
+  min-height: 19px;
+  max-height: 120px;
+}
+.ib-send {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--active);
+  color: var(--on-active);
+  cursor: pointer;
+  transition:
+    transform var(--dur-base) var(--ease-spring),
+    background var(--dur-fast),
+    opacity var(--dur-fast);
+}
+.ib-send .ib-icon {
+  animation: ib-pop-in var(--dur-base) var(--ease-spring);
+}
+.ib-send:hover {
+  transform: rotate(-8deg) scale(1.06);
+}
+.ib-send:active {
+  transform: scale(0.88);
+}
+.ib-send.is-empty {
+  background: var(--surface-sunken);
+  color: var(--ink-faint);
+  transform: none;
+  cursor: default;
+}
+.ib-send.is-stop {
+  background: var(--danger);
+  color: var(--on-active);
+}
+
+/* The robot at the canvas edge while chat is hidden. */
+.ib-reopen {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+.ib-reopen:hover {
+  transform: translateX(-2px) scale(1.06);
+}
+.ib-reopen:active {
+  transform: scale(0.9);
+}
+.ib-app-reopen {
+  position: absolute;
+  right: var(--space-4);
+  top: var(--space-4);
+  z-index: 300;
+}
+.ib-app-chat {
+  width: var(--chat-width);
+  transition: width var(--dur-slow) var(--ease-in-out);
+  overflow: hidden;
+  flex: none;
+}
+.ib-app.no-chat .ib-app-chat {
+  width: 0;
+}

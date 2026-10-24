@@ -10,6 +10,7 @@ import './shell/layout.css'
 import './canvas/canvas.css'
 import './files/files.css'
 import './richtext/formatbar.css'
+import './chat/chat.css'
 import { App } from './App'
 import { followSystemTheme } from './app/theme'
 

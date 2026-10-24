@@ -74,6 +74,7 @@ export interface WorkspacePatch {
   board?: BoardSettings
   tabOrder?: string[]
   lastTabId?: string
+  agent?: AgentId
 }
 
 export type BoardTemplate = 'blank' | 'welcome'
@@ -210,6 +211,7 @@ export interface CoreEvents {
   'workspace-changed': WorkspaceChangedEvent
   'menu-action': MenuActionEvent
   'link-status-changed': LinkStatusChangedEvent
+  'chat-delta': ChatDeltaEvent
 }
 
 /** Files dragged over the window, from the webview (positions in CSS pixels of the window). */
@@ -217,3 +219,56 @@ export type FileDragEvent =
   | { type: 'enter' | 'over'; x: number; y: number }
   | { type: 'drop'; x: number; y: number; paths: string[] }
   | { type: 'leave' }
+
+// ---- chat with Claude Code and Codex (05) ----
+
+export const AGENTS = ['claude', 'codex'] as const
+export type AgentId = (typeof AGENTS)[number]
+
+export interface AgentStatus {
+  installed: boolean
+  version?: string
+  /** Absent when the CLI could not tell. */
+  loggedIn?: boolean
+}
+
+/** A selected canvas item as the prompt names it. */
+export interface ChatSelectionItem {
+  id: string
+  /** The shape type, e.g. `sheet`, `geo`, `text`. */
+  kind: string
+  text?: string
+}
+
+/** Sent with every message: the active tab and the selection (the context chips). */
+export interface ChatContext {
+  tabId: string | null
+  selection: ChatSelectionItem[]
+}
+
+/** One line of `.inkboard/chat/<agent>.jsonl`. */
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  activity?: string[]
+  context?: { tabId: string | null; selection: string[] }
+  runId?: string
+  /** A failed run: what to do, with the exact fix command. */
+  error?: string
+  stopped?: boolean
+  at: string
+}
+
+interface ChatDeltaBase {
+  runId: string
+  workspaceId: string
+  agent: AgentId
+}
+
+export type ChatDeltaEvent = ChatDeltaBase &
+  (
+    | { kind: 'text'; text: string }
+    | { kind: 'tool'; line: string }
+    | { kind: 'done' | 'error'; message: ChatMessage; detail?: string | null }
+  )

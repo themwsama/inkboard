@@ -20,6 +20,7 @@ export default defineConfig({
         'src/files/docx/*.ts',
         'src/files/wordActions.ts',
         'src/ipc/fake/**/*.ts',
+        'src/chat/{chatModel,chatStore,copy,markdown}.ts',
       ],
       thresholds: { lines: 80 },
     },
