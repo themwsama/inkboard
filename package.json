@@ -23,7 +23,8 @@
     "e2e:build": "vite build --mode e2e --outDir dist-e2e",
     "tokens": "node design-system/scripts/build.mjs && node scripts/copy-tokens.mjs",
     "app:build": "sh scripts/build-app.sh",
-    "app:install": "sh scripts/install-local.sh"
+    "app:install": "sh scripts/install-local.sh",
+    "test:soak": "SOAK=1 PERF_ONLY=1 VISUAL=1 playwright test --project=soak --project=visual-light --project=visual-dark"
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.4",
@@ -48,6 +49,7 @@
     "zustand": "5.0.15"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.10.2",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.64.1",
     "@tauri-apps/cli": "2.12.4",

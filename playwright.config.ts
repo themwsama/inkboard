@@ -50,6 +50,19 @@ export default defineConfig({
       dependencies: process.env.PERF_ONLY ? [] : ['chromium', ...FLAG_STATE_NAMES.map((s) => `flags-${s}`)],
       use: chrome,
     },
+    // Soak tier (09 §5.4): the long scenarios, alone; `pnpm test:soak` sets SOAK.
+    ...(process.env.SOAK
+      ? [
+          { name: 'soak', testMatch: ['perf/soak.spec.ts', 'perf/perf.spec.ts'], fullyParallel: false, use: chrome },
+          // E2E in WebKit, the engine of the real app (needs `playwright install webkit`).
+          {
+            name: 'webkit',
+            testMatch: 'e2e/**/*.spec.ts',
+            grepInvert: /@flags/,
+            use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 800 } },
+          },
+        ]
+      : []),
     ...visualProjects,
   ],
 })
