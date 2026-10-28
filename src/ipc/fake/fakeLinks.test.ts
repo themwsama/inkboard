@@ -1,7 +1,8 @@
 import { PDFDocument } from 'pdf-lib'
-import { describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 import { flagState } from '../../features/flags'
 import type { FileStatus } from '../types'
+import { preloadFakeDocs } from './fakeDocs'
 import { FakeLinks } from './fakeLinks'
 
 const PNG = '/Users/you/Pictures/carnot.png'
@@ -16,6 +17,9 @@ function setup(isOn = true) {
   )
   return { links, events }
 }
+
+/** pdf-lib and the Word writer load once here, under the hook's longer budget, not inside a test. */
+beforeAll(preloadFakeDocs, 60_000)
 
 describe('FakeLinks', () => {
   test('links a file in place and reuses the link for the same file', () => {
@@ -108,7 +112,7 @@ describe('FakeLinks', () => {
     links.deleteFile(DOCX)
     await expect(links.linkSource('w1', doc.linkId)).rejects.toMatchObject({ code: 'not_found' })
     await expect(links.linkPdf('w1', doc.linkId)).rejects.toMatchObject({ code: 'not_found' })
-  }, 15_000)
+  })
 
   test('serves no documents when fileImport is off', async () => {
     const { links } = setup(false)

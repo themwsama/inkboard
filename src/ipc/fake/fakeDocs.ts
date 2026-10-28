@@ -6,8 +6,22 @@ const LETTER: [number, number] = [612, 792]
 const PAGE_LABEL_PT = 48
 const GREY = 0.35
 
-/** A PDF whose pages each say their number, so tests can tell pages apart. */
+const pdfCache = new Map<string, Promise<Uint8Array>>()
+let docxCache: Promise<Uint8Array> | null = null
+
+/** A PDF whose pages each say their number, so tests can tell pages apart. Built once per shape. */
 export async function fakePdf(pages: number, size: [number, number] = LETTER): Promise<Uint8Array> {
+  const key = `${pages}:${size.join('x')}`
+  let made = pdfCache.get(key)
+  if (!made) {
+    made = drawPdf(pages, size)
+    pdfCache.set(key, made)
+    made.catch(() => pdfCache.delete(key))
+  }
+  return (await made).slice()
+}
+
+async function drawPdf(pages: number, size: [number, number]): Promise<Uint8Array> {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
   const pdf = await PDFDocument.create()
   const font = await pdf.embedFont(StandardFonts.Helvetica)
@@ -68,8 +82,19 @@ const ESSAY: JSONContent = {
   ],
 }
 
-/** The sample Word document behind a fake .docx link. */
+/** The sample Word document behind a fake .docx link. Built once; each caller gets a copy. */
 export async function fakeDocx(): Promise<Uint8Array> {
+  docxCache ??= writeEssay()
+  docxCache.catch(() => (docxCache = null))
+  return (await docxCache).slice()
+}
+
+/** Loads the document modules ahead of a test, so its own time budget is not spent importing them. */
+export async function preloadFakeDocs(): Promise<void> {
+  await Promise.all([fakePdf(1), fakeDocx()])
+}
+
+async function writeEssay(): Promise<Uint8Array> {
   const [{ writeDocx }, { paletteFromTokens }] = await Promise.all([
     import('../../files/docx/write'),
     import('../../files/docx/palette'),
