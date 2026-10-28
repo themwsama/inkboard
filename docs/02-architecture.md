@@ -190,7 +190,8 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | `agent_stop` | `{ runId }` | `()` |
 | `agent_history` | `{ workspaceId, agent }` | `ChatMessage[]` |
 | `agent_check` | `{ agent }` | `{ installed, version, loggedIn? }` |
-| `video_import` | `{ workspaceId, url, writeNotes, keepContext, agent }` | `{ jobId }` |
+| `video_import` | `{ workspaceId, request: { url, writeNotes, keepContext, agent? } }` | `{ jobId, videoId }` |
+| `video_retry` | `{ jobId }` | `{ jobId, videoId }` (runs a failed or cancelled job again; finished steps are skipped) |
 | `video_cancel` | `{ jobId }` | `()` |
 | `search` | `{ workspaceId?, query }` | `SearchHit[]` |
 | `mcp_reply` | `{ callId, result }` | `()` (the UI answers a relayed MCP call) |
@@ -204,7 +205,7 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | `workspace-changed` | `{ workspaceId }` (tab added or removed externally) |
 | `link-status-changed` | `{ workspaceId, linkId \| assetPath, status }` (a file went missing or came back) |
 | `chat-delta` | `{ runId, kind: text \| tool \| done \| error, … }` |
-| `video-progress` | `{ jobId, step, status, detail }` |
+| `video-progress` | `{ jobId, workspaceId, videoId, step: meta \| transcript \| frames \| notes \| null, status: queued \| active \| done \| failed \| cancelled, detail, notesTabId? }` (a null step is the whole job; its final `done` carries the toast text) |
 | `mcp-call` | `{ callId, tool, args }` |
 | `menu-action` | `{ id }` |
 
