@@ -7,6 +7,7 @@ import { core } from '../ipc/commands'
 import { errorMessage, logError } from '../ipc/errors'
 import { stepFontPx } from '../richtext/fontSize'
 import { highlightVar } from '../richtext/extensions'
+import { useImport } from '../importVideo/importStore'
 import { useSettings } from '../state/settingsStore'
 import { useUi } from '../state/uiStore'
 import { activeTab, useWorkspace } from '../state/workspaceStore'
@@ -65,6 +66,10 @@ const COMMANDS: Record<string, () => void> = {
   'zoom-out': () => withEditor(zoomOut),
   'zoom-reset': () => withEditor(zoomReset),
   'show-tour': () => useUi.getState().setTourOpen(true),
+  'import-video': () => {
+    if (useSettings.getState().features.youtubeImport && useWorkspace.getState().manifest)
+      useImport.getState().openDialog()
+  },
   undo: () => withEditor((e) => e.undo()),
   redo: () => withEditor((e) => e.redo()),
   duplicate: () => withEditor(duplicateSelection),

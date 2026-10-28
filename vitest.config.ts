@@ -24,6 +24,7 @@ export default defineConfig({
         'src/ipc/fake/**/*.ts',
         'src/chat/{chatModel,chatStore,copy,markdown}.ts',
         'src/mcp/{diagramLayout,handlers,sheets}.ts',
+        'src/importVideo/{importStore,youtubeUrl}.ts',
       ],
       thresholds: { lines: 80 },
     },

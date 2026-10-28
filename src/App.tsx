@@ -10,6 +10,9 @@ import { resolveOpenTabs } from './files/resolveFiles'
 import { events } from './ipc/commands'
 import { core } from './ipc/commands'
 import { applyCanvasCall } from './mcp/mutate'
+import { finishImport } from './importVideo/finish'
+import { ImportDialog } from './importVideo/ImportDialog'
+import { useImport } from './importVideo/importStore'
 import { errorMessage, logError } from './ipc/errors'
 import { NewInkboardDialog } from './shell/NewInkboardDialog'
 import { RootPicker } from './shell/RootPicker'
@@ -50,6 +53,11 @@ function useCoreEvents() {
           )
           .catch((error) => logError('MCP reply', error))
       }),
+      events.listen('video-progress', (event) => {
+        const mine = useImport.getState().jobId === event.jobId
+        useImport.getState().apply(event)
+        if (event.status === 'done' && !event.step && (mine || event.notesTabId)) void finishImport(event)
+      }),
       events.listen('link-status-changed', (event) => useLinkStatus.getState().apply(event.workspaceId, [event])),
       events.listen('workspace-changed', ({ workspaceId }) => {
         if (useWorkspace.getState().manifest?.id !== workspaceId) return
@@ -76,6 +84,8 @@ export function App() {
   const [boot, setBoot] = useState<Boot>({ status: 'loading' })
   const view = useSettings((s) => s.view)
   const chatOn = useSettings((s) => s.features.chat)
+  const importOn = useSettings((s) => s.features.youtubeImport)
+  const importOpen = useImport((s) => s.open)
   const manifest = useWorkspace((s) => s.manifest)
   const tab = useWorkspace(activeTab)
   const ui = useUi()
@@ -125,6 +135,7 @@ export function App() {
       {rootMissing && <RootPicker />}
       {ui.settingsSection && <SettingsModal section={ui.settingsSection} />}
       {ui.newInkboardOpen && <NewInkboardDialog />}
+      {importOn && importOpen && manifest && <ImportDialog />}
       <ConfirmDialog />
       {ui.tourOpen && !rootMissing && tab && <Tour />}
       <Toasts />

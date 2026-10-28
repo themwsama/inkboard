@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { useEditor, useValue } from 'tldraw'
+import { useOnline } from '../importVideo/useOnline'
 import type { Keymap, ToolKey } from '../ipc/types'
+import { runCommand } from '../shell/commands'
+import { useSettings } from '../state/settingsStore'
 import { cx } from '../ui/cx'
 import { Icon } from '../ui/Icon'
 import type { IconName } from '../ui/icons'
@@ -35,6 +38,8 @@ export function Toolbar({ keymap }: { keymap: Keymap }) {
   const canUndo = useValue('can undo', () => editor.getCanUndo(), [editor])
   const canRedo = useValue('can redo', () => editor.getCanRedo(), [editor])
   const [pickerOpen, setPickerOpen] = useState(false)
+  const importOn = useSettings((s) => s.features.youtubeImport)
+  const online = useOnline()
 
   const pick = (key: ToolKey) => {
     selectTool(editor, key)
@@ -88,6 +93,22 @@ export function Toolbar({ keymap }: { keymap: Keymap }) {
       </div>
       <span className="ib-toolbar-sep" />
       <ColorSwatches value={ink} colors={INK_SWATCHES} label="Ink" onChange={(id) => setInk(editor, id as Ink)} />
+      {importOn && (
+        <>
+          <span className="ib-toolbar-sep" />
+          <div className="ib-toolbar-group">
+            <ToolButton
+              icon="video"
+              label={online ? 'Import video' : 'Needs internet'}
+              keyHint="⌘⇧I"
+              showKey={false}
+              disabled={!online}
+              testId="import-video"
+              onClick={() => runCommand('import-video')}
+            />
+          </div>
+        </>
+      )}
     </div>
   )
 }

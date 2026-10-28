@@ -7,6 +7,7 @@ import {
   localMessage,
   selectionLabel,
   startReply,
+  isDraftPrompt,
   suggestions,
   systemEntry,
   withEntry,
@@ -72,6 +73,13 @@ describe('suggestions', () => {
   test('without them, no prompt asks to draw', () => {
     expect(suggestions(true, false)).toEqual(['Explain this', 'Summarize this'])
     expect(suggestions(false, false)).toEqual(['Summarize this tab', 'Quiz me on this tab'])
+  })
+
+  test('on a video notes tab, prompts about the video; the open-ended one is a draft', () => {
+    expect(suggestions(false, true, true)).toEqual(['Summarize the video', 'What did the video say about …'])
+    expect(suggestions(true, false, true)).toEqual(['Explain this', 'Summarize this'])
+    expect(isDraftPrompt('What did the video say about …')).toBe(true)
+    expect(isDraftPrompt('Summarize the video')).toBe(false)
   })
 })
 

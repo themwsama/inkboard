@@ -12,7 +12,7 @@ import { execute, oneStep } from './handlers'
 export type CanvasCall = CoreEvents['mcp-call']
 
 /** Move to the target tab so its live editor owns the history step after the call. */
-async function tabEditor(tabId: string): Promise<Editor> {
+export async function tabEditor(tabId: string): Promise<Editor> {
   if (!useWorkspace.getState().manifest?.tabs.some((tab) => tab.id === tabId)) {
     await useWorkspace.getState().reloadManifest()
   }

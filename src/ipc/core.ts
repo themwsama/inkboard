@@ -19,6 +19,8 @@ import type {
   SettingsView,
   TabMeta,
   TldrawSnapshot,
+  VideoRequest,
+  VideoStarted,
   WorkspaceManifest,
   WorkspacePatch,
   WorkspaceSummary,
@@ -60,6 +62,9 @@ export interface CoreApi {
   agentHistory(workspaceId: string, agent: AgentId): Promise<ChatMessage[]>
   agentCheck(agent: AgentId): Promise<AgentStatus>
   mcpReply(id: string, value: Record<string, unknown>): Promise<void>
+  videoImport(workspaceId: string, request: VideoRequest): Promise<VideoStarted>
+  videoRetry(jobId: string): Promise<VideoStarted>
+  videoCancel(jobId: string): Promise<void>
   /** A URL the webview can draw: a linked image (`version` busts the cache) or a generated file. */
   linkUrl(linkId: string, version: number): string
   assetUrl(workspaceId: string, path: string): Promise<string>
