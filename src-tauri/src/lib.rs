@@ -14,6 +14,7 @@ mod menu;
 pub mod mirror;
 mod pasteboard;
 pub mod paths;
+pub mod search;
 pub mod settings;
 pub mod trash;
 pub mod video;
@@ -67,6 +68,7 @@ pub fn run() {
             std::fs::create_dir_all(&support)?;
             let sink: Arc<dyn EventSink> = Arc::new(TauriSink(app.handle().clone()));
             let core = Arc::new(Core::new(&support, Box::new(trash::SystemTrash), sink));
+            core.set_search_path(search::default_path());
             core.attach();
             if let Err(error) = core.start_mcp() {
                 tracing::error!(%error, "canvas tools are unavailable; Inkboard will still open");
@@ -120,6 +122,7 @@ pub fn run() {
             commands::video_import,
             commands::video_retry,
             commands::video_cancel,
+            commands::search,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Inkboard")

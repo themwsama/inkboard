@@ -79,7 +79,11 @@ pub struct McpState {
     pending: Mutex<HashMap<String, oneshot::Sender<Value>>>,
     /// Starts an import in the open inkboard: `(workspace id, url, write notes)`. Set by the core.
     video_host: std::sync::OnceLock<VideoHost>,
+    /// Searches the open inkboard through the core's index: `(workspace id, query)`.
+    search_host: std::sync::OnceLock<SearchHost>,
 }
+
+pub type SearchHost = Box<dyn Fn(&str, &str) -> AppResult<Value> + Send + Sync>;
 
 pub type VideoHost = Box<dyn Fn(&str, &str, bool) -> AppResult<Value> + Send + Sync>;
 
@@ -91,7 +95,12 @@ impl McpState {
             current: Mutex::new(None),
             pending: Mutex::new(HashMap::new()),
             video_host: std::sync::OnceLock::new(),
+            search_host: std::sync::OnceLock::new(),
         }
+    }
+
+    pub fn set_search_host(&self, host: SearchHost) {
+        let _ = self.search_host.set(host);
     }
 
     pub fn set_video_host(&self, host: VideoHost) {
@@ -387,8 +396,12 @@ impl Handler {
         }
         if name == "search" {
             let input: SearchInput = parse(&args)?;
-            let (_, folder, _) = self.state.workspace()?;
-            return search(&folder, &input.query);
+            let (workspace_id, folder, _) = self.state.workspace()?;
+            // The index when the core is attached; a plain scan of the same files otherwise.
+            return match self.state.search_host.get() {
+                Some(host) => host(&workspace_id, &input.query),
+                None => search(&folder, &input.query),
+            };
         }
         if name == "import_video" {
             let input: ImportVideo = parse(&args)?;
