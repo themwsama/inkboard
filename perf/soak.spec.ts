@@ -80,7 +80,9 @@ test(`the mixed scenario stays flat for ${MINUTES} min`, async ({ app, page }) =
           editor.undo()
           editor.run(
             () => {
-              const ids = Array.from({ length: 20 }, (_, k) => `shape:soak${n}_${k}`)
+              // The same ids each round: tldraw hashes ids into a cache that only resets at 24,000
+              // entries, so 20 new ids a round would read as growth for most of an hour.
+              const ids = Array.from({ length: 20 }, (_, k) => `shape:soak${k}`)
               ids.forEach((id, k) => editor.createShape({ id, type: 'geo', x: 1200 + k * 40, y: (n % 10) * 40 }))
               editor.deleteShapes(ids)
             },
