@@ -109,3 +109,72 @@ pub(super) fn create_tab(state: &McpState, args: &Value) -> AppResult<Value> {
     state.sink.emit("workspace-changed", json!({"workspaceId":id}));
     Ok(json!({"id":tab.id,"title":tab.title}))
 }
+
+/// Hits returned by one `search` call, and the largest file read for it.
+const SEARCH_HITS: usize = 50;
+const SEARCH_FILE_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Files `search` reads, relative to the inkboard: tab mirrors, video transcripts and the text
+/// Inkboard extracted from linked documents. Links and other folders are not followed.
+fn search_files(folder: &Path) -> Vec<String> {
+    let list = |dir: &str, suffix: &str| -> Vec<String> {
+        let Ok(path) = crate::paths::safe_join(folder, dir) else { return Vec::new() };
+        let mut names: Vec<String> = std::fs::read_dir(path)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|entry| entry.file_type().is_ok_and(|t| t.is_file()))
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| name.ends_with(suffix))
+            .map(|name| format!("{dir}/{name}"))
+            .collect();
+        names.sort();
+        names
+    };
+    let mut files = list("tabs", ".md");
+    let videos = list_dirs(folder, "videos");
+    files.extend(videos.into_iter().map(|video| format!("videos/{video}/context.md")));
+    files.extend(list("assets/text", ".txt"));
+    files
+}
+
+fn list_dirs(folder: &Path, dir: &str) -> Vec<String> {
+    let Ok(path) = crate::paths::safe_join(folder, dir) else { return Vec::new() };
+    let mut names: Vec<String> = std::fs::read_dir(path)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect();
+    names.sort();
+    names
+}
+
+/// Lines holding every word of `query`, across mirrors, transcripts and document text (05 §5.1).
+pub(super) fn search(folder: &Path, query: &str) -> AppResult<Value> {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() || query.chars().count() > 200 {
+        return Err(AppError::invalid("Search for 1 to 200 characters"));
+    }
+    let mut hits = Vec::new();
+    'files: for rel in search_files(folder) {
+        let Ok(path) = crate::paths::safe_join(folder, &rel) else { continue };
+        let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
+        if !meta.is_file() || meta.len() > SEARCH_FILE_BYTES {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        for (index, line) in text.lines().enumerate() {
+            let lower = line.to_lowercase();
+            if words.iter().all(|word| lower.contains(word.as_str())) {
+                let snippet: String = line.trim().chars().take(300).collect();
+                hits.push(json!({"path": rel, "line": index + 1, "text": snippet}));
+                if hits.len() == SEARCH_HITS {
+                    break 'files;
+                }
+            }
+        }
+    }
+    Ok(json!({"query": query, "hits": hits}))
+}

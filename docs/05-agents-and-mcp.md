@@ -154,7 +154,7 @@ videos: videos/dQw4w9WgXcQ (Entropy explained)
 
 **Scope:** the server always acts on the **currently open inkboard**. Tab references are a tab id, a tab title, or a mirror path, resolved within that inkboard.
 
-**Relay:** tools that touch the canvas emit `mcp-call` to the UI and await `mcp_reply` (30 s timeout, then an error "Inkboard UI did not respond").
+**Relay:** tools that touch the canvas emit `mcp-call` to the UI and await `mcp_reply` (30 s timeout, then an error "Inkboard UI did not respond"). A call for a tab other than the one on screen switches the user to that tab first, so its live editor records the edit as one undo step. Calls run one at a time. Switching or closing the inkboard ends every waiting call with "The open inkboard changed". Read-only tools (`list_tabs`, `read_tab`, `search`) and `create_tab` are answered by the core without the UI.
 
 ### 5.1 Tools
 
@@ -176,7 +176,7 @@ All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP t
 | `place_image` | `{ tab, path, near?, w? }` (`path` is a generated image inside the inkboard, e.g. a keyframe `videos/<id>/frames/00-12-40.jpg`) | `{ id }`. The image is referenced in place, not copied. A path outside the inkboard is rejected; a file that does not exist returns "File not found (deleted or moved)" |
 | `import_video` | `{ url, writeNotes?: bool }` | `{ jobId }`, then use `get_video_context` |
 | `get_video_context` | `{ video }` (id or title) | The `context.md` path and its first 20 KB. If the file is gone: "Video context deleted or moved" |
-| `search` | `{ query }` | Hits across mirrors, transcripts, and asset text |
+| `search` | `{ query }` | Up to 50 lines holding every word of the query, across tab mirrors, `videos/*/context.md`, and `assets/text/`: `{ hits: [{ path, line, text }] }`. Phase 6 moves it onto the FTS5 index |
 
 **Placement (`near`)** is a shape id, the keyword `"selection"` (right of the user's selection), `"viewport"` (center of the user's view), or `"empty"` (first free area right of existing content). The UI computes free space by scanning page bounds on a 40px grid. Agents never pass raw coordinates unless they explicitly set `x` and `y`.
 
@@ -294,7 +294,7 @@ Use the `inkboard` MCP tools — never write files to change the board.
 - **Suggestions:** two static prompts per context. Prompts that need drawing are hidden when `mcpCanvasTools` is off, and video prompts when `youtubeImport` is off. With a selection: "Explain this", "Make a diagram from this". With video context: "Summarize the video", "What did the video say about …". Otherwise: "Make a mind map of my notes", "Turn this tab into a study sheet".
 - **History** loads the last 200 messages from JSONL when the inkboard opens.
 - **Selection context:** each selected shape is sent with its id, type and text (a sheet's text from its document, others from tldraw's `getText`). The prompt clips each text to 300 characters and lists at most 20 items.
-- **Phase 3:** the MCP server arrives in Phase 4, so `mcpCanvasTools` prompts stay hidden (`MCP_SERVER_AVAILABLE` in `ChatPanel.tsx`) and agents run without MCP config.
+- **Drawing prompts** show when `mcpCanvasTools` is on (`MCP_SERVER_AVAILABLE` in `ChatPanel.tsx` marks that the server exists since Phase 4).
 - **Errors** (CLI missing, not logged in, timeout, crash) end the run with an agent message whose text is the fix; the last 20 stderr lines sit under it in a closed "Details".
 - **New inkboards** start with the Settings default agent; the picker changes the inkboard's `agent` in `workspace.json`.
 - **Idle motion:** the empty state and the reopen robot stay still (no bob loop); only the typing dots move, and only while a reply streams.

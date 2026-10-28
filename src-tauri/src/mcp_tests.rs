@@ -52,7 +52,7 @@ async fn real_client_auth_relay_save_and_feature_tool_list() {
     let (folder, manifest) = crate::workspace::create(root.path(), "Physics").unwrap();
     let tab = manifest.tabs[0].clone();
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let state = Arc::new(McpState::new(Arc::new(Sink(tx))));
+    let state = Arc::new(McpState::new(Arc::new(Sink(tx)), crate::features::FeatureSet::all_on()));
     state.set_workspace(Some((manifest.id.clone(), folder.clone())));
     let endpoint = start(state.clone(), support.path()).unwrap();
     let run = RunRequest {
@@ -106,7 +106,7 @@ async fn real_client_auth_relay_save_and_feature_tool_list() {
     let listed = client.list_tools(None).await.unwrap();
     let names: Vec<_> = listed.tools.iter().map(|t| t.name.as_ref()).collect();
     assert!(names.contains(&"add_diagram") && names.contains(&"place_image"));
-    assert!(!names.contains(&"search") && !names.contains(&"import_video") && !names.contains(&"get_video_context"));
+    assert!(names.contains(&"search") && !names.contains(&"import_video") && !names.contains(&"get_video_context"));
     for agent in ["claude", "codex"] {
         let responder = state.clone();
         let board_path = folder.join(&tab.file);
@@ -169,7 +169,7 @@ async fn tab_scope_missing_files_and_generated_image_confinement() {
     );
     crate::workspace::atomic::write_json(&folder.join(&tab.file), &board).unwrap();
     let (tx, _) = mpsc::unbounded_channel();
-    let state = Arc::new(McpState::new(Arc::new(Sink(tx))));
+    let state = Arc::new(McpState::new(Arc::new(Sink(tx)), crate::features::FeatureSet::all_on()));
     state.set_workspace(Some((manifest.id.clone(), folder.clone())));
     let handler = Handler { state };
     let listed = handler.call("list_tabs", json!({})).await.unwrap();
@@ -192,4 +192,89 @@ async fn tab_scope_missing_files_and_generated_image_confinement() {
     assert!(handler.call("read_tab", json!({"tab":tab.id})).await.is_err());
     std::fs::remove_file(folder.join(&tab.file)).unwrap();
     assert_eq!(handler.call("list_tabs", json!({})).await.unwrap()[0]["missing"], 1);
+}
+
+#[test]
+fn gated_tools_follow_their_feature_in_every_flag_state() {
+    for (name, features) in crate::features::FeatureSet::test_states() {
+        let names: Vec<String> = tools_for(&features).iter().map(|t| t.name.to_string()).collect();
+        assert_eq!(names.contains(&"search".to_string()), features.search, "{name}");
+        assert!(names.contains(&"add_diagram".to_string()), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn search_finds_words_in_mirrors_transcripts_and_document_text_only() {
+    let root = tempfile::tempdir().unwrap();
+    let (folder, manifest) = crate::workspace::create(root.path(), "Notes").unwrap();
+    std::fs::create_dir_all(folder.join("videos/abc")).unwrap();
+    std::fs::create_dir_all(folder.join("assets/text")).unwrap();
+    std::fs::write(folder.join("tabs/extra.md"), "# Heat\nEntropy always grows\nnothing here\n").unwrap();
+    std::fs::write(folder.join("videos/abc/context.md"), "[01:10] entropy and the arrow of time\n").unwrap();
+    std::fs::write(folder.join("assets/text/l_1.txt"), "ENTROPY grows in a closed system\n").unwrap();
+    std::fs::write(folder.join("AGENTS.md"), "entropy grows outside the searched folders\n").unwrap();
+    std::os::unix::fs::symlink(root.path().join("elsewhere.md"), folder.join("tabs/linked.md")).unwrap();
+    std::fs::write(root.path().join("elsewhere.md"), "entropy grows elsewhere").unwrap();
+    let (tx, _) = mpsc::unbounded_channel();
+    let state = Arc::new(McpState::new(Arc::new(Sink(tx)), crate::features::FeatureSet::all_on()));
+    state.set_workspace(Some((manifest.id.clone(), folder.clone())));
+    let handler = Handler { state };
+    let found = handler.call("search", json!({"query":"entropy GROWS"})).await.unwrap();
+    let paths: Vec<&str> = found["hits"].as_array().unwrap().iter().map(|h| h["path"].as_str().unwrap()).collect();
+    assert_eq!(paths, ["tabs/extra.md", "assets/text/l_1.txt"]);
+    assert_eq!(found["hits"][0]["line"], 2);
+    let video = handler.call("search", json!({"query":"arrow of time"})).await.unwrap();
+    assert_eq!(video["hits"][0]["path"], "videos/abc/context.md");
+    assert!(handler.call("search", json!({"query":"  "})).await.is_err());
+    assert!(handler.call("search", json!({"query":"x","limit":3})).await.is_err());
+
+    let (tx, _) = mpsc::unbounded_channel();
+    let off = crate::features::FeatureSet { search: false, ..crate::features::FeatureSet::all_on() };
+    let state = Arc::new(McpState::new(Arc::new(Sink(tx)), off));
+    state.set_workspace(Some((manifest.id.clone(), folder)));
+    let gated = Handler { state }.call("search", json!({"query":"entropy"})).await.unwrap_err();
+    assert_eq!(gated.message, "Unknown canvas tool");
+}
+
+#[tokio::test]
+async fn every_tool_rejects_invalid_input_before_reaching_the_canvas() {
+    let root = tempfile::tempdir().unwrap();
+    let (folder, manifest) = crate::workspace::create(root.path(), "Inputs").unwrap();
+    let tab = manifest.tabs[0].id.clone();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let state = Arc::new(McpState::new(Arc::new(Sink(tx)), crate::features::FeatureSet::all_on()));
+    state.set_workspace(Some((manifest.id.clone(), folder)));
+    let handler = Handler { state };
+    let node = |id: &str| json!({"id": id, "label": "Node"});
+    let many: Vec<Value> = (0..61).map(|i| node(&format!("n{i}"))).collect();
+    let cases = [
+        ("add_sheet", json!({"tab": tab})),
+        ("append_to_sheet", json!({"tab": tab, "markdown": "x"})),
+        ("add_text", json!({"tab": tab, "text": 3})),
+        ("add_shape", json!({"tab": tab, "kind": "star"})),
+        ("add_shape", json!({"tab": tab, "kind": "ellipse", "colour": "red"})),
+        ("add_arrow", json!({"tab": tab, "from": "shape:a"})),
+        ("update_shape", json!({"tab": tab})),
+        ("delete_shape", json!({"tab": tab, "ids": "all"})),
+        ("place_image", json!({"tab": tab, "path": "/etc/passwd"})),
+        ("place_image", json!({"tab": tab, "path": "tabs/../../x.png"})),
+        ("add_diagram", json!({"tab": tab, "layout": "spiral", "nodes": [node("a")], "edges": []})),
+        ("add_diagram", json!({"tab": tab, "layout": "flow", "nodes": many, "edges": []})),
+        ("add_diagram", json!({"tab": tab, "layout": "flow", "nodes": [node("a"), node("a")], "edges": []})),
+        (
+            "add_diagram",
+            json!({"tab": tab, "layout": "flow", "nodes": [{"id":"a","label": "x".repeat(61)}], "edges": []}),
+        ),
+        ("add_diagram", json!({"tab": tab, "layout": "flow", "nodes": [node("a")], "edges": [{"from":"a","to":"z"}]})),
+        ("add_diagram", json!({"tab": tab, "layout": "grid", "nodes": [node("a")], "edges": [{"from":"a","to":"a"}]})),
+        ("add_diagram", json!({"tab": tab, "layout": "flow", "direction": "up", "nodes": [node("a")], "edges": []})),
+        ("add_shape", json!({"kind": "ellipse"})),
+        ("add_shape", json!({"tab": "No such tab", "kind": "ellipse"})),
+        ("create_tab", json!({})),
+        ("no_such_tool", json!({})),
+    ];
+    for (tool, args) in cases {
+        assert!(handler.call(tool, args.clone()).await.is_err(), "{tool} {args}");
+    }
+    assert!(rx.try_recv().is_err(), "nothing invalid reaches the UI");
 }

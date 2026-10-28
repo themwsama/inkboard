@@ -23,6 +23,7 @@ export default defineConfig({
         'src/files/wordActions.ts',
         'src/ipc/fake/**/*.ts',
         'src/chat/{chatModel,chatStore,copy,markdown}.ts',
+        'src/mcp/{diagramLayout,handlers,sheets}.ts',
       ],
       thresholds: { lines: 80 },
     },

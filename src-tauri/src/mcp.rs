@@ -27,6 +27,7 @@ use crate::agents::McpEndpoint;
 use crate::board::load;
 use crate::error::{AppError, AppResult};
 use crate::events::EventSink;
+use crate::features::FeatureSet;
 use crate::links::model::Status;
 use crate::links::store;
 use crate::mirror::{self, FileContext};
@@ -72,13 +73,15 @@ async fn guard(
 /// Shared with Core. Closing/switching a workspace invalidates outstanding calls.
 pub struct McpState {
     sink: Arc<dyn EventSink>,
+    /// The launch's effective features: tools of a feature that is off are not registered (05 §5).
+    features: FeatureSet,
     current: Mutex<Option<(String, PathBuf)>>,
     pending: Mutex<HashMap<String, oneshot::Sender<Value>>>,
 }
 
 impl McpState {
-    pub fn new(sink: Arc<dyn EventSink>) -> Self {
-        Self { sink, current: Mutex::new(None), pending: Mutex::new(HashMap::new()) }
+    pub fn new(sink: Arc<dyn EventSink>, features: FeatureSet) -> Self {
+        Self { sink, features, current: Mutex::new(None), pending: Mutex::new(HashMap::new()) }
     }
 
     pub fn set_workspace(&self, workspace: Option<(String, PathBuf)>) {
@@ -249,6 +252,18 @@ fn schema<T: JsonSchema>() -> Arc<Map<String, Value>> {
 
 static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(build_tools);
 
+/// Tools that belong to another feature, and that feature (05 §5 Lifecycle).
+const GATED: [(&str, crate::features::Feature); 1] = [("search", crate::features::Feature::Search)];
+
+/// The tools registered for a feature set; a gated tool whose feature is off is absent.
+pub fn tools_for(features: &FeatureSet) -> Vec<Tool> {
+    TOOLS
+        .iter()
+        .filter(|tool| GATED.iter().all(|(name, feature)| tool.name != *name || features.is_on(*feature)))
+        .cloned()
+        .collect()
+}
+
 fn build_tools() -> Vec<Tool> {
     vec![
         Tool::new(
@@ -295,6 +310,11 @@ fn build_tools() -> Vec<Tool> {
             "Place a generated image from within this inkboard; originals are referenced in place.",
             schema::<PlaceImage>(),
         ),
+        Tool::new(
+            "search",
+            "Search this inkboard's tab notes, video transcripts and linked documents' text for words.",
+            schema::<SearchInput>(),
+        ),
     ]
 }
 
@@ -309,7 +329,7 @@ impl ServerHandler for Handler {
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(TOOLS.clone()))
+        Ok(ListToolsResult::with_all_items(tools_for(&self.state.features)))
     }
     async fn call_tool(
         &self,
@@ -332,8 +352,13 @@ impl ServerHandler for Handler {
 
 impl Handler {
     async fn call(&self, name: &str, args: Value) -> AppResult<Value> {
-        if !TOOLS.iter().any(|t| t.name == name) {
+        if !tools_for(&self.state.features).iter().any(|t| t.name == name) {
             return Err(AppError::not_found("Unknown canvas tool"));
+        }
+        if name == "search" {
+            let input: SearchInput = parse(&args)?;
+            let (_, folder, _) = self.state.workspace()?;
+            return search(&folder, &input.query);
         }
         if name == "list_tabs" {
             return list_tabs(&self.state);

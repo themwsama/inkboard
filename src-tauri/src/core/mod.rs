@@ -60,7 +60,7 @@ impl Core {
             settings: RwLock::new(loaded),
             features,
             trasher,
-            mcp_state: Arc::new(McpState::new(sink.clone())),
+            mcp_state: Arc::new(McpState::new(sink.clone(), features)),
             mcp_endpoint: OnceLock::new(),
             sink,
             known: Arc::new(KnownHashes::default()),
@@ -102,6 +102,11 @@ impl Core {
             let _ = self.mcp_endpoint.set(endpoint);
         }
         Ok(())
+    }
+
+    /// The running MCP server's port, token and Claude config; None when the server is off.
+    pub fn mcp_endpoint(&self) -> Option<&McpEndpoint> {
+        self.mcp_endpoint.get()
     }
 
     pub fn mcp_reply(&self, id: &str, value: serde_json::Value) -> AppResult<()> {

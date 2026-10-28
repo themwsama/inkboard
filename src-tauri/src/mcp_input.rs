@@ -73,6 +73,12 @@ pub(super) struct Empty {}
 pub(super) struct TabInput {
     pub(super) tab: String,
 }
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SearchInput {
+    /// Words to look for; every word must appear on the line, in any case.
+    pub(super) query: String,
+}
 #[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
