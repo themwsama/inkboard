@@ -32,7 +32,7 @@ fn taken_slugs(folder: &Path, manifest: &WorkspaceManifest) -> HashSet<String> {
 
 /// Writes a new blank tab file and returns its metadata. Does not touch the manifest.
 pub fn write_new_tab(folder: &Path, manifest: &WorkspaceManifest, title: &str, template: &str) -> AppResult<TabMeta> {
-    let title = paths::validate_name(title)?;
+    let title = paths::validate_tab_title(title)?;
     let slug = paths::unique_slug(&paths::slugify(&title), &taken_slugs(folder, manifest));
     let tab = TabMeta { id: new_tab_id(manifest), title, file: format!("tabs/{slug}.board.json") };
     atomic::write_json(&folder.join(&tab.file), &BoardFile::blank(&tab.id, template))?;
@@ -57,7 +57,7 @@ pub fn rename(
     tab_id: &str,
     title: &str,
 ) -> AppResult<(WorkspaceManifest, TabMeta)> {
-    let title = paths::validate_name(title)?;
+    let title = paths::validate_tab_title(title)?;
     current.tab(tab_id)?;
     let tabs: Vec<TabMeta> = current
         .tabs

@@ -19,13 +19,24 @@ pub fn home_dir() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
 }
 
-/// Inkboard and tab names: any characters except `/` and `:`, not empty, not hidden.
+/// Inkboard names: any characters except `/` and `:`, not empty, not hidden. An inkboard name is a
+/// folder name, and Finder shows `:` as `/`.
 pub fn validate_name(raw: &str) -> AppResult<String> {
+    let name = validate_tab_title(raw)?;
+    if name.contains(':') {
+        return Err(AppError::invalid("A name can't contain / or :"));
+    }
+    Ok(name)
+}
+
+/// Tab titles: like inkboard names, but `:` is allowed, since a tab's file is named by its slug
+/// (`Video: <title>`, 06 §3).
+pub fn validate_tab_title(raw: &str) -> AppResult<String> {
     let name = raw.trim();
     if name.is_empty() {
         return Err(AppError::invalid("A name can't be empty"));
     }
-    if name.contains('/') || name.contains(':') {
+    if name.contains('/') {
         return Err(AppError::invalid("A name can't contain / or :"));
     }
     if name.starts_with('.') {
@@ -162,6 +173,13 @@ mod tests {
     #[case(".hidden")]
     fn invalid_names(#[case] name: &str) {
         assert_eq!(validate_name(name).unwrap_err().code, "invalid_input");
+    }
+
+    #[test]
+    fn tab_titles_may_hold_a_colon_but_inkboard_names_may_not() {
+        assert_eq!(validate_tab_title(" Video: Entropy ").unwrap(), "Video: Entropy");
+        assert!(validate_tab_title("a/b").is_err() && validate_tab_title(".x").is_err());
+        assert!(validate_name("Video: Entropy").is_err());
     }
 
     #[test]

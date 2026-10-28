@@ -1,11 +1,17 @@
 import { expect, test } from 'vitest'
-import { slugify, uniqueSlug, validateName } from './names'
+import { slugify, uniqueSlug, validateName, validateTabTitle } from './names'
 
 test('validateName trims and rejects empty, slashes, colons, dot-starts and long names', () => {
   expect(validateName('  Biology  ')).toBe('Biology')
   for (const bad of ['', '   ', 'a/b', 'a:b', '.hidden', 'x'.repeat(121)]) {
     expect(() => validateName(bad), bad).toThrow()
   }
+})
+
+test('tab titles may hold a colon but not a slash', () => {
+  expect(validateTabTitle(' Video: Entropy ')).toBe('Video: Entropy')
+  expect(() => validateTabTitle('a/b')).toThrow()
+  expect(() => validateTabTitle('')).toThrow()
 })
 
 test('slugify folds accents and punctuation', () => {

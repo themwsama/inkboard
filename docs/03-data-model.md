@@ -53,7 +53,7 @@ All persistent data is plain files. Each inkboard the user creates is exactly on
 
 **Generated vs. linked.** Every file Inkboard creates is generated and lives inside the inkboard folder: tab files, mirrors, `assets/`, `videos/`, and `.inkboard/`. Files the user drops or pastes from elsewhere are **linked**: they stay where they are, and the inkboard records them in `links.json`. Deleting an inkboard's linked item never touches the original.
 
-Inkboard and tab names may contain any characters except `/` and `:`. Slugs are lowercase ASCII with `-` and are unique within a workspace (`-2`, `-3` on collision). Renaming a tab never renames its file, so paths that agents reference stay valid.
+Inkboard names may contain any characters except `/` and `:` (an inkboard is a folder, and Finder shows `:` as `/`). Tab titles may also contain `:`, as in `Video: <title>`, since a tab's file is named by its slug. Slugs are lowercase ASCII with `-` and are unique within a workspace (`-2`, `-3` on collision). Renaming a tab never renames its file, so paths that agents reference stay valid.
 
 ## 3. `settings.json`
 
