@@ -176,7 +176,7 @@ All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP t
 | `place_image` | `{ tab, path, near?, w? }` (`path` is a generated image inside the inkboard, e.g. a keyframe `videos/<id>/frames/00-12-40.jpg`) | `{ id }`. The image is referenced in place, not copied. A path outside the inkboard is rejected; a file that does not exist returns "File not found (deleted or moved)" |
 | `import_video` | `{ url, writeNotes?: bool }` | `{ jobId }`, then use `get_video_context` |
 | `get_video_context` | `{ video }` (id or title) | The `context.md` path and its first 20 KB. If the file is gone: "Video context deleted or moved" |
-| `search` | `{ query }` | Up to 50 lines holding every word of the query, across tab mirrors, `videos/*/context.md`, and `assets/text/`: `{ hits: [{ path, line, text }] }`. Phase 6 moves it onto the FTS5 index |
+| `search` | `{ query }` | Up to 50 hits for every word of the query, across tabs, linked documents' text, and `videos/*/context.md`. Since Phase 6 it answers from the FTS5 index: `{ hits: [{ kind, path, tab, tabId, shape, title, text }] }`, the matched words in **bold** |
 
 **Placement (`near`)** is a shape id, the keyword `"selection"` (right of the user's selection), `"viewport"` (center of the user's view), or `"empty"` (first free area right of existing content). The UI computes free space by scanning page bounds on a 40px grid. Agents never pass raw coordinates unless they explicitly set `x` and `y`.
 

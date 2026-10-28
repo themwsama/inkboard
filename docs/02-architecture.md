@@ -193,7 +193,7 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | `video_import` | `{ workspaceId, request: { url, writeNotes, keepContext, agent? } }` | `{ jobId, videoId }` |
 | `video_retry` | `{ jobId }` | `{ jobId, videoId }` (runs a failed or cancelled job again; finished steps are skipped) |
 | `video_cancel` | `{ jobId }` | `()` |
-| `search` | `{ workspaceId?, query }` | `SearchHit[]` |
+| `search` | `{ workspaceId?, query }` (the open inkboard when absent) | `SearchHit[]`: `{ kind: shape \| document \| tab \| video, path, tabId, shapeId, title, snippet }`, the matched words in the snippet between U+E000 and U+E001. The index (`search/`) syncs from file signatures when an inkboard opens and before each query |
 | `mcp_reply` | `{ callId, result }` | `()` (the UI answers a relayed MCP call) |
 | `reveal_in_finder` | `{ path }` | `()` |
 

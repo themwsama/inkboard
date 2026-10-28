@@ -335,6 +335,13 @@ A modal with three sections: General, Board, Keyboard.
 
 Menu items of a feature that is off are removed, and their shortcuts do nothing: Import Video (`youtubeImport`), Export (`export`), Find and Find in Inkboard (`search`), Toggle Chat (`chat`).
 
+### 14.1 Find
+
+Present only when the `search` feature is on.
+
+- **Find (⌘F)** opens a bar at the top right of the canvas: "Find on this tab". Every item whose text holds all the typed words (any case, any accent) is outlined, and the view moves to the first one in reading order and selects it. The bar shows "2 of 5" or "No matches". Enter and ⇧Enter step to the next and previous match; Esc closes it.
+- **Find in Inkboard (⌘⇧F)** opens a dialog that searches the whole inkboard as you type: tab titles, everything written on the tabs, the text of linked documents, and imported video transcripts. Each result names its tab and shows the matched words highlighted in context. ↑ and ↓ move through the results; Enter or a click opens the result's tab and selects its item.
+
 ## 15. Empty, loading, and error states
 
 | Situation | Behavior |

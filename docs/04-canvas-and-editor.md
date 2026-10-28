@@ -92,6 +92,7 @@ Inkboard renders its own minimal chrome (`Toolbar`, `ZoomControl`, `ContextMenu`
 - `canResize: true`. `isAspectRatioLocked: true`, enforced in `onResize` with a minimum width of 240. Resizing one sheet of a chain applies the same width to every sheet in the chain (§10).
 - `getIndicatorPath()` returns a `Path2D` rect for the selection outline. tldraw 5 has no `indicator()` method on shape utils.
 - `canCull()` returns false. tldraw hides culled shapes with `display: none`, and the overflow code must measure off-screen sheets ([S2](spikes/S2.md)).
+- **Lazy editors (Phase 6):** a sheet renders its stored doc as static HTML (the same markup, made once per doc) until it comes within one view's size of the viewport, starts editing, or receives a caret handoff. From then on it keeps a live TipTap editor. A stored doc is already flowed, so a sheet out of view needs no editor; mounting one per sheet made a 2 MB tab take seconds to open. Overflow treats a static neighbour like one created this frame (the caret handoff path), and pulls underflow from it once it is live.
 - `toSvg` renders lines and text for PNG/PDF export (see §6).
 
 ### 3.2 Editing model: click to type

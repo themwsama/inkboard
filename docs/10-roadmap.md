@@ -92,6 +92,8 @@ Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` wi
 
 ## Phase 6 · Polish and search
 
+**Status: built,** except what needs the Mac: the 60 min run on the real app and the release checklist ([RELEASE-CHECK-LOCAL](RELEASE-CHECK-LOCAL.md)). Search is `src-tauri/src/search/` with ⌘F and ⌘⇧F in `src/search/`. A perf pass made sheets out of view render without an editor (04 §3.1). Coverage on Linux: Rust 85 % of lines, UI logic 93 %.
+
 1. Search (FTS5) with a ⌘F canvas search and a ⌘⇧F inkboard search panel. It also feeds MCP `search`.
 2. Reduced-motion support, dark chrome QA, accessibility pass (focus rings, labels, VoiceOver names on the toolbar).
 3. Performance pass: the soak tier against every budget in [09 §5](09-testing.md) and [04 §9](04-canvas-and-editor.md), including the 60 min memory stability run.
