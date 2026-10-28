@@ -209,6 +209,7 @@ mod tests {
         assert_eq!(truncate_at_char("aéb", 3), "aé");
     }
 
+    #[cfg_attr(not(target_os = "macos"), ignore = "uses the macOS sips and textutil tools")]
     #[test]
     fn an_image_gets_a_jpeg_preview_inside_the_inkboard() {
         let dir = tempfile::tempdir().unwrap();
@@ -223,6 +224,7 @@ mod tests {
         assert_eq!(derived.converted, None);
     }
 
+    #[cfg_attr(not(target_os = "macos"), ignore = "uses the macOS sips and textutil tools")]
     #[test]
     fn a_word_document_gets_its_text() {
         let dir = tempfile::tempdir().unwrap();
