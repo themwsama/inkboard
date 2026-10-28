@@ -16,11 +16,20 @@ static ALLOC: dhat::Alloc = dhat::Alloc;
 const MB: usize = 1024 * 1024;
 /// 09 §5.1 uses 500 KB tabs for the tab-switch budget; saves use the same size.
 const BOARD_BYTES: usize = 500 * 1024;
-const SAVES: u64 = 20;
+/// Enough saves that a leaked 500 KB snapshot per save passes the retained limit several times over.
+const SAVES: u64 = 8;
+/// About 3 KB of text per shape: the board stays 500 KB with ~150 shapes, not ~1000 tiny ones.
+/// dhat captures a backtrace per allocation, which is slow on macOS, so the allocation count, not
+/// the byte count, sets this test's run time.
+const WORDS_PER_SHAPE: usize = 400;
 /// A save holds the snapshot, its JSON text and the backup copy: a few multiples of one board.
 const PEAK_LIMIT: usize = 12 * MB;
-/// After the saves only the open workspace and watcher state may stay allocated.
-const RETAINED_LIMIT: usize = MB;
+/// After the saves the core keeps the last saved bytes of the tab (so an unchanged save is skipped)
+/// and the watcher's hashes. dhat does not see the warm-up copy being freed, so the retained bound
+/// is one saved board file plus this much for workspace and watcher state.
+const RETAINED_STATE: usize = 256 * 1024;
+/// Keeps the profiled loop fast; also catches a save path that starts allocating per character.
+const ALLOCATION_LIMIT: u64 = 400_000;
 /// Longer than the watcher's 150 ms debounce plus a file read under load.
 const WATCHER_SETTLE: std::time::Duration = std::time::Duration::from_millis(1500);
 
@@ -40,7 +49,7 @@ impl Trasher for NoTrash {
 
 /// A snapshot of about `bytes` bytes: text shapes with a paragraph each.
 fn board(bytes: usize, seed: u64) -> Value {
-    let text = format!("save {seed} ").repeat(40);
+    let text = format!("save {seed} ").repeat(WORDS_PER_SHAPE);
     let mut store = Map::new();
     let mut i = 0;
     while store.len() * (text.len() + 200) < bytes {
@@ -78,7 +87,16 @@ fn repeated_saves_of_a_large_board_keep_peak_and_retained_heap_bounded() {
     let after = dhat::HeapStats::get();
     let peak = after.max_bytes;
     let retained = after.curr_bytes.saturating_sub(before.curr_bytes);
-    println!("save x{SAVES}: peak {} KB, retained {} KB", peak / 1024, retained / 1024);
+    let file_bytes = std::fs::read_dir(root.join("Perf/tabs"))
+        .unwrap()
+        .filter_map(|entry| entry.ok()?.metadata().ok())
+        .map(|meta| meta.len() as usize)
+        .max()
+        .unwrap();
+    let retained_limit = file_bytes + RETAINED_STATE;
+    let blocks = after.total_blocks - before.total_blocks;
+    println!("save x{SAVES}: peak {} KB, retained {} KB, {blocks} allocations", peak / 1024, retained / 1024);
     dhat::assert!(peak <= PEAK_LIMIT, "peak heap {peak} B over {PEAK_LIMIT} B");
-    dhat::assert!(retained <= RETAINED_LIMIT, "retained heap {retained} B over {RETAINED_LIMIT} B");
+    dhat::assert!(retained <= retained_limit, "retained heap {retained} B over {retained_limit} B");
+    dhat::assert!(blocks <= ALLOCATION_LIMIT, "{blocks} allocations over {ALLOCATION_LIMIT}: the test got slow");
 }
