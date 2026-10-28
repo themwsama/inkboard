@@ -5,7 +5,7 @@ import { clampResizeInfo, RESIZE_POLICIES } from '../../canvas/resizePolicy'
 import { cx } from '../../ui/cx'
 import { freshSheets } from './chain'
 import { sheetHeight } from './geometry'
-import { SheetEditor } from './SheetEditor'
+import { SheetBody } from './SheetBody'
 import { sheetToSvg } from './sheetSvg'
 import { EMPTY_DOC, SHEET_FONTS, type SheetShape } from './types'
 import './sheet.css'
@@ -87,7 +87,7 @@ function SheetFrame({ shape }: { shape: SheetShape }) {
         data-sheet-index={shape.props.index}
         style={{ transform: `scale(${scale})` }}
       >
-        <SheetEditor shape={shape} />
+        <SheetBody shape={shape} live={isNew} />
         <div className="ib-sheet-page">Letter · {shape.props.index + 1}</div>
       </div>
     </HTMLContainer>

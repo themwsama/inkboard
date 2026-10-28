@@ -265,3 +265,7 @@
   bottom: -8px;
   right: -8px;
 }
+/* A sheet out of view shows its text without an editor; it gets one before it can be clicked. */
+.ib-sheet-body[data-static] .tiptap {
+  pointer-events: none;
+}

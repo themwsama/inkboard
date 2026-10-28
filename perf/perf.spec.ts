@@ -12,7 +12,8 @@ const SWITCHES = 50
 const KEYSTROKE_BUDGET_MS = 16 * 2
 const TAB_SWITCH_BUDGET_MS = 100 * 2
 /** 09 §5.1: the long editing session runs 2 min in the fast tier. */
-const EDIT_SESSION_MS = 2 * 60 * 1000
+/** The soak tier (`pnpm test:soak`) runs it for 30 min. */
+const EDIT_SESSION_MS = (process.env.SOAK ? 30 : 2) * 60 * 1000
 const EDIT_GROWTH_MB = 10
 /** DOM counts "return to baseline"; a few nodes of slack absorb tldraw's hover and cursor state. */
 const DOM_SLACK = 1.05
@@ -163,4 +164,99 @@ test('a long editing session in a five-sheet chain does not leak', async ({ app,
   expect(heap - baseHeap).toBeLessThan(EDIT_GROWTH_MB * MB)
   expect(dom.nodes).toBeLessThanOrEqual(baseDom.nodes * DOM_SLACK)
   expect(dom.listeners).toBeLessThanOrEqual(baseDom.listeners * DOM_SLACK)
+})
+
+/** 04 §9: cold tab switch of a 2 MB tab < 400 ms, pinch zoom at 60 fps with 2,000 shapes; 2× here. */
+const COLD_SWITCH_BUDGET_MS = 400 * 2
+const ZOOM_FRAME_BUDGET_MS = (1000 / 60) * 2
+const BIG_TAB_BYTES = 2 * MB
+/** A 2 MB notebook tab: long notes on lined sheets, as a semester of lecture notes would be. */
+const SHEETS = 500
+const ZOOM_SHAPES = 2000
+
+/** Frame times while the camera zooms once per frame, as a pinch does. */
+async function zoomFrames(app: import('../e2e/app').App) {
+  const times = await app.editor(async (editor) => {
+    const times: number[] = []
+    const start = editor.getCamera()
+    let last = performance.now()
+    for (let i = 0; i < 90; i++) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      const now = performance.now()
+      times.push(now - last)
+      last = now
+      editor.setCamera({ ...start, z: 0.5 + 0.4 * Math.sin(i / 10) })
+    }
+    return times.slice(10)
+  })
+  return median(times)
+}
+
+test('zooming a tab with 2,000 shapes keeps the frame rate', async ({ app }) => {
+  await app.open()
+  await app.ready()
+  await app.editor((editor, count) => {
+    const label = (text: string) => ({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+    })
+    editor.run(() =>
+      editor.createShapes(
+        Array.from({ length: count }, (_, i) => ({
+          type: 'geo' as const,
+          x: (i % 50) * 200,
+          y: 1200 + Math.floor(i / 50) * 120,
+          props: { w: 160, h: 60, richText: label(`Idea ${i}`) },
+        })),
+      ),
+    )
+  }, ZOOM_SHAPES)
+  const frame = await zoomFrames(app)
+  console.log(`zoom with ${ZOOM_SHAPES} shapes: median frame ${frame.toFixed(1)} ms`)
+  expect(frame).toBeLessThan(ZOOM_FRAME_BUDGET_MS)
+})
+
+test('a 2 MB tab of notes loads cold within budget', async ({ app, page }) => {
+  test.setTimeout(120_000)
+  await app.open()
+  await app.ready()
+  await page.keyboard.press('Meta+t')
+  await app.ready()
+  const big = (await app.activeTab().getAttribute('data-tab-id'))!
+  const notes = 'Entropy counts the microstates of a system; heat flows from hot to cold. '.repeat(55)
+  await app.editor(
+    (editor, { sheets, notes }) => {
+      const doc = (text: string) => ({
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+      })
+      editor.run(() =>
+        editor.createShapes(
+          Array.from({ length: sheets }, (_, i) => ({
+            type: 'sheet' as const,
+            x: (i % 25) * 900,
+            y: Math.floor(i / 25) * 1200,
+            props: { doc: doc(notes), chainId: `c_perf${i}`, index: 0 },
+          })),
+        ),
+      )
+    },
+    { sheets: SHEETS, notes },
+  )
+  await expect
+    .poll(() => app.fake((f, id) => JSON.stringify(f.workspaceByName('Welcome')!.boards.get(id)).length, big), {
+      timeout: 30_000,
+    })
+    .toBeGreaterThan(BIG_TAB_BYTES)
+  // Push the big tab out of the store cache (5 tabs), then time a cold switch back to it.
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Meta+t')
+  await app.ready()
+  const start = Date.now()
+  await page.locator(`[data-testid="tab"][data-tab-id="${big}"]`).click()
+  await expect(page.locator(`[data-testid="canvas"][data-tab-id="${big}"]`)).toBeVisible()
+  await app.ready()
+  const cold = Date.now() - start
+  console.log(`cold switch to a 2 MB tab: ${cold} ms`)
+  expect(cold).toBeLessThan(COLD_SWITCH_BUDGET_MS)
+  expect(await app.shapeCount('sheet')).toBeGreaterThanOrEqual(SHEETS)
 })
