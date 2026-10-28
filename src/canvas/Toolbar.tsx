@@ -128,6 +128,7 @@ function ShapePicker({ value, open, onChange }: { value: GeoKind; open: boolean;
           role="menuitemradio"
           aria-checked={value === kind}
           title={GEO_LABELS[kind]}
+          aria-label={GEO_LABELS[kind]}
           tabIndex={open ? 0 : -1}
           data-testid={`shape-${kind}`}
           className={cx('ib-shapepick', value === kind && 'is-active')}

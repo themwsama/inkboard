@@ -142,6 +142,9 @@
   gap: 1px;
   flex: 1;
 }
+.ib-tablist-tabs {
+  display: contents;
+}
 .ib-tab {
   position: relative;
   display: flex;
