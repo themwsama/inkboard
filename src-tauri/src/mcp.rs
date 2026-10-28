@@ -1,0 +1,365 @@
+//! Loopback MCP server. The handler owns no workspace path: every call resolves the current one.
+use std::collections::HashMap;
+use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
+
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::middleware::{self, Next};
+use axum::{extract::State, http::Request, response::Response, Router};
+use base64::Engine;
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ListToolsResult,
+    PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
+};
+use rmcp::transport::streamable_http_server::{
+    session::local::LocalSessionManager, StreamableHttpServerConfig, StreamableHttpService,
+};
+use rmcp::{service::RequestContext, ErrorData, RoleServer, ServerHandler};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+use subtle::ConstantTimeEq;
+use tokio::sync::oneshot;
+
+use crate::agents::McpEndpoint;
+use crate::board::load;
+use crate::error::{AppError, AppResult};
+use crate::events::EventSink;
+use crate::links::model::Status;
+use crate::links::store;
+use crate::mirror::{self, FileContext};
+use crate::workspace::manifest::{self, slug_of, TabMeta, WorkspaceManifest};
+use crate::workspace::tabs;
+
+const GUIDE: &str = include_str!("../resources/templates/diagram-guidance.md");
+const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
+const PNG_MAX_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Clone)]
+struct Auth {
+    token: String,
+    host: String,
+}
+
+async fn guard(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    request: Request<axum::body::Body>,
+    next: Next,
+) -> Result<Response, StatusCode> {
+    if headers.contains_key(header::ORIGIN)
+        || headers.get_all(header::HOST).iter().count() != 1
+        || headers.get(header::HOST).and_then(|v| v.to_str().ok()) != Some(auth.host.as_str())
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if headers.get_all(header::AUTHORIZATION).iter().count() != 1 {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let candidate = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or("");
+    if candidate.as_bytes().ct_eq(auth.token.as_bytes()).unwrap_u8() != 1 {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    Ok(next.run(request).await)
+}
+
+/// Shared with Core. Closing/switching a workspace invalidates outstanding calls.
+pub struct McpState {
+    sink: Arc<dyn EventSink>,
+    current: Mutex<Option<(String, PathBuf)>>,
+    pending: Mutex<HashMap<String, oneshot::Sender<Value>>>,
+}
+
+impl McpState {
+    pub fn new(sink: Arc<dyn EventSink>) -> Self {
+        Self { sink, current: Mutex::new(None), pending: Mutex::new(HashMap::new()) }
+    }
+
+    pub fn set_workspace(&self, workspace: Option<(String, PathBuf)>) {
+        if let Ok(mut current) = self.current.lock() {
+            *current = workspace;
+        }
+        if let Ok(mut pending) = self.pending.lock() {
+            for (_, sender) in pending.drain() {
+                let _ = sender.send(json!({"error":"The open inkboard changed"}));
+            }
+        }
+    }
+
+    fn workspace(&self) -> AppResult<(String, PathBuf, WorkspaceManifest)> {
+        let (id, folder) = self
+            .current
+            .lock()
+            .map_err(|_| AppError::new("state", "Inkboard state is unavailable"))?
+            .clone()
+            .ok_or_else(|| AppError::not_found("Open an inkboard first"))?;
+        let manifest = manifest::read(&folder)?;
+        if manifest.id != id {
+            return Err(AppError::not_found("The open inkboard changed"));
+        }
+        Ok((id, folder, manifest))
+    }
+
+    pub fn reply(&self, id: &str, value: Value) -> AppResult<()> {
+        let sender = self
+            .pending
+            .lock()
+            .map_err(|_| AppError::new("state", "MCP reply state is unavailable"))?
+            .remove(id)
+            .ok_or_else(|| AppError::not_found("That MCP call is no longer waiting"))?;
+        sender.send(value).map_err(|_| AppError::not_found("That MCP call timed out"))
+    }
+
+    async fn relay(
+        &self,
+        tool: &str,
+        tab: &TabMeta,
+        workspace_id: &str,
+        args: Value,
+        folder: &Path,
+    ) -> AppResult<Value> {
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let (sender, receiver) = oneshot::channel();
+        self.pending.lock().map_err(|_| AppError::new("state", "MCP relay is unavailable"))?.insert(id.clone(), sender);
+        let expires_at = chrono::Utc::now().timestamp_millis() + REPLY_TIMEOUT.as_millis() as i64;
+        self.sink.emit(
+            "mcp-call",
+            json!({ "id": id, "tool": tool, "tabId": tab.id, "workspaceId": workspace_id, "args": args, "expiresAt": expires_at }),
+        );
+        let reply = tokio::time::timeout(REPLY_TIMEOUT, receiver).await;
+        self.pending.lock().map_err(|_| AppError::new("state", "MCP relay is unavailable"))?.remove(&id);
+        let mut value = match reply {
+            Ok(Ok(value)) => value,
+            _ => return Err(AppError::new("timeout", "Inkboard UI did not respond")),
+        };
+        if !value.is_object() {
+            return Err(AppError::invalid("Invalid canvas reply"));
+        }
+        if let Some(error) = value.get("error").and_then(Value::as_str) {
+            return Err(AppError::invalid(error));
+        }
+        if tool == "add_diagram" {
+            if let Some(encoded) = value.get("previewData").and_then(Value::as_str) {
+                let bytes = base64::engine::general_purpose::STANDARD.decode(encoded);
+                match bytes {
+                    Ok(bytes) if bytes.len() <= PNG_MAX_BYTES && bytes.starts_with(b"\x89PNG\r\n\x1a\n") => {
+                        let rel = format!(".inkboard/previews/{id}.png");
+                        let saved = crate::paths::safe_join(folder, &rel)
+                            .and_then(|path| crate::workspace::atomic::write_atomic(&path, &bytes).map(|_| ()));
+                        if saved.is_ok() {
+                            value["preview"] = json!(rel);
+                        } else {
+                            value["previewError"] =
+                                json!("The diagram was saved, but its PNG preview could not be written");
+                        }
+                        value.as_object_mut().map(|map| map.remove("previewData"));
+                    }
+                    _ => {
+                        value["previewError"] = json!("The diagram was saved, but its PNG preview was invalid");
+                        value.as_object_mut().map(|map| map.remove("previewData"));
+                    }
+                }
+            } else if value.get("previewError").and_then(Value::as_str).is_none() {
+                value["previewError"] = json!("The diagram was saved, but its PNG preview is unavailable");
+            }
+        }
+        Ok(value)
+    }
+}
+
+pub fn start(state: Arc<McpState>, run_dir: &Path) -> AppResult<McpEndpoint> {
+    let listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
+        .map_err(|e| AppError::io("start MCP server", &e))?;
+    listener.set_nonblocking(true).map_err(|e| AppError::io("start MCP server", &e))?;
+    let port = listener.local_addr().map_err(|e| AppError::io("read MCP port", &e))?.port();
+    let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+    let config = run_dir.join("mcp-claude.json");
+    write_private_config(&config, port, &token)?;
+    let auth = Auth { token: token.clone(), host: format!("127.0.0.1:{port}") };
+    let service = StreamableHttpService::new(
+        move || Ok(Handler { state: state.clone() }),
+        LocalSessionManager::default().into(),
+        StreamableHttpServerConfig::default().with_legacy_session_mode(false).with_json_response(true),
+    );
+    let router = Router::new().nest_service("/mcp", service).layer(middleware::from_fn_with_state(auth, guard));
+    tauri::async_runtime::spawn(async move {
+        match tokio::net::TcpListener::from_std(listener) {
+            Ok(listener) => {
+                if let Err(error) = axum::serve(listener, router).await {
+                    tracing::error!(%error, "MCP server stopped");
+                }
+            }
+            Err(error) => tracing::error!(%error, "MCP listener could not start"),
+        }
+    });
+    Ok(McpEndpoint { port, token, claude_config: config })
+}
+
+fn write_private_config(path: &Path, port: u16, token: &str) -> AppResult<()> {
+    use std::fs::OpenOptions;
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let parent = path.parent().ok_or_else(|| AppError::invalid("MCP config needs a folder"))?;
+    std::fs::create_dir_all(parent).map_err(|e| AppError::io("create MCP config folder", &e))?;
+    if !std::fs::symlink_metadata(parent)
+        .map_err(|e| AppError::io("inspect MCP config folder", &e))?
+        .file_type()
+        .is_dir()
+    {
+        return Err(AppError::invalid("MCP config folder must not be a link"));
+    }
+    std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))
+        .map_err(|e| AppError::io("secure MCP config folder", &e))?;
+    let bytes = serde_json::to_vec(
+        &json!({"mcpServers":{"inkboard":{"type":"http","url":format!("http://127.0.0.1:{port}/mcp"),"headers":{"Authorization":format!("Bearer {token}")}}}}),
+    )?;
+    let temporary = parent.join(format!(".mcp-{}", uuid::Uuid::new_v4().simple()));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&temporary)
+        .map_err(|e| AppError::io("write MCP config", &e))?;
+    if let Err(error) = file.write_all(&bytes).and_then(|_| file.sync_all()) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(AppError::io("write MCP config", &error));
+    }
+    std::fs::rename(&temporary, path).map_err(|error| {
+        let _ = std::fs::remove_file(&temporary);
+        AppError::io("replace MCP config", &error)
+    })?;
+    Ok(())
+}
+
+#[derive(Clone)]
+struct Handler {
+    state: Arc<McpState>,
+}
+
+fn schema<T: JsonSchema>() -> Arc<Map<String, Value>> {
+    let value = serde_json::to_value(schemars::schema_for!(T)).expect("schema");
+    Arc::new(value.as_object().expect("object schema").clone())
+}
+
+static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(build_tools);
+
+fn build_tools() -> Vec<Tool> {
+    vec![
+        Tool::new(
+            "list_tabs",
+            "List tabs in the currently open inkboard, including missing file counts.",
+            schema::<Empty>(),
+        ),
+        Tool::new(
+            "read_tab",
+            "Read a tab's Markdown mirror and canvas items, including missing files.",
+            schema::<TabInput>(),
+        ),
+        Tool::new("create_tab", "Create a tab in the current inkboard without switching views.", schema::<CreateTab>()),
+        Tool::new(
+            "add_sheet",
+            "Write Markdown on a lined sheet, overflowing into a chain when needed.",
+            schema::<AddSheet>(),
+        ),
+        Tool::new(
+            "append_to_sheet",
+            "Append Markdown to a lined sheet and its overflow chain.",
+            schema::<AppendSheet>(),
+        ),
+        Tool::new(
+            "add_text",
+            "Add a text box near an item, the selection, viewport, or empty area.",
+            schema::<AddText>(),
+        ),
+        Tool::new("add_shape", "Add an ellipse, rectangle, diamond, or triangle.", schema::<AddShape>()),
+        Tool::new("add_arrow", "Add an arrow bound to two existing shapes.", schema::<AddArrow>()),
+        Tool::new(
+            "add_diagram",
+            format!("Lay out and draw a whole diagram as one undo step.\n{GUIDE}"),
+            schema::<AddDiagram>(),
+        ),
+        Tool::new(
+            "update_shape",
+            "Update an item label, color, fill, position, or size, respecting its resize policy.",
+            schema::<UpdateShape>(),
+        ),
+        Tool::new("delete_shape", "Delete one or more shapes as one undo step.", schema::<DeleteShape>()),
+        Tool::new(
+            "place_image",
+            "Place a generated image from within this inkboard; originals are referenced in place.",
+            schema::<PlaceImage>(),
+        ),
+    ]
+}
+
+impl ServerHandler for Handler {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("inkboard", env!("CARGO_PKG_VERSION")))
+            .with_instructions(GUIDE)
+    }
+    async fn list_tools(
+        &self,
+        _: Option<PaginatedRequestParams>,
+        _: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
+        Ok(ListToolsResult::with_all_items(TOOLS.clone()))
+    }
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        _: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let args = Value::Object(request.arguments.unwrap_or_default());
+        let result = self.call(&request.name, args).await;
+        let response = match result {
+            Ok(value) => {
+                let mut result = CallToolResult::success(vec![ContentBlock::text(value.to_string())]);
+                result.structured_content = Some(value);
+                result
+            }
+            Err(error) => CallToolResult::error(vec![ContentBlock::text(error.message)]),
+        };
+        Ok(response.into())
+    }
+}
+
+impl Handler {
+    async fn call(&self, name: &str, args: Value) -> AppResult<Value> {
+        if !TOOLS.iter().any(|t| t.name == name) {
+            return Err(AppError::not_found("Unknown canvas tool"));
+        }
+        if name == "list_tabs" {
+            return list_tabs(&self.state);
+        }
+        if name == "create_tab" {
+            return create_tab(&self.state, &args);
+        }
+        let (workspace_id, folder, manifest) = self.state.workspace()?;
+        let tab_name = args.get("tab").and_then(Value::as_str).ok_or_else(|| AppError::invalid("tab is required"))?;
+        let tab = resolve_tab(&manifest, tab_name)?.clone();
+        crate::paths::safe_join(&folder, &tab.file)?;
+        if name == "read_tab" {
+            return read_tab(&folder, &tab);
+        }
+        validate(name, &args, &folder)?;
+        self.state.relay(name, &tab, &workspace_id, args, &folder).await
+    }
+}
+
+#[path = "mcp_input.rs"]
+mod input;
+#[path = "mcp_read.rs"]
+mod read;
+use input::*;
+use read::*;
+
+#[cfg(test)]
+#[path = "mcp_tests.rs"]
+mod tests;

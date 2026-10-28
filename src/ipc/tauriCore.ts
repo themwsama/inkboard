@@ -11,6 +11,7 @@ export const tauriCore: CoreApi = {
   workspaceList: () => invoke('workspace_list'),
   workspaceCreate: (name) => invoke('workspace_create', { name }),
   workspaceOpen: (id) => invoke('workspace_open', { id }),
+  workspaceSnapshot: (id) => invoke('workspace_snapshot', { id }),
   workspaceUpdate: (id, patch) => invoke('workspace_update', { id, patch }),
   tabCreate: (workspaceId, title) => invoke('tab_create', { workspaceId, title: title ?? null }),
   tabRename: (workspaceId, tabId, title) => invoke('tab_rename', { workspaceId, tabId, title }),
@@ -49,6 +50,7 @@ export const tauriCore: CoreApi = {
   agentStop: (runId) => invoke('agent_stop', { runId }),
   agentHistory: (workspaceId, agent) => invoke('agent_history', { workspaceId, agent }),
   agentCheck: (agent) => invoke('agent_check', { agent }),
+  mcpReply: (id, value) => invoke('mcp_reply', { id, value }),
   linkUrl: (linkId, version) => `inklink://localhost/${encodeURIComponent(linkId)}?v=${version}`,
   linkPdf: async (linkId, version) => {
     const response = await fetch(tauriCore.linkUrl(linkId, version))

@@ -44,6 +44,11 @@ pub fn workspace_open(core: State<'_, Core>, id: String) -> AppResult<WorkspaceM
 }
 
 #[tauri::command(async)]
+pub fn workspace_snapshot(core: State<'_, Core>, id: String) -> AppResult<WorkspaceManifest> {
+    core.workspace_snapshot(&id)
+}
+
+#[tauri::command(async)]
 pub fn workspace_update(core: State<'_, Core>, id: String, patch: WorkspacePatch) -> AppResult<WorkspaceManifest> {
     core.workspace_update(&id, &patch)
 }
@@ -82,6 +87,11 @@ pub fn board_save(
     rev: u64,
 ) -> AppResult<SaveResult> {
     core.board_save(&workspace_id, &tab_id, snapshot, rev)
+}
+
+#[tauri::command(async)]
+pub fn mcp_reply(core: State<'_, Core>, id: String, value: Value) -> AppResult<()> {
+    core.mcp_reply(&id, value)
 }
 
 #[tauri::command(async)]

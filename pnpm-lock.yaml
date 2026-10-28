@@ -44,6 +44,9 @@ importers:
       '@tldraw/assets':
         specifier: 5.5.2
         version: 5.5.2
+      elkjs:
+        specifier: ^0.12.0
+        version: 0.12.0
       fflate:
         specifier: 0.8.3
         version: 0.8.3
@@ -1815,6 +1818,9 @@ packages:
 
   electron-to-chromium@1.5.462:
     resolution: {integrity: sha512-9qpCBlXPy5v7n1Q7WTO5rW2StI4WNQhl96HpgXRZLPlNoXAD0LbsQUflovQYAO44Yia073ISusqohncvGSMbGA==}
+
+  elkjs@0.12.0:
+    resolution: {integrity: sha512-YZcKynxVxYoKIOEpywEPwCFdg+BTbxQRNf3pbwdDCvc8O3kQD8bmIwSxKU1eOTVc4Xo+VG9Te+575mlfvOrhEQ==}
 
   entities@8.1.0:
     resolution: {integrity: sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA==}
@@ -4382,6 +4388,8 @@ snapshots:
   dom-accessibility-api@0.5.16: {}
 
   electron-to-chromium@1.5.462: {}
+
+  elkjs@0.12.0: {}
 
   entities@8.1.0: {}
 

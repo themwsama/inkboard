@@ -1,4 +1,4 @@
-//! Generated files: files Inkboard creates, always inside the inkboard's `assets/` (03 §2, 07 §1).
+//! Generated files: Inkboard assets and imported video frames inside the inkboard (03 §2, 07 §1).
 //! They need no link; they are found by their path.
 use std::path::{Path, PathBuf};
 
@@ -12,9 +12,11 @@ use crate::workspace::atomic;
 pub const ASSETS_DIR: &str = "assets";
 const PASTED_DIR: &str = "assets/pasted";
 
-/// The absolute path of a generated file, refusing anything outside the inkboard's `assets/`.
+/// The absolute path of an asset or imported frame, refusing paths outside the inkboard.
 pub fn resolve_path(folder: &Path, rel: &str) -> AppResult<PathBuf> {
-    if !Path::new(rel).starts_with(ASSETS_DIR) {
+    let parts: Vec<_> = rel.split('/').collect();
+    let video_frame = parts.len() == 4 && parts[0] == "videos" && parts[2] == "frames";
+    if !Path::new(rel).starts_with(ASSETS_DIR) && !video_frame {
         return Err(AppError::invalid("Path is not a generated file"));
     }
     paths::safe_join(folder, rel)
@@ -63,15 +65,15 @@ pub fn copy_from(from_folder: &Path, rel: &str, to_folder: &Path) -> AppResult<A
 }
 
 pub fn status(folder: &Path, rel: &str) -> FileStatus {
-    let present = resolve_path(folder, rel).is_ok_and(|p| p.is_file());
+    let size = resolve_path(folder, rel).ok().and_then(|p| p.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len());
     FileStatus {
         link_id: None,
         asset_path: Some(rel.to_string()),
-        status: if present { Status::Ok } else { Status::Missing },
+        status: if size.is_some() { Status::Ok } else { Status::Missing },
         location: None,
         name: Path::new(rel).file_name().map(|n| n.to_string_lossy().into_owned()),
         kind: None,
-        size: None,
+        size,
         width: None,
         height: None,
     }
@@ -109,6 +111,7 @@ mod tests {
         assert_eq!((asset.width, asset.height, asset.mime_type.as_str()), (Some(1), Some(1), "image/png"));
         assert_eq!(std::fs::read(folder.join(&asset.path)).unwrap(), PNG_1X1);
         assert_eq!(status(&folder, &asset.path).status, Status::Ok);
+        assert_eq!(status(&folder, &asset.path).size, Some(PNG_1X1.len() as u64));
     }
 
     #[test]

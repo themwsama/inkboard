@@ -31,6 +31,7 @@ export interface CoreApi {
   workspaceList(): Promise<WorkspaceSummary[]>
   workspaceCreate(name: string): Promise<WorkspaceSummary>
   workspaceOpen(id: string): Promise<WorkspaceManifest>
+  workspaceSnapshot(id: string): Promise<WorkspaceManifest>
   workspaceUpdate(id: string, patch: WorkspacePatch): Promise<WorkspaceManifest>
   tabCreate(workspaceId: string, title?: string): Promise<TabMeta>
   tabRename(workspaceId: string, tabId: string, title: string): Promise<TabMeta>
@@ -58,6 +59,7 @@ export interface CoreApi {
   agentStop(runId: string): Promise<void>
   agentHistory(workspaceId: string, agent: AgentId): Promise<ChatMessage[]>
   agentCheck(agent: AgentId): Promise<AgentStatus>
+  mcpReply(id: string, value: Record<string, unknown>): Promise<void>
   /** A URL the webview can draw: a linked image (`version` busts the cache) or a generated file. */
   linkUrl(linkId: string, version: number): string
   assetUrl(workspaceId: string, path: string): Promise<string>

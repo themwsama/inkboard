@@ -8,6 +8,8 @@ import { externalChange } from './canvas/storeCache'
 import { useLinkStatus } from './files/linkStatusStore'
 import { resolveOpenTabs } from './files/resolveFiles'
 import { events } from './ipc/commands'
+import { core } from './ipc/commands'
+import { applyCanvasCall } from './mcp/mutate'
 import { errorMessage, logError } from './ipc/errors'
 import { NewInkboardDialog } from './shell/NewInkboardDialog'
 import { RootPicker } from './shell/RootPicker'
@@ -40,6 +42,14 @@ function useCoreEvents() {
         )
       }),
       events.listen('chat-delta', (delta) => useChat.getState().apply(delta)),
+      events.listen('mcp-call', (call) => {
+        void applyCanvasCall(call)
+          .then(
+            (value) => core.mcpReply(call.id, value),
+            (error) => core.mcpReply(call.id, { error: errorMessage(error) }),
+          )
+          .catch((error) => logError('MCP reply', error))
+      }),
       events.listen('link-status-changed', (event) => useLinkStatus.getState().apply(event.workspaceId, [event])),
       events.listen('workspace-changed', ({ workspaceId }) => {
         if (useWorkspace.getState().manifest?.id !== workspaceId) return

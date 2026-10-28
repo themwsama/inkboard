@@ -108,10 +108,13 @@ test('the hide control, the robot, ⌘J and the menu collapse and reopen the cha
 })
 
 test('the selection chip and suggestions follow the canvas selection', async ({ app, page }) => {
-  await expect(panel(page).locator('.ib-chip-suggest')).toHaveText(['Summarize this tab', 'Quiz me on this tab'])
+  await expect(panel(page).locator('.ib-chip-suggest')).toHaveText([
+    'Make a mind map of my notes',
+    'Turn this tab into a study sheet',
+  ])
   await app.editor((e) => void e.selectAll())
   await expect(panel(page).getByTestId('chat-context')).toContainText('Selection: 1 sheet')
-  await expect(panel(page).locator('.ib-chip-suggest')).toHaveText(['Explain this', 'Summarize this'])
+  await expect(panel(page).locator('.ib-chip-suggest')).toHaveText(['Explain this', 'Make a diagram from this'])
   await panel(page).locator('.ib-chip-suggest').first().click()
   await expect(panel(page).locator('.ib-msg-user')).toHaveText('Explain this')
   const selection = await app.fake((f) => f.agents.sent[0].context.selection)

@@ -49,7 +49,7 @@ impl ActiveRun {
 
 /// Agent state inside the core: the resolved environment, run settings, and the runs in progress.
 pub struct Agents {
-    run_dir: PathBuf,
+    pub(super) run_dir: PathBuf,
     env: OnceLock<AgentEnv>,
     config: Mutex<RunConfig>,
     runs: Arc<Mutex<HashMap<String, ActiveRun>>>,
@@ -338,8 +338,7 @@ impl Core {
         context: &ChatContext,
     ) -> AppResult<(RunRequest, Option<RunRequest>)> {
         let allow_shell = self.settings_snapshot().allow_agent_shell;
-        // The MCP server arrives with the canvas tools (Phase 4); until then no run gets it.
-        let mcp = None;
+        let mcp = self.mcp_endpoint.get().cloned();
         let system = prompt::system_prompt(&manifest.name, mcp.is_some(), allow_shell);
         let system_file = self.agents.run_dir.join(format!("system-{run_id}.md"));
         crate::workspace::atomic::write_atomic(&system_file, system.as_bytes())?;

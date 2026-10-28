@@ -11,6 +11,8 @@ const STEP_MS = 40
 
 export interface FakeAgentHost {
   chatOn(): boolean
+  canDraw(): boolean
+  draw(workspaceId: string, tabId: string, title: string): Promise<void>
   /** The inkboard's name and tabs; throws `not_found` for an unknown id. */
   workspace(id: string): { name: string; tabs: TabMeta[] }
   emit(event: ChatDeltaEvent): void
@@ -90,6 +92,16 @@ export class FakeAgents {
     this.sent.push({ workspaceId, agent, text, context: structuredClone(context) })
     const run: Run = { runId, workspaceId, agent, user, text: '', activity: [], timer: null }
     this.runs.set(runId, run)
+    if (/make a mind map of my notes/i.test(text) && this.host.canDraw() && context.tabId) {
+      const base = { runId, workspaceId, agent }
+      run.activity.push('add_diagram')
+      this.host.emit({ ...base, kind: 'tool', line: 'add_diagram' })
+      void this.host.draw(workspaceId, context.tabId, 'My notes').then(
+        () => this.play(run, [() => ({ text: 'Made a mind map of your notes.' })]),
+        (error) => this.finish(run, { error: String(error) }),
+      )
+      return { runId }
+    }
     this.play(run, this.script(agent, text, ws, context))
     return { runId }
   }

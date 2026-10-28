@@ -220,7 +220,7 @@ pub fn start(
     let stopped = Arc::new(AtomicBool::new(false));
     let finished = Arc::new(AtomicBool::new(false));
     let timed_out = Arc::new(AtomicBool::new(false));
-    let (stderr_tail, stderr_done) = collect_stderr(&mut child);
+    let (stderr_tail, stderr_done) = collect_stderr(&mut child, request.mcp.as_ref().map(|m| m.token.clone()));
     let (done_tx, done_rx) = mpsc::channel::<()>();
     {
         let (finished, timed_out) = (finished.clone(), timed_out.clone());
@@ -235,6 +235,7 @@ pub fn start(
         agent: driver.id(),
         driver,
         workspace: request.workspace.to_string_lossy().into_owned(),
+        mcp_token: request.mcp.as_ref().map(|m| m.token.clone()),
         stopped: stopped.clone(),
         finished: finished.clone(),
         timed_out,
@@ -315,14 +316,15 @@ fn wait_and_clean(mut child: Child, finished: Arc<AtomicBool>) -> mpsc::Receiver
 type StderrTail = Arc<Mutex<VecDeque<String>>>;
 
 /// Reads stderr to the log and keeps its last lines; the receiver hears when stderr closed.
-fn collect_stderr(child: &mut Child) -> (StderrTail, mpsc::Receiver<()>) {
+fn collect_stderr(child: &mut Child, token: Option<String>) -> (StderrTail, mpsc::Receiver<()>) {
     let tail = Arc::new(Mutex::new(VecDeque::with_capacity(STDERR_LINES)));
     let (done_tx, done_rx) = mpsc::channel();
     if let Some(stderr) = child.stderr.take() {
         let tail = tail.clone();
         std::thread::spawn(move || {
             let _done = done_tx;
-            for line in lossy_lines(stderr) {
+            for raw in lossy_lines(stderr) {
+                let line = redact(raw, token.as_deref());
                 tracing::info!(target: "agent", "{line}");
                 if let Ok(mut tail) = tail.lock() {
                     if tail.len() == STDERR_LINES {
@@ -340,6 +342,7 @@ struct Reader {
     agent: AgentId,
     driver: Box<dyn AgentDriver>,
     workspace: String,
+    mcp_token: Option<String>,
     stopped: Arc<AtomicBool>,
     finished: Arc<AtomicBool>,
     timed_out: Arc<AtomicBool>,
@@ -353,7 +356,8 @@ impl Reader {
         let mut reply = Reply::default();
         let stdout = child.stdout.take();
         let exited = wait_and_clean(child, self.finished.clone());
-        for line in stdout.into_iter().flat_map(lossy_lines) {
+        for raw in stdout.into_iter().flat_map(lossy_lines) {
+            let line = redact(raw, self.mcp_token.as_deref());
             for event in self.driver.parse_line(&line, &self.workspace) {
                 if let Some(delta) = reply.apply(event) {
                     on_delta(delta);
@@ -404,6 +408,10 @@ impl Reader {
             detail: if outcome == Outcome::Failed { detail } else { None },
         }
     }
+}
+
+fn redact(text: String, secret: Option<&str>) -> String {
+    secret.filter(|s| !s.is_empty()).map(|s| text.replace(s, "[redacted]")).unwrap_or(text)
 }
 
 #[cfg(test)]
@@ -480,5 +488,10 @@ mod tests {
         assert!(looks_like_auth_error("Invalid API key · Please run /login"));
         assert!(looks_like_auth_error("Error: Not logged in. Run `codex login`."));
         assert!(!looks_like_auth_error("stream disconnected before completion"));
+    }
+
+    #[test]
+    fn mcp_secret_is_removed_before_cli_output_is_parsed_or_logged() {
+        assert_eq!(redact("token=aabb and aabb".into(), Some("aabb")), "token=[redacted] and [redacted]");
     }
 }

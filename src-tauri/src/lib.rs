@@ -9,6 +9,7 @@ pub mod events;
 pub mod features;
 pub mod links;
 pub mod logging;
+pub mod mcp;
 mod menu;
 pub mod mirror;
 mod pasteboard;
@@ -65,6 +66,9 @@ pub fn run() {
             std::fs::create_dir_all(&support)?;
             let sink: Arc<dyn EventSink> = Arc::new(TauriSink(app.handle().clone()));
             let core = Core::new(&support, Box::new(trash::SystemTrash), sink);
+            if let Err(error) = core.start_mcp() {
+                tracing::error!(%error, "canvas tools are unavailable; Inkboard will still open");
+            }
             allow_asset_root(app.handle(), &core.root());
             app.set_menu(menu::build(app.handle(), core.features())?)?;
             app.manage(core);
@@ -83,6 +87,7 @@ pub fn run() {
             commands::workspace_list,
             commands::workspace_create,
             commands::workspace_open,
+            commands::workspace_snapshot,
             commands::workspace_update,
             commands::tab_create,
             commands::tab_rename,
@@ -109,6 +114,7 @@ pub fn run() {
             commands::agent_stop,
             commands::agent_history,
             commands::agent_check,
+            commands::mcp_reply,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Inkboard")

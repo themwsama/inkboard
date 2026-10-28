@@ -22,8 +22,8 @@ import { Composer } from './Composer'
 import { agentSwitchedLine, inkboardSwitchedLine } from './copy'
 import { selectionItems, useActiveEditor, useSelectionKinds } from './selection'
 
-/** The MCP server that gives agents canvas tools arrives in Phase 4; until then no prompt asks to draw. */
-export const MCP_SERVER_AVAILABLE = false
+/** The MCP server gives agents canvas tools when the feature is enabled. */
+export const MCP_SERVER_AVAILABLE = true
 
 export const agentOf = (value: string | undefined): AgentId => AGENTS.find((a) => a === value) ?? 'claude'
 
