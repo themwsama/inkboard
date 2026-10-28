@@ -77,11 +77,25 @@ pub struct McpState {
     features: FeatureSet,
     current: Mutex<Option<(String, PathBuf)>>,
     pending: Mutex<HashMap<String, oneshot::Sender<Value>>>,
+    /// Starts an import in the open inkboard: `(workspace id, url, write notes)`. Set by the core.
+    video_host: std::sync::OnceLock<VideoHost>,
 }
+
+pub type VideoHost = Box<dyn Fn(&str, &str, bool) -> AppResult<Value> + Send + Sync>;
 
 impl McpState {
     pub fn new(sink: Arc<dyn EventSink>, features: FeatureSet) -> Self {
-        Self { sink, features, current: Mutex::new(None), pending: Mutex::new(HashMap::new()) }
+        Self {
+            sink,
+            features,
+            current: Mutex::new(None),
+            pending: Mutex::new(HashMap::new()),
+            video_host: std::sync::OnceLock::new(),
+        }
+    }
+
+    pub fn set_video_host(&self, host: VideoHost) {
+        let _ = self.video_host.set(host);
     }
 
     pub fn set_workspace(&self, workspace: Option<(String, PathBuf)>) {
@@ -253,7 +267,11 @@ fn schema<T: JsonSchema>() -> Arc<Map<String, Value>> {
 static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(build_tools);
 
 /// Tools that belong to another feature, and that feature (05 §5 Lifecycle).
-const GATED: [(&str, crate::features::Feature); 1] = [("search", crate::features::Feature::Search)];
+const GATED: [(&str, crate::features::Feature); 3] = [
+    ("search", crate::features::Feature::Search),
+    ("import_video", crate::features::Feature::YoutubeImport),
+    ("get_video_context", crate::features::Feature::YoutubeImport),
+];
 
 /// The tools registered for a feature set; a gated tool whose feature is off is absent.
 pub fn tools_for(features: &FeatureSet) -> Vec<Tool> {
@@ -315,6 +333,18 @@ fn build_tools() -> Vec<Tool> {
             "Search this inkboard's tab notes, video transcripts and linked documents' text for words.",
             schema::<SearchInput>(),
         ),
+        Tool::new(
+            "import_video",
+            "Import a YouTube video into this inkboard: transcript, keyframes and videos/<id>/context.md. \
+             Returns a jobId; when it finishes, read it with get_video_context. writeNotes also has an agent \
+             write a notes tab.",
+            schema::<ImportVideo>(),
+        ),
+        Tool::new(
+            "get_video_context",
+            "Read an imported video's context.md (transcript, chapters, keyframes) by video id or title.",
+            schema::<VideoInput>(),
+        ),
     ]
 }
 
@@ -359,6 +389,18 @@ impl Handler {
             let input: SearchInput = parse(&args)?;
             let (_, folder, _) = self.state.workspace()?;
             return search(&folder, &input.query);
+        }
+        if name == "import_video" {
+            let input: ImportVideo = parse(&args)?;
+            let (workspace_id, _, _) = self.state.workspace()?;
+            let host =
+                self.state.video_host.get().ok_or_else(|| AppError::new("state", "Video import is unavailable"))?;
+            return host(&workspace_id, &input.url, input.write_notes.unwrap_or(false));
+        }
+        if name == "get_video_context" {
+            let input: VideoInput = parse(&args)?;
+            let (_, folder, _) = self.state.workspace()?;
+            return crate::core::Core::video_context(&folder, &input.video);
         }
         if name == "list_tabs" {
             return list_tabs(&self.state);

@@ -9,7 +9,9 @@ use crate::agents::prompt::ChatContext;
 use crate::agents::AgentStatus;
 use crate::board::history::BackupInfo;
 use crate::board::BoardFile;
-use crate::core::{ClipRecord, Core, OpenAction, OpenTarget, RunStarted, SaveResult};
+use std::sync::Arc;
+
+use crate::core::{ClipRecord, Core, OpenAction, OpenTarget, RunStarted, SaveResult, VideoRequest, VideoStarted};
 use crate::error::{AppError, AppResult};
 use crate::links::model::{AssetRef, FileStatus, LinkKind, LinkRecord, LinkRef};
 use crate::settings::{Settings, SettingsView};
@@ -17,70 +19,75 @@ use crate::workspace::manifest::{TabMeta, WorkspaceManifest};
 use crate::workspace::{WorkspacePatch, WorkspaceSummary};
 
 #[tauri::command(async)]
-pub fn settings_get(core: State<'_, Core>) -> SettingsView {
+pub fn settings_get(core: State<'_, Arc<Core>>) -> SettingsView {
     core.settings_get()
 }
 
 #[tauri::command(async)]
-pub fn settings_set(app: AppHandle, core: State<'_, Core>, settings: Settings) -> AppResult<SettingsView> {
+pub fn settings_set(app: AppHandle, core: State<'_, Arc<Core>>, settings: Settings) -> AppResult<SettingsView> {
     let view = core.settings_set(settings)?;
     crate::allow_asset_root(&app, &core.root());
     Ok(view)
 }
 
 #[tauri::command(async)]
-pub fn workspace_list(core: State<'_, Core>) -> AppResult<Vec<WorkspaceSummary>> {
+pub fn workspace_list(core: State<'_, Arc<Core>>) -> AppResult<Vec<WorkspaceSummary>> {
     core.workspace_list()
 }
 
 #[tauri::command(async)]
-pub fn workspace_create(core: State<'_, Core>, name: String) -> AppResult<WorkspaceSummary> {
+pub fn workspace_create(core: State<'_, Arc<Core>>, name: String) -> AppResult<WorkspaceSummary> {
     core.workspace_create(&name)
 }
 
 #[tauri::command(async)]
-pub fn workspace_open(core: State<'_, Core>, id: String) -> AppResult<WorkspaceManifest> {
+pub fn workspace_open(core: State<'_, Arc<Core>>, id: String) -> AppResult<WorkspaceManifest> {
     core.workspace_open(&id)
 }
 
 #[tauri::command(async)]
-pub fn workspace_snapshot(core: State<'_, Core>, id: String) -> AppResult<WorkspaceManifest> {
+pub fn workspace_snapshot(core: State<'_, Arc<Core>>, id: String) -> AppResult<WorkspaceManifest> {
     core.workspace_snapshot(&id)
 }
 
 #[tauri::command(async)]
-pub fn workspace_update(core: State<'_, Core>, id: String, patch: WorkspacePatch) -> AppResult<WorkspaceManifest> {
+pub fn workspace_update(core: State<'_, Arc<Core>>, id: String, patch: WorkspacePatch) -> AppResult<WorkspaceManifest> {
     core.workspace_update(&id, &patch)
 }
 
 #[tauri::command(async)]
-pub fn tab_create(core: State<'_, Core>, workspace_id: String, title: Option<String>) -> AppResult<TabMeta> {
+pub fn tab_create(core: State<'_, Arc<Core>>, workspace_id: String, title: Option<String>) -> AppResult<TabMeta> {
     core.tab_create(&workspace_id, title.as_deref())
 }
 
 #[tauri::command(async)]
-pub fn tab_rename(core: State<'_, Core>, workspace_id: String, tab_id: String, title: String) -> AppResult<TabMeta> {
+pub fn tab_rename(
+    core: State<'_, Arc<Core>>,
+    workspace_id: String,
+    tab_id: String,
+    title: String,
+) -> AppResult<TabMeta> {
     core.tab_rename(&workspace_id, &tab_id, &title)
 }
 
 #[tauri::command(async)]
-pub fn tab_duplicate(core: State<'_, Core>, workspace_id: String, tab_id: String) -> AppResult<TabMeta> {
+pub fn tab_duplicate(core: State<'_, Arc<Core>>, workspace_id: String, tab_id: String) -> AppResult<TabMeta> {
     core.tab_duplicate(&workspace_id, &tab_id)
 }
 
 #[tauri::command(async)]
-pub fn tab_delete(core: State<'_, Core>, workspace_id: String, tab_id: String) -> AppResult<WorkspaceManifest> {
+pub fn tab_delete(core: State<'_, Arc<Core>>, workspace_id: String, tab_id: String) -> AppResult<WorkspaceManifest> {
     core.tab_delete(&workspace_id, &tab_id)
 }
 
 #[tauri::command(async)]
-pub fn board_load(core: State<'_, Core>, workspace_id: String, tab_id: String) -> AppResult<BoardFile> {
+pub fn board_load(core: State<'_, Arc<Core>>, workspace_id: String, tab_id: String) -> AppResult<BoardFile> {
     core.board_load(&workspace_id, &tab_id)
 }
 
 #[tauri::command(async)]
 pub fn board_save(
-    core: State<'_, Core>,
+    core: State<'_, Arc<Core>>,
     workspace_id: String,
     tab_id: String,
     snapshot: Value,
@@ -90,18 +97,18 @@ pub fn board_save(
 }
 
 #[tauri::command(async)]
-pub fn mcp_reply(core: State<'_, Core>, id: String, value: Value) -> AppResult<()> {
+pub fn mcp_reply(core: State<'_, Arc<Core>>, id: String, value: Value) -> AppResult<()> {
     core.mcp_reply(&id, value)
 }
 
 #[tauri::command(async)]
-pub fn board_backups(core: State<'_, Core>, workspace_id: String, tab_id: String) -> AppResult<Vec<BackupInfo>> {
+pub fn board_backups(core: State<'_, Arc<Core>>, workspace_id: String, tab_id: String) -> AppResult<Vec<BackupInfo>> {
     core.board_backups(&workspace_id, &tab_id)
 }
 
 #[tauri::command(async)]
 pub fn board_restore(
-    core: State<'_, Core>,
+    core: State<'_, Arc<Core>>,
     workspace_id: String,
     tab_id: String,
     backup_id: String,
@@ -112,7 +119,7 @@ pub fn board_restore(
 #[tauri::command(async)]
 pub fn reveal_in_finder(
     app: AppHandle,
-    core: State<'_, Core>,
+    core: State<'_, Arc<Core>>,
     workspace_id: String,
     tab_id: Option<String>,
 ) -> AppResult<()> {
@@ -124,7 +131,7 @@ pub fn reveal_in_finder(
 
 /// Raw body: the file bytes. Header `x-path`: the URI-encoded destination from the save dialog.
 #[tauri::command(async)]
-pub fn export_write(core: State<'_, Core>, request: Request<'_>) -> AppResult<()> {
+pub fn export_write(core: State<'_, Arc<Core>>, request: Request<'_>) -> AppResult<()> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err(AppError::invalid("Export data is missing"));
     };
@@ -135,7 +142,7 @@ pub fn export_write(core: State<'_, Core>, request: Request<'_>) -> AppResult<()
 
 #[tauri::command(async)]
 pub fn link_add(
-    core: State<'_, Core>,
+    core: State<'_, Arc<Core>>,
     workspace_id: String,
     source_path: Option<String>,
     record: Option<LinkRecord>,
@@ -149,7 +156,7 @@ pub fn link_add(
 
 #[tauri::command(async)]
 pub fn link_resolve(
-    core: State<'_, Core>,
+    core: State<'_, Arc<Core>>,
     workspace_id: String,
     link_ids: Option<Vec<String>>,
     asset_paths: Option<Vec<String>>,
@@ -159,7 +166,7 @@ pub fn link_resolve(
 
 #[tauri::command(async)]
 pub fn link_relocate(
-    core: State<'_, Core>,
+    core: State<'_, Arc<Core>>,
     workspace_id: String,
     link_id: String,
     new_path: String,
@@ -168,19 +175,23 @@ pub fn link_relocate(
 }
 
 #[tauri::command(async)]
-pub fn link_records(core: State<'_, Core>, workspace_id: String, link_ids: Vec<String>) -> AppResult<Vec<ClipRecord>> {
+pub fn link_records(
+    core: State<'_, Arc<Core>>,
+    workspace_id: String,
+    link_ids: Vec<String>,
+) -> AppResult<Vec<ClipRecord>> {
     core.link_records(&workspace_id, &link_ids)
 }
 
 /// The `.docx` bytes of a linked Word document, as a raw response.
 #[tauri::command(async)]
-pub fn link_source(core: State<'_, Core>, workspace_id: String, link_id: String) -> AppResult<Response> {
+pub fn link_source(core: State<'_, Arc<Core>>, workspace_id: String, link_id: String) -> AppResult<Response> {
     core.link_source(&workspace_id, &link_id).map(Response::new)
 }
 
 /// Raw body: the image bytes. Headers `x-workspace` and `x-name` (URI-encoded).
 #[tauri::command(async)]
-pub fn asset_save(core: State<'_, Core>, request: Request<'_>) -> AppResult<AssetRef> {
+pub fn asset_save(core: State<'_, Arc<Core>>, request: Request<'_>) -> AppResult<AssetRef> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err(AppError::invalid("Image data is missing"));
     };
@@ -193,7 +204,7 @@ pub fn asset_save(core: State<'_, Core>, request: Request<'_>) -> AppResult<Asse
 
 #[tauri::command(async)]
 pub fn asset_copy(
-    core: State<'_, Core>,
+    core: State<'_, Arc<Core>>,
     workspace_id: String,
     from_workspace_id: String,
     path: String,
@@ -202,7 +213,7 @@ pub fn asset_copy(
 }
 
 #[tauri::command(async)]
-pub fn asset_path(app: AppHandle, core: State<'_, Core>, workspace_id: String, path: String) -> AppResult<String> {
+pub fn asset_path(app: AppHandle, core: State<'_, Arc<Core>>, workspace_id: String, path: String) -> AppResult<String> {
     let path = core.asset_path(&workspace_id, &path)?;
     // The root folder can be anywhere, so the asset protocol is opened file by file, only for
     // generated files inside an inkboard.
@@ -216,7 +227,7 @@ pub fn asset_path(app: AppHandle, core: State<'_, Core>, workspace_id: String, p
 #[tauri::command(async)]
 pub fn asset_open(
     app: AppHandle,
-    core: State<'_, Core>,
+    core: State<'_, Arc<Core>>,
     workspace_id: String,
     target: OpenTarget,
 ) -> AppResult<&'static str> {
@@ -236,7 +247,7 @@ pub fn asset_open(
 
 /// The paths of files copied in Finder, for a file paste.
 #[tauri::command(async)]
-pub fn clipboard_files(core: State<'_, Core>) -> AppResult<Vec<String>> {
+pub fn clipboard_files(core: State<'_, Arc<Core>>) -> AppResult<Vec<String>> {
     core.clipboard_files()
 }
 
@@ -281,7 +292,7 @@ mod tests {
 
 #[tauri::command(async)]
 pub fn agent_send(
-    core: State<'_, Core>,
+    core: State<'_, Arc<Core>>,
     workspace_id: String,
     agent: String,
     text: String,
@@ -291,16 +302,35 @@ pub fn agent_send(
 }
 
 #[tauri::command(async)]
-pub fn agent_stop(core: State<'_, Core>, run_id: String) -> AppResult<()> {
+pub fn agent_stop(core: State<'_, Arc<Core>>, run_id: String) -> AppResult<()> {
     core.agent_stop(&run_id)
 }
 
 #[tauri::command(async)]
-pub fn agent_history(core: State<'_, Core>, workspace_id: String, agent: String) -> AppResult<Vec<ChatMessage>> {
+pub fn agent_history(core: State<'_, Arc<Core>>, workspace_id: String, agent: String) -> AppResult<Vec<ChatMessage>> {
     core.agent_history(&workspace_id, &agent)
 }
 
 #[tauri::command(async)]
-pub fn agent_check(core: State<'_, Core>, agent: String) -> AppResult<AgentStatus> {
+pub fn agent_check(core: State<'_, Arc<Core>>, agent: String) -> AppResult<AgentStatus> {
     core.agent_check(&agent)
+}
+
+#[tauri::command(async)]
+pub fn video_import(
+    core: State<'_, Arc<Core>>,
+    workspace_id: String,
+    request: VideoRequest,
+) -> AppResult<VideoStarted> {
+    core.video_import(&workspace_id, &request)
+}
+
+#[tauri::command(async)]
+pub fn video_retry(core: State<'_, Arc<Core>>, job_id: String) -> AppResult<VideoStarted> {
+    core.video_retry(&job_id)
+}
+
+#[tauri::command(async)]
+pub fn video_cancel(core: State<'_, Arc<Core>>, job_id: String) -> AppResult<()> {
+    core.video_cancel(&job_id)
 }

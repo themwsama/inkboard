@@ -1,0 +1,16 @@
+#!/bin/sh
+# Fake ffmpeg for integration test 4: scene scores for a 60 s clip at 25 fps with a cut every 7 s,
+# and every extracted frame is the fixture JPEG next to this script.
+here=$(cd "$(dirname "$0")" && pwd)
+out=""
+for arg in "$@"; do out=$arg; done
+case " $* " in
+  *"metadata=print:file=scores.txt"*)
+    awk 'BEGIN { for (i = 0; i < 1500; i++) { t = i / 25; s = (i % 175 == 0 && i > 0) ? 0.6 : 0.01;
+      printf "frame:%d    pts:%d    pts_time:%.2f\nlavfi.scene_score=%.6f\n", i, i * 512, t, s } }' > scores.txt
+    ;;
+  *" -frames:v "*)
+    cp "$here/frame.jpg" "$out"
+    ;;
+esac
+exit 0

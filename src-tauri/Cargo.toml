@@ -36,6 +36,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 base64 = "0.22"
 subtle = "2"
 imagesize = "0.15"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+url = "2"
 pdf-extract = "0.12"
 libc = "0.2"
 

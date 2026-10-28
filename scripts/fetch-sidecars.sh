@@ -1,7 +1,8 @@
 #!/bin/sh
 # Downloads or builds the helper binaries for the video import into src-tauri/binaries/ (08 §4).
 # Each download is checked against the SHA-256 below, renamed <name>-aarch64-apple-darwin and signed ad hoc.
-# Run once before the first build and again after bumping a version. Phase 1 bundles none of them.
+# Run once before the first build and again after bumping a version. scripts/build-app.sh runs it when one is
+# missing and bundles them through src-tauri/tauri.bundle.conf.json.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)

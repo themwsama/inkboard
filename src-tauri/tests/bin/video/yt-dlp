@@ -1,0 +1,45 @@
+#!/bin/sh
+# Fake yt-dlp for integration test 4 (09 §2): copies fixtures instead of downloading. The video id
+# picks the behavior: capCapCap01 has captions, noCaption01 has none, privateVid1 is restricted,
+# slowVideo01 hangs in the download until killed, brokenOnce1 fails like a stale extractor until
+# `yt-dlp -U` has run. Fixtures live in ../../fixtures/video next to this script's folder.
+here=$(cd "$(dirname "$0")" && pwd)
+fixtures="$here/fixtures"
+[ -d "$fixtures" ] || fixtures="$here/../../fixtures/video"
+if [ "$1" = "-U" ]; then
+  touch "$here/updated"
+  echo "yt-dlp is up to date"
+  exit 0
+fi
+url=""
+for arg in "$@"; do url=$arg; done
+id=${url##*v=}
+case "$id" in
+  privateVid1) echo "ERROR: [youtube] $id: Private video. Sign in if you've been granted access" >&2; exit 1 ;;
+  brokenOnce1) if [ ! -f "$here/updated" ]; then echo "ERROR: [youtube] $id: Unable to extract initial player response" >&2; exit 1; fi ;;
+esac
+case " $* " in
+  *" --dump-single-json "*)
+    sed "s/@ID@/$id/" "$fixtures/meta.json"
+    ;;
+  *" --write-subs "*)
+    if [ "$id" != noCaption01 ]; then
+      cp "$fixtures/captions.vtt" transcript.en.vtt
+      cp "$fixtures/captions.vtt" transcript.en-de.vtt
+    fi
+    ;;
+  *" -x "*)
+    printf 'RIFF....WAVE' > audio.wav
+    ;;
+  *" video.%(ext)s "*)
+    if [ "$id" = slowVideo01 ]; then
+      echo $$ > ../../.fake-ytdlp-pid
+      sleep 60 &
+      echo $! > ../../.fake-sleep-pid
+      wait
+    fi
+    printf 'fake mp4' > video.mp4
+    printf 'partial' > video.mp4.part
+    ;;
+esac
+exit 0

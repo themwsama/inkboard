@@ -42,8 +42,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, features: FeatureSet) -> tauri::Res
         ("new-inkboard", "New Inkboard", Some("CmdOrCtrl+Shift+N")),
         ("new-tab", "New Tab", Some("CmdOrCtrl+T")),
         ("open-inkboard", "Open Inkboard…", Some("CmdOrCtrl+O")),
-        ("reveal", "Reveal in Finder", Some("CmdOrCtrl+Shift+R")),
     ];
+    if features.is_on(Feature::YoutubeImport) {
+        file_items.push(("import-video", "Import Video…", Some("CmdOrCtrl+Shift+I")));
+    }
+    file_items.push(("reveal", "Reveal in Finder", Some("CmdOrCtrl+Shift+R")));
     if features.is_on(Feature::Export) {
         file_items.push(("export-pdf", "Export Tab as PDF…", None));
         file_items.push(("export-png", "Export Tab as PNG…", None));

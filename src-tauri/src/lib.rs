@@ -16,6 +16,7 @@ mod pasteboard;
 pub mod paths;
 pub mod settings;
 pub mod trash;
+pub mod video;
 pub mod watcher;
 pub mod workspace;
 
@@ -65,7 +66,8 @@ pub fn run() {
             let support = app_support_dir();
             std::fs::create_dir_all(&support)?;
             let sink: Arc<dyn EventSink> = Arc::new(TauriSink(app.handle().clone()));
-            let core = Core::new(&support, Box::new(trash::SystemTrash), sink);
+            let core = Arc::new(Core::new(&support, Box::new(trash::SystemTrash), sink));
+            core.attach();
             if let Err(error) = core.start_mcp() {
                 tracing::error!(%error, "canvas tools are unavailable; Inkboard will still open");
             }
@@ -79,7 +81,7 @@ pub fn run() {
             let app = ctx.app_handle().clone();
             let path = request.uri().path().to_string();
             // Reading a large image must not block the webview's protocol thread (F2).
-            std::thread::spawn(move || responder.respond(app.state::<Core>().inklink_response(&path)));
+            std::thread::spawn(move || responder.respond(app.state::<Arc<Core>>().inklink_response(&path)));
         })
         .invoke_handler(tauri::generate_handler![
             commands::settings_get,
@@ -115,13 +117,16 @@ pub fn run() {
             commands::agent_history,
             commands::agent_check,
             commands::mcp_reply,
+            commands::video_import,
+            commands::video_retry,
+            commands::video_cancel,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Inkboard")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 // No agent outlives the app (05 §1).
-                app.state::<Core>().agent_shutdown();
+                app.state::<Arc<Core>>().agent_shutdown();
             }
         });
 }
