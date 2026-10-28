@@ -25,6 +25,9 @@ import { ZoomControl } from './ZoomControl'
 import { clipboardOptions, registerPasteHandlers } from './clipboard'
 import { DropZone } from '../files/DropZone'
 import { resolveFiles } from '../files/resolveFiles'
+import { FindBar } from '../search/FindBar'
+import { reducedMotion } from '../app/motion'
+import { useSettings } from '../state/settingsStore'
 
 const LICENSE_KEY = import.meta.env.VITE_TLDRAW_LICENSE_KEY as string | undefined
 const ASSET_URLS = getAssetUrlsByImport()
@@ -55,6 +58,7 @@ export function CanvasHost({ workspaceId, tab, keymap }: CanvasHostProps) {
   const overrides = useMemo(() => buildOverrides(keymap), [keymap])
   const themes = useMemo(() => buildThemes(), [])
   const options = useMemo(() => clipboardOptions(workspaceId), [workspaceId])
+  const searchOn = useSettings((s) => s.features.search)
 
   useEffect(() => {
     let live = true
@@ -99,7 +103,12 @@ export function CanvasHost({ workspaceId, tab, keymap }: CanvasHostProps) {
 
   const { board } = state
   const onMount = (editor: Editor) => {
-    editor.user.updateUserPreferences({ isSnapMode: true, colorScheme: 'light' })
+    // Reduce motion turns off tldraw's own camera and shape animations too.
+    editor.user.updateUserPreferences({
+      isSnapMode: true,
+      colorScheme: 'light',
+      animationSpeed: reducedMotion() ? 0 : 1,
+    })
     const offChain = registerChainSideEffects(editor)
     registerPasteHandlers(editor)
     if (board.template) {
@@ -141,6 +150,7 @@ export function CanvasHost({ workspaceId, tab, keymap }: CanvasHostProps) {
         <FormatBar />
         <LinkDialog />
         <DropZone workspaceId={workspaceId} />
+        {searchOn && <FindBar />}
       </Tldraw>
     </div>
   )

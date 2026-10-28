@@ -13,6 +13,8 @@ import { applyCanvasCall } from './mcp/mutate'
 import { finishImport } from './importVideo/finish'
 import { ImportDialog } from './importVideo/ImportDialog'
 import { useImport } from './importVideo/importStore'
+import { SearchPanel } from './search/SearchPanel'
+import { useSearch } from './search/searchStore'
 import { errorMessage, logError } from './ipc/errors'
 import { NewInkboardDialog } from './shell/NewInkboardDialog'
 import { RootPicker } from './shell/RootPicker'
@@ -86,6 +88,8 @@ export function App() {
   const chatOn = useSettings((s) => s.features.chat)
   const importOn = useSettings((s) => s.features.youtubeImport)
   const importOpen = useImport((s) => s.open)
+  const searchOn = useSettings((s) => s.features.search)
+  const searchOpen = useSearch((s) => s.panelOpen)
   const manifest = useWorkspace((s) => s.manifest)
   const tab = useWorkspace(activeTab)
   const ui = useUi()
@@ -136,6 +140,7 @@ export function App() {
       {ui.settingsSection && <SettingsModal section={ui.settingsSection} />}
       {ui.newInkboardOpen && <NewInkboardDialog />}
       {importOn && importOpen && manifest && <ImportDialog />}
+      {searchOn && searchOpen && manifest && <SearchPanel />}
       <ConfirmDialog />
       {ui.tourOpen && !rootMissing && tab && <Tour />}
       <Toasts />

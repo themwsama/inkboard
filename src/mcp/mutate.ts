@@ -109,9 +109,12 @@ async function applyOne(call: CanvasCall): Promise<Record<string, unknown>> {
     .filter((id): id is TLShapeId => typeof id === 'string' && id.startsWith('shape:'))
   if (created.length) {
     editor.setHintingShapes(created)
-    setTimeout(() => {
-      if (activeEditor() === editor) editor.setHintingShapes([])
-    }, tokenMs('hold-mcp-highlight'))
+    setTimeout(
+      () => {
+        if (activeEditor() === editor) editor.setHintingShapes([])
+      },
+      tokenMs('hold-mcp-highlight', 'hold'),
+    )
   }
   return result
 }

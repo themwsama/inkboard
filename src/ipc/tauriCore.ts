@@ -54,6 +54,7 @@ export const tauriCore: CoreApi = {
   videoImport: (workspaceId, request) => invoke('video_import', { workspaceId, request }),
   videoRetry: (jobId) => invoke('video_retry', { jobId }),
   videoCancel: (jobId) => invoke('video_cancel', { jobId }),
+  search: (workspaceId, query) => invoke('search', { workspaceId, query }),
   linkUrl: (linkId, version) => `inklink://localhost/${encodeURIComponent(linkId)}?v=${version}`,
   linkPdf: async (linkId, version) => {
     const response = await fetch(tauriCore.linkUrl(linkId, version))

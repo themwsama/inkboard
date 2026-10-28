@@ -25,6 +25,7 @@ export default defineConfig({
         'src/chat/{chatModel,chatStore,copy,markdown}.ts',
         'src/mcp/{diagramLayout,handlers,sheets}.ts',
         'src/importVideo/{importStore,youtubeUrl}.ts',
+        'src/search/{canvasSearch,searchStore,text}.ts',
       ],
       thresholds: { lines: 80 },
     },

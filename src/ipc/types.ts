@@ -206,6 +206,20 @@ export interface MenuActionEvent {
   id: string
 }
 
+/** Matches in a search snippet sit between these two private-use characters (search/mod.rs). */
+export const MARK_START = '\uE000'
+export const MARK_END = '\uE001'
+
+/** One search hit (02 §6): an item on a tab, a linked document's text, a tab title or a video. */
+export interface SearchHit {
+  kind: 'shape' | 'document' | 'tab' | 'video'
+  path: string
+  tabId: string | null
+  shapeId: string | null
+  title: string
+  snippet: string
+}
+
 /** The import dialog's steps (01 §11): steps 1, 2–3, 4–8 and 9 of 06 §1. */
 export type VideoStep = 'meta' | 'transcript' | 'frames' | 'notes'
 
