@@ -65,8 +65,49 @@ export class FakeCore implements CoreApi, CoreEventsApi {
       return { name, tabs: clone(tabs) }
     },
     emit: (event) => this.emit('chat-delta', event),
+    canDraw: () => this.features.mcpCanvasTools,
+    draw: (workspaceId, tabId, title) => this.fakeDiagram(workspaceId, tabId, title),
   })
   /** Test controls. */
+  private mcpPending = new Map<string, (value: Record<string, unknown>) => void>()
+  readonly mcpReplies: Record<string, unknown>[] = []
+
+  /** Drives the same UI event/reply path that the loopback MCP server uses. */
+  canvasCall(
+    workspaceId: string,
+    tabId: string,
+    tool: string,
+    args: Record<string, unknown>,
+    expiresAt = Date.now() + 30_000,
+  ): Promise<Record<string, unknown>> {
+    const id = `fake_mcp_${crypto.randomUUID()}`
+    return new Promise((resolve, reject) => {
+      this.mcpPending.set(id, (value) => {
+        this.mcpReplies.push(value)
+        if (typeof value.error === 'string') reject(new Error(value.error))
+        else resolve(value)
+      })
+      this.emit('mcp-call', { id, tool, workspaceId, tabId, args, expiresAt })
+    })
+  }
+
+  private fakeDiagram(workspaceId: string, tabId: string, title: string): Promise<void> {
+    return this.canvasCall(workspaceId, tabId, 'add_diagram', {
+      tab: tabId,
+      layout: 'mindmap',
+      near: 'empty',
+      title,
+      nodes: [
+        { id: 'topic', label: 'My notes', shape: 'ellipse' },
+        { id: 'idea', label: 'Key idea' },
+        { id: 'detail', label: 'Details' },
+      ],
+      edges: [
+        { from: 'topic', to: 'idea' },
+        { from: 'topic', to: 'detail' },
+      ],
+    }).then(() => {})
+  }
   nextFolder: string | null = null
   nextFile: string | null = null
   nextSavePath: string | null = null
@@ -222,6 +263,10 @@ export class FakeCore implements CoreApi, CoreEventsApi {
     this.openWorkspaceId = id
     this.settings = { ...this.settings, lastWorkspace: ws.manifest.name }
     return clone(ws.manifest)
+  }
+
+  async workspaceSnapshot(id: string) {
+    return clone(this.ws(id).manifest)
   }
 
   async workspaceUpdate(id: string, patch: Parameters<CoreApi['workspaceUpdate']>[1]) {
@@ -428,6 +473,13 @@ export class FakeCore implements CoreApi, CoreEventsApi {
 
   async agentCheck(agent: AgentId) {
     return this.agents.check(agent)
+  }
+
+  async mcpReply(id: string, value: Record<string, unknown>): Promise<void> {
+    const answer = this.mcpPending.get(id)
+    if (!answer) throw { code: 'not_found', message: 'MCP call is no longer waiting' }
+    this.mcpPending.delete(id)
+    answer(value)
   }
 
   linkUrl(linkId: string) {

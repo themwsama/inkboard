@@ -77,13 +77,23 @@ pub struct AgentStatus {
 }
 
 /// Inkboard's local MCP server, given to the agent only when `mcpCanvasTools` is on (05 §5).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct McpEndpoint {
     pub port: u16,
     /// The per-launch bearer token. Only Codex's child environment carries it; never logged.
     pub token: String,
     /// `mcp-claude.json`, written at mode 0600 next to the system prompt.
     pub claude_config: PathBuf,
+}
+
+impl std::fmt::Debug for McpEndpoint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("McpEndpoint")
+            .field("port", &self.port)
+            .field("token", &"[redacted]")
+            .field("claude_config", &self.claude_config)
+            .finish()
+    }
 }
 
 /// Everything a driver needs to build one run's command.

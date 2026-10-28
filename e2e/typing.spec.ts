@@ -49,8 +49,9 @@ test('"->" becomes an arrow', async ({ app, page }) => {
 test('⌘B bolds, and the size box steps to 14px', async ({ app, page }) => {
   await app.clickSheetLine(0)
   await page.keyboard.type('bold text')
-  await page.keyboard.press('Meta+a')
-  await page.keyboard.press('Meta+b')
+  // ProseMirror's Mod key is ⌘ on macOS and Ctrl elsewhere.
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('ControlOrMeta+b')
   await expect(writing(app).locator('strong')).toHaveText('bold text')
   const size = page.getByTestId('fmt-size')
   await expect(size).toHaveValue('13')
@@ -99,7 +100,7 @@ test('one undo step per typing burst', async ({ app, page }) => {
 test('the format bar stays inside the canvas', async ({ app, page }) => {
   await app.clickSheetLine(0)
   await page.keyboard.type('# Notes')
-  await page.keyboard.press('Shift+Meta+ArrowLeft')
+  await page.keyboard.press(process.platform === 'darwin' ? 'Shift+Meta+ArrowLeft' : 'Shift+Home')
   // Pan so the heading sits at the canvas's top-left corner: no room above it, none to its left.
   await app.editor((e) => {
     const sheet = e.getCurrentPageShapes().find((s) => s.type === 'sheet')!

@@ -1,0 +1,4 @@
+# A test slower than 2 min is a hang or a regression (09 §5.4 fast tier); end it instead of letting
+# it run into the fast tier's 8 min hard cap.
+[profile.default]
+slow-timeout = { period = "30s", terminate-after = 4 }

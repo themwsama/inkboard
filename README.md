@@ -10,7 +10,7 @@ Each inkboard the user creates is one plain folder on disk, with a flat list of 
 
 The visual design lives in [design-system/](design-system/README.md): tokens, fonts, icons, logo, and reference components with live previews. This plan fixes behavior; the design system fixes looks. Agents building the UI start with [design-system/IMPLEMENTATION.md](design-system/IMPLEMENTATION.md).
 
-> **Status: Phase 1 (notebook core) is built.** Inkboards, tabs, lined sheets with rich text and overflow, ink, shapes, the clipboard, settings, the Markdown mirror, export, and a first-launch tour. File import, chat, MCP, video import and search follow in Phases 2–6 ([roadmap](docs/10-roadmap.md)).
+> **Status: Phases 1–4 are built.** Inkboards, tabs, lined sheets with rich text and overflow, ink, shapes, the clipboard, settings, the Markdown mirror, export, a first-launch tour, linked files with their pages, chat with Claude Code and Codex, and the MCP canvas tools agents draw with. Video import and search follow in Phases 5–6 ([roadmap](docs/10-roadmap.md)).
 >
 > Build and install on this Mac: `pnpm install`, then `pnpm app:build` (reads the tldraw license key from the vault or `.env.local`), then `pnpm app:install`. Run the tests with `pnpm test`.
 

@@ -73,6 +73,7 @@ mod tests {
         assert_eq!(response.body(), &minimal_pdf("x"));
     }
 
+    #[cfg_attr(not(target_os = "macos"), ignore = "uses the macOS sips and textutil tools")]
     #[test]
     fn serves_a_word_document_as_its_drawn_pages() {
         let (dir, folder) = board();

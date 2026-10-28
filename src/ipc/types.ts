@@ -207,6 +207,14 @@ export interface MenuActionEvent {
 }
 
 export interface CoreEvents {
+  'mcp-call': {
+    id: string
+    tool: string
+    workspaceId: string
+    tabId: string
+    args: Record<string, unknown>
+    expiresAt: number
+  }
   'board-changed': BoardChangedEvent
   'workspace-changed': WorkspaceChangedEvent
   'menu-action': MenuActionEvent

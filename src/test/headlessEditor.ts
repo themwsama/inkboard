@@ -1,5 +1,13 @@
 // A tldraw editor with Inkboard's shapes and tools, without a canvas, for unit tests (09 §1).
-import { createTLStore, defaultBindingUtils, defaultShapeUtils, defaultTools, Editor } from 'tldraw'
+import {
+  createTLStore,
+  defaultAddFontsFromNode,
+  defaultBindingUtils,
+  defaultShapeUtils,
+  defaultTools,
+  Editor,
+} from 'tldraw'
+import { inkboardExtensions } from '../richtext/extensions'
 import { SHAPE_UTILS, TOOLS } from '../shapes'
 
 const replaced = new Set<string>(SHAPE_UTILS.map((u) => u.type))
@@ -13,6 +21,8 @@ export function headlessEditor(): Editor {
     tools: [...defaultTools.filter((t) => t.id !== 'select'), ...TOOLS],
     store: createTLStore({ shapeUtils, bindingUtils: defaultBindingUtils }),
     getContainer: () => document.body,
+    // Rich-text labels (geo, text, arrows) are measured through TipTap, as in the app.
+    textOptions: { tipTapConfig: { extensions: inkboardExtensions }, addFontsFromNode: defaultAddFontsFromNode },
   })
   return editor
 }

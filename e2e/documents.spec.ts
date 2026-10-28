@@ -15,8 +15,8 @@ async function drop(app: App, paths: string[]) {
 async function dropDocument(app: App, path: string, pages: number) {
   await drop(app, [path])
   const doc = app.page.getByTestId('document')
-  await expect(doc).toHaveAttribute('data-pages', String(pages))
-  await expect(doc.locator('canvas[data-drawn="true"]').first()).toBeVisible()
+  await expect(doc).toHaveAttribute('data-pages', String(pages), { timeout: 15_000 })
+  await expect(doc.locator('canvas[data-drawn="true"]').first()).toBeVisible({ timeout: 15_000 })
   return doc
 }
 

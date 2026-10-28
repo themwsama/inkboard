@@ -26,6 +26,7 @@ fn locator() -> FakeLocator {
     FakeLocator { volume: Some("VOL".into()), ..Default::default() }
 }
 
+#[cfg_attr(not(target_os = "macos"), ignore = "uses the macOS sips and textutil tools")]
 #[test]
 fn an_image_is_linked_not_copied_with_a_preview() {
     let b = Board::new();
@@ -220,6 +221,7 @@ fn word_file(b: &Board, name: &str, format: &str) -> PathBuf {
     out
 }
 
+#[cfg_attr(not(target_os = "macos"), ignore = "uses the macOS sips and textutil tools")]
 #[test]
 fn a_word_document_source_is_its_own_bytes_and_is_never_changed() {
     let b = Board::new();
@@ -232,6 +234,7 @@ fn a_word_document_source_is_its_own_bytes_and_is_never_changed() {
     assert_eq!(entry.derived.pages.as_deref(), Some(derive::pages_rel(&link.link_id).as_str()));
 }
 
+#[cfg_attr(not(target_os = "macos"), ignore = "uses the macOS sips and textutil tools")]
 #[test]
 fn a_word_link_from_before_pages_gets_its_pages_drawn() {
     let b = Board::new();
@@ -246,6 +249,7 @@ fn a_word_link_from_before_pages_gets_its_pages_drawn() {
     assert!(servable_document(&b.folder, &link.link_id).is_some());
 }
 
+#[cfg_attr(not(target_os = "macos"), ignore = "uses the macOS sips and textutil tools")]
 #[test]
 fn an_undrawable_word_document_is_drawn_again_only_when_it_changes() {
     let b = Board::new();
@@ -265,6 +269,7 @@ fn an_undrawable_word_document_is_drawn_again_only_when_it_changes() {
     assert!(servable_document(&b.folder, &link.link_id).is_some());
 }
 
+#[cfg_attr(not(target_os = "macos"), ignore = "uses the macOS sips and textutil tools")]
 #[test]
 fn a_word_97_document_source_is_converted_to_docx() {
     let b = Board::new();
@@ -284,6 +289,7 @@ fn only_a_word_document_has_a_source() {
     assert_eq!(word_source(&b.folder, "l_ffff").unwrap_err().code, "not_found");
 }
 
+#[cfg_attr(not(target_os = "macos"), ignore = "uses the macOS sips and textutil tools")]
 #[test]
 fn a_deleted_word_document_has_no_source_but_keeps_its_pages() {
     let b = Board::new();

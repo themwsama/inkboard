@@ -6,12 +6,15 @@ mod files;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 use std::sync::{Arc, Mutex, RwLock};
 
+use crate::agents::McpEndpoint;
 use crate::error::{AppError, AppResult};
 use crate::events::EventSink;
 use crate::features::FeatureSet;
 use crate::links::locator::{Locator, MacLocator};
+use crate::mcp::{self, McpState};
 use crate::settings::{self, Settings, SettingsView};
 use crate::trash::Trasher;
 use crate::watcher::{self, KnownHashes, WatchHandle};
@@ -37,6 +40,8 @@ pub struct Core {
     /// Serializes read-modify-write of `links.json`.
     links_lock: Mutex<()>,
     agents: agents::Agents,
+    mcp_state: Arc<McpState>,
+    mcp_endpoint: OnceLock<McpEndpoint>,
 }
 
 struct OpenWorkspace {
@@ -55,6 +60,8 @@ impl Core {
             settings: RwLock::new(loaded),
             features,
             trasher,
+            mcp_state: Arc::new(McpState::new(sink.clone(), features)),
+            mcp_endpoint: OnceLock::new(),
             sink,
             known: Arc::new(KnownHashes::default()),
             tab_states: Arc::new(Mutex::new(HashMap::new())),
@@ -87,6 +94,24 @@ impl Core {
 
     pub fn features(&self) -> FeatureSet {
         self.features
+    }
+
+    pub fn start_mcp(&self) -> AppResult<()> {
+        if self.features.chat && self.features.mcp_canvas_tools {
+            let endpoint = mcp::start(self.mcp_state.clone(), &self.agents.run_dir)?;
+            let _ = self.mcp_endpoint.set(endpoint);
+        }
+        Ok(())
+    }
+
+    /// The running MCP server's port, token and Claude config; None when the server is off.
+    pub fn mcp_endpoint(&self) -> Option<&McpEndpoint> {
+        self.mcp_endpoint.get()
+    }
+
+    pub fn mcp_reply(&self, id: &str, value: serde_json::Value) -> AppResult<()> {
+        self.features.require(crate::features::Feature::McpCanvasTools)?;
+        self.mcp_state.reply(id, value)
     }
 
     fn settings_snapshot(&self) -> Settings {
@@ -143,6 +168,11 @@ impl Core {
         Ok(workspace::list(&root)?.iter().map(|(_, m)| workspace::summary(m)).collect())
     }
 
+    /// Reads a manifest without closing the open inkboard or canceling in-flight MCP calls.
+    pub fn workspace_snapshot(&self, id: &str) -> AppResult<WorkspaceManifest> {
+        self.folder_of(id).map(|(_, manifest)| manifest)
+    }
+
     /// Creates an inkboard that chats with the default agent from Settings (03 §2).
     pub fn workspace_create(&self, name: &str) -> AppResult<WorkspaceSummary> {
         let root = self.require_root()?;
@@ -176,12 +206,14 @@ impl Core {
         };
         *self.open.lock().map_err(|_| AppError::new("state", "Inkboard state is unavailable"))? =
             Some(OpenWorkspace { id: id.to_string(), _watch: watch });
+        self.mcp_state.set_workspace(Some((id.to_string(), folder)));
         let name = manifest.name.clone();
         self.update_settings(|s| Settings { last_workspace: Some(name), ..s })?;
         Ok(manifest)
     }
 
     fn close_workspace(&self) {
+        self.mcp_state.set_workspace(None);
         if let Ok(mut open) = self.open.lock() {
             *open = None;
         }

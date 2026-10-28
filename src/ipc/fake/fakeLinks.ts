@@ -236,6 +236,7 @@ export class FakeLinks {
     const assetStatuses = (assetPaths ?? []).map((p): FileStatus => ({
       assetPath: p,
       status: assets.has(p) ? 'ok' : 'missing',
+      size: assets.get(p)?.size,
     }))
     return [...statuses, ...assetStatuses]
   }

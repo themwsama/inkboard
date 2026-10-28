@@ -1,0 +1,218 @@
+use super::*;
+
+pub(super) fn parse<T: for<'de> Deserialize<'de>>(args: &Value) -> AppResult<T> {
+    serde_json::from_value(args.clone()).map_err(|e| AppError::invalid(format!("Invalid tool input: {e}")))
+}
+
+pub(super) fn validate(name: &str, args: &Value, folder: &Path) -> AppResult<()> {
+    match name {
+        "add_sheet" => {
+            let _: AddSheet = parse(args)?;
+        }
+        "append_to_sheet" => {
+            let _: AppendSheet = parse(args)?;
+        }
+        "add_text" => {
+            let _: AddText = parse(args)?;
+        }
+        "add_shape" => {
+            let v: AddShape = parse(args)?;
+            if !["ellipse", "rectangle", "diamond", "triangle"].contains(&v.kind.as_str()) {
+                return Err(AppError::invalid("Unknown shape kind"));
+            }
+        }
+        "add_arrow" => {
+            let _: AddArrow = parse(args)?;
+        }
+        "add_diagram" => {
+            let v: AddDiagram = parse(args)?;
+            v.check()?;
+        }
+        "update_shape" => {
+            let _: UpdateShape = parse(args)?;
+        }
+        "delete_shape" => {
+            let _: DeleteShape = parse(args)?;
+        }
+        "place_image" => {
+            let v: PlaceImage = parse(args)?;
+            image_path(folder, &v.path)?;
+        }
+        _ => return Err(AppError::not_found("Unknown canvas tool")),
+    }
+    Ok(())
+}
+
+pub(super) fn image_path(folder: &Path, rel: &str) -> AppResult<PathBuf> {
+    let path = crate::assets::resolve_path(folder, rel)
+        .map_err(|_| AppError::invalid("Path is not a generated image in this inkboard"))?;
+    if !path.is_file() {
+        return Err(AppError::not_found("File not found (deleted or moved)"));
+    }
+    use std::io::Read;
+    let mut head = [0u8; 32];
+    let mut file = std::fs::File::open(&path).map_err(|e| AppError::io("read image", &e))?;
+    let size = file.metadata().map_err(|e| AppError::io("read image", &e))?.len();
+    if size > 200_000_000 {
+        return Err(AppError::invalid("That image is too large"));
+    }
+    let n = file.read(&mut head).map_err(|e| AppError::io("read image", &e))?;
+    if crate::links::sniff::image_format(&head[..n]).is_none() {
+        return Err(AppError::invalid("That file is not an image"));
+    }
+    Ok(path)
+}
+
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Empty {}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct TabInput {
+    pub(super) tab: String,
+}
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SearchInput {
+    /// Words to look for; every word must appear on the line, in any case.
+    pub(super) query: String,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct CreateTab {
+    pub(super) title: String,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AddSheet {
+    pub(super) tab: String,
+    pub(super) markdown: String,
+    pub(super) near: Option<String>,
+    pub(super) font: Option<String>,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AppendSheet {
+    pub(super) tab: String,
+    pub(super) sheet: String,
+    pub(super) markdown: String,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AddText {
+    pub(super) tab: String,
+    pub(super) text: String,
+    pub(super) near: Option<String>,
+    pub(super) color: Option<String>,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AddShape {
+    pub(super) tab: String,
+    pub(super) kind: String,
+    pub(super) label: Option<String>,
+    pub(super) near: Option<String>,
+    pub(super) w: Option<f64>,
+    pub(super) h: Option<f64>,
+    pub(super) color: Option<String>,
+    pub(super) fill: Option<String>,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AddArrow {
+    pub(super) tab: String,
+    pub(super) from: String,
+    pub(super) to: String,
+    pub(super) label: Option<String>,
+    pub(super) color: Option<String>,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct UpdateShape {
+    pub(super) tab: String,
+    pub(super) id: String,
+    pub(super) label: Option<String>,
+    pub(super) color: Option<String>,
+    pub(super) fill: Option<String>,
+    pub(super) w: Option<f64>,
+    pub(super) h: Option<f64>,
+    pub(super) x: Option<f64>,
+    pub(super) y: Option<f64>,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DeleteShape {
+    pub(super) tab: String,
+    pub(super) ids: Vec<String>,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PlaceImage {
+    pub(super) tab: String,
+    pub(super) path: String,
+    pub(super) near: Option<String>,
+    pub(super) w: Option<f64>,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DiagramNode {
+    pub(super) id: String,
+    pub(super) label: String,
+    pub(super) shape: Option<String>,
+    pub(super) color: Option<String>,
+    pub(super) fill: Option<String>,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DiagramEdge {
+    pub(super) from: String,
+    pub(super) to: String,
+    pub(super) label: Option<String>,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AddDiagram {
+    pub(super) tab: String,
+    pub(super) layout: String,
+    pub(super) direction: Option<String>,
+    pub(super) near: Option<String>,
+    pub(super) nodes: Vec<DiagramNode>,
+    pub(super) edges: Vec<DiagramEdge>,
+    pub(super) title: Option<String>,
+}
+impl AddDiagram {
+    pub(super) fn check(&self) -> AppResult<()> {
+        if !(1..=60).contains(&self.nodes.len())
+            || self.edges.len() > 120
+            || !["mindmap", "flow", "tree", "timeline", "cycle", "grid"].contains(&self.layout.as_str())
+            || (self.layout == "grid" && !self.edges.is_empty())
+            || self.direction.as_deref().is_some_and(|d| d != "right" && d != "down")
+        {
+            return Err(AppError::invalid("Invalid diagram layout or size"));
+        }
+        let mut ids = std::collections::HashSet::new();
+        for node in &self.nodes {
+            if node.id.is_empty() || !ids.insert(&node.id) || !(1..=60).contains(&node.label.chars().count()) {
+                return Err(AppError::invalid("Diagram node ids must be unique and labels 1–60 characters"));
+            }
+        }
+        if self.edges.iter().any(|edge| !ids.contains(&edge.from) || !ids.contains(&edge.to)) {
+            return Err(AppError::invalid("Diagram edge names an unknown node"));
+        }
+        Ok(())
+    }
+}

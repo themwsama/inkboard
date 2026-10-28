@@ -1,5 +1,7 @@
 //! Integration tests 5 and 6 (09 §2): linked files on real APFS, and pasted image data.
 //! Also the `fileImport` gate over the nine flag states (09 §4.3).
+// Bookmarks, file ids and textutil are macOS facilities; elsewhere this suite has nothing to run.
+#![cfg(target_os = "macos")]
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};

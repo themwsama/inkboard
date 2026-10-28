@@ -82,6 +82,9 @@ impl Core {
         let saved = save::write_bytes(&paths.board, &bytes)?;
         state.last_rev = rev;
         state.saved_at = saved.saved_at.clone();
+        // to_vec grows by doubling; the kept copy should cost the board's size, not up to twice it.
+        let mut bytes = bytes;
+        bytes.shrink_to_fit();
         state.last_saved = Some(Arc::new(bytes));
         drop(states);
         self.write_mirror(&paths, &saved);

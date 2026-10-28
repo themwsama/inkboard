@@ -10,3 +10,5 @@ test-results/
 playwright-report/
 src-tauri/gen/
 coverage/
+# dhat writes its profile when a heap assertion fails
+src-tauri/dhat-heap.json

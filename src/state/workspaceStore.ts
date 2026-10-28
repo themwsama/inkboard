@@ -63,7 +63,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   async reloadManifest() {
     const current = get().manifest
     if (!current) return
-    const manifest = await core.workspaceOpen(current.id)
+    const manifest = await core.workspaceSnapshot(current.id)
+    if (get().manifest?.id !== current.id) return
     set({ manifest, activeTabId: pickTab(manifest, get().activeTabId) })
   },
 

@@ -1,7 +1,8 @@
 import { PDFDocument } from 'pdf-lib'
-import { describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 import { flagState } from '../../features/flags'
 import type { FileStatus } from '../types'
+import { preloadFakeDocs } from './fakeDocs'
 import { FakeLinks } from './fakeLinks'
 
 const PNG = '/Users/you/Pictures/carnot.png'
@@ -16,6 +17,9 @@ function setup(isOn = true) {
   )
   return { links, events }
 }
+
+/** pdf-lib and the Word writer load once here, under the hook's longer budget, not inside a test. */
+beforeAll(preloadFakeDocs, 60_000)
 
 describe('FakeLinks', () => {
   test('links a file in place and reuses the link for the same file', () => {
@@ -85,6 +89,7 @@ describe('FakeLinks', () => {
     const { links, events } = setup()
     const saved = links.assetSave('w1', new Uint8Array([137, 80]), 'shot.png')
     expect(saved.path).toMatch(/^assets\/pasted\/img-/)
+    expect(links.linkResolve('w1', [], [saved.path])[0].size).toBe(2)
     expect(links.assetCopy('w2', 'w1', saved.path).path).toBe(saved.path)
     links.deleteAsset('w1', saved.path)
     expect(events.at(-1)?.status).toEqual({ assetPath: saved.path, status: 'missing' })

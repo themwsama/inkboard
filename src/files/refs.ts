@@ -14,7 +14,8 @@ export function refOfSrc(src: string | null | undefined): FileRef | null {
     const linkId = src.slice(LINK_SRC.length)
     return LINK_ID.test(linkId) ? { type: 'link', linkId } : null
   }
-  if (src.startsWith(`${ASSET_SRC}assets/`)) return { type: 'asset', path: src.slice(ASSET_SRC.length) }
+  if (src.startsWith(`${ASSET_SRC}assets/`) || /^asset:\/\/videos\/[^/]+\/frames\/[^/]+$/.test(src))
+    return { type: 'asset', path: src.slice(ASSET_SRC.length) }
   return null
 }
 

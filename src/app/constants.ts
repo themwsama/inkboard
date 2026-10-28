@@ -77,3 +77,17 @@ export const TYPING_IDLE_MS = 1000
 export const TOAST_MS = 3200
 export const STORE_CACHE_SIZE = 5
 export const MAX_TABS_WITH_SHORTCUT = 9
+
+/** Diagram layout geometry (05 §6). */
+export const DIAGRAM_NODE_MIN_W = 120
+export const DIAGRAM_NODE_MIN_H = 44
+export const DIAGRAM_NODE_PAD = 24
+export const DIAGRAM_WRAP_CHARS = 18
+export const DIAGRAM_NODE_GAP = 40
+export const DIAGRAM_LAYER_GAP = 60
+export const DIAGRAM_GRID_COLS = 4
+/** Time for a requested tab's canvas editor to mount before an MCP edit fails. */
+export const MCP_EDITOR_READY_MS = 10_000
+/** Leave time to save and answer the 30 second MCP relay after the canvas edit begins. */
+export const MCP_COMMIT_MARGIN_MS = 5_000
+export const MCP_PREVIEW_MARGIN_MS = 1_000
