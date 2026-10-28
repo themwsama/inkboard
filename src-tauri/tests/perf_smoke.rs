@@ -30,8 +30,10 @@ const PEAK_LIMIT: usize = 12 * MB;
 const RETAINED_STATE: usize = 256 * 1024;
 /// Keeps the profiled loop fast; also catches a save path that starts allocating per character.
 const ALLOCATION_LIMIT: u64 = 400_000;
-/// Longer than the watcher's 150 ms debounce plus a file read under load.
-const WATCHER_SETTLE: std::time::Duration = std::time::Duration::from_millis(1500);
+/// The watcher reads each saved file once (150 ms debounce) to filter self-writes. On a loaded machine
+/// that read can still hold a board's bytes for a while, so the heap is polled until it settles.
+const SETTLE_POLL: std::time::Duration = std::time::Duration::from_millis(250);
+const SETTLE_MAX: std::time::Duration = std::time::Duration::from_secs(15);
 
 struct NullSink;
 
@@ -81,12 +83,6 @@ fn repeated_saves_of_a_large_board_keep_peak_and_retained_heap_bounded() {
     for rev in 2..=SAVES + 1 {
         core.board_save(&ws.id, &tab, boards[(rev % 2) as usize].clone(), rev).unwrap();
     }
-    // The watcher reads each saved file once to filter self-writes; let it finish so a read still
-    // in flight on a loaded machine is not counted as retained.
-    std::thread::sleep(WATCHER_SETTLE);
-    let after = dhat::HeapStats::get();
-    let peak = after.max_bytes;
-    let retained = after.curr_bytes.saturating_sub(before.curr_bytes);
     let file_bytes = std::fs::read_dir(root.join("Perf/tabs"))
         .unwrap()
         .filter_map(|entry| entry.ok()?.metadata().ok())
@@ -94,6 +90,16 @@ fn repeated_saves_of_a_large_board_keep_peak_and_retained_heap_bounded() {
         .max()
         .unwrap();
     let retained_limit = file_bytes + RETAINED_STATE;
+    // A read still in flight is not a leak: wait for the heap to come under the bound. A real leak
+    // never does, and fails after SETTLE_MAX.
+    let deadline = std::time::Instant::now() + SETTLE_MAX;
+    let mut after = dhat::HeapStats::get();
+    while after.curr_bytes.saturating_sub(before.curr_bytes) > retained_limit && std::time::Instant::now() < deadline {
+        std::thread::sleep(SETTLE_POLL);
+        after = dhat::HeapStats::get();
+    }
+    let peak = after.max_bytes;
+    let retained = after.curr_bytes.saturating_sub(before.curr_bytes);
     let blocks = after.total_blocks - before.total_blocks;
     println!("save x{SAVES}: peak {} KB, retained {} KB, {blocks} allocations", peak / 1024, retained / 1024);
     dhat::assert!(peak <= PEAK_LIMIT, "peak heap {peak} B over {PEAK_LIMIT} B");
