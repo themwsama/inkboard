@@ -375,3 +375,16 @@ fn file_import_is_gated_in_every_flag_state(#[values(0, 1, 2, 3, 4, 5, 6, 7, 8)]
     // Resolution keeps working, so items made earlier still render.
     assert!(f.core.link_resolve(&f.ws, None, None).is_ok(), "{name}");
 }
+
+#[test]
+fn export_as_word_writes_the_docx_and_other_types_are_refused() {
+    let f = Fixture::new(FeatureSet::all_on());
+    let word = f.docs.join("Lecture notes.docx");
+    f.core.export_write(&word, b"PK\x03\x04word").unwrap();
+    assert_eq!(std::fs::read(&word).unwrap(), b"PK\x03\x04word");
+    f.core.export_write(&f.docs.join("board.PNG"), PNG).unwrap();
+    for refused in [f.docs.join("notes.txt"), f.docs.join("no-extension"), PathBuf::from("relative.docx")] {
+        assert_eq!(f.core.export_write(&refused, b"x").unwrap_err().code, "invalid_input", "{refused:?}");
+        assert!(!refused.exists(), "{refused:?}");
+    }
+}
