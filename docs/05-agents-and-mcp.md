@@ -174,6 +174,7 @@ All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP t
 | `add_text` | `{ tab, text, near?, color? }` | `{ id }` |
 | `add_shape` | `{ tab, kind: ellipse\|rectangle\|diamond\|triangle, label?, near?, w?, h?, color?, fill?: none\|semi\|solid }` | `{ id }` |
 | `add_arrow` | `{ tab, from, to, label?, color? }` (`from`/`to` = shape ids) | `{ id }` (bound arrow) |
+| `add_drawing` | `{ tab, strokes: [{ points: [[x, y], …], closed? }], near?, color?, size?: s\|m\|l\|xl }` (points in canvas units from the drawing's top left; 1–300 strokes of 1–1000 points, 20 000 points in all, each coordinate within ±4000) | `{ ids }` (one pen shape per stroke, like the pen tool's; one undo step) |
 | `add_diagram` | see §6 | `{ ids: {nodeId: shapeId}, edges: [...], preview }` |
 | `update_shape` | `{ tab, id, label?, color?, fill?, w?, h?, x?, y? }` | `{ id, w, h }`. Works on every item type. `w`/`h` follow the resize rules of [01 §7.1](01-ux-spec.md) (sheets keep Letter ratio, minimums are clamped), and the result reports the size actually applied |
 | `delete_shape` | `{ tab, ids: [] }` | `{ deleted }` |

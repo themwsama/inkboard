@@ -24,6 +24,10 @@ pub(super) fn validate(name: &str, args: &Value, folder: &Path) -> AppResult<()>
         "add_arrow" => {
             let _: AddArrow = parse(args)?;
         }
+        "add_drawing" => {
+            let v: AddDrawing = parse(args)?;
+            v.check()?;
+        }
         "add_diagram" => {
             let v: AddDiagram = parse(args)?;
             v.check()?;
@@ -226,6 +230,55 @@ impl AddDiagram {
         }
         if self.edges.iter().any(|edge| !ids.contains(&edge.from) || !ids.contains(&edge.to)) {
             return Err(AppError::invalid("Diagram edge names an unknown node"));
+        }
+        Ok(())
+    }
+}
+
+/// Pen strokes per call, points per stroke and per call, and how far a point may sit from the
+/// drawing's origin: a whole picture fits in one call, a runaway one does not.
+const MAX_STROKES: usize = 300;
+const MAX_STROKE_POINTS: usize = 1000;
+const MAX_DRAWING_POINTS: usize = 20_000;
+const MAX_DRAWING_EXTENT: f64 = 4000.0;
+
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AddDrawing {
+    pub(super) tab: String,
+    /// Each stroke is one pen line through `[x, y]` points, in canvas units from the drawing's top left.
+    pub(super) strokes: Vec<Stroke>,
+    pub(super) near: Option<String>,
+    pub(super) color: Option<String>,
+    /// Pen width: s, m, l or xl.
+    pub(super) size: Option<String>,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Stroke {
+    pub(super) points: Vec<[f64; 2]>,
+    /// Joins the last point back to the first.
+    pub(super) closed: Option<bool>,
+}
+impl AddDrawing {
+    pub(super) fn check(&self) -> AppResult<()> {
+        let total: usize = self.strokes.iter().map(|s| s.points.len()).sum();
+        if !(1..=MAX_STROKES).contains(&self.strokes.len())
+            || total > MAX_DRAWING_POINTS
+            || self.strokes.iter().any(|s| !(1..=MAX_STROKE_POINTS).contains(&s.points.len()))
+        {
+            return Err(AppError::invalid(format!(
+                "A drawing has 1–{MAX_STROKES} strokes of 1–{MAX_STROKE_POINTS} points, {MAX_DRAWING_POINTS} points in all"
+            )));
+        }
+        let points = self.strokes.iter().flat_map(|s| s.points.iter().flatten());
+        if points.clone().any(|v| !v.is_finite() || v.abs() > MAX_DRAWING_EXTENT) {
+            return Err(AppError::invalid(format!("Drawing points must be numbers within ±{MAX_DRAWING_EXTENT}")));
+        }
+        if self.size.as_deref().is_some_and(|s| !["s", "m", "l", "xl"].contains(&s)) {
+            return Err(AppError::invalid("Unknown pen size"));
         }
         Ok(())
     }
