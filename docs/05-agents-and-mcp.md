@@ -60,13 +60,17 @@ claude -p "<prompt>"
   --output-format stream-json --verbose --include-partial-messages
   --resume <session_id>                       # omitted on first message
   --mcp-config <app-data>/run/mcp-claude.json --strict-mcp-config
-  --permission-mode acceptEdits
+  --permission-mode bypassPermissions
+  --tools "Read" "Glob" "Grep" "Edit" "Write" "ToolSearch" ["Bash"]   # the only built-in tools
+  --settings '<edit guard hook>'              # see below
   --setting-sources project,local             # keep the user's global hooks and settings out
   --allowedTools "Read" "Glob" "Grep" "Edit" "Write" "mcp__inkboard__*"
   [--allowedTools "Bash"]                     # only if Settings → allow agent shell
   [--disallowedTools "Bash"]                  # otherwise; a deny beats an allow in the folder's .claude/settings.json
   --append-system-prompt-file <app-data>/run/system-claude.md
 ```
+
+**Edit guard:** `acceptEdits` refuses every edit under a folder whose name ends in a dot, such as the home folder `/Users/name./`, as a "suspicious Windows path pattern". No allow rule, `--add-dir` or allowing hook overrides that check, so runs use `bypassPermissions` instead. `--tools` limits the built-in tools to the ones `acceptEdits` allowed, and `--disallowedTools "Bash"` still applies. The `--settings` JSON adds a `PreToolUse` hook for `Edit|Write|MultiEdit|NotebookEdit` that runs the app binary as `inkboard --agent-edit-guard <workspace>`. The hook denies any change whose path, resolved by the file system (symlinks first, then `..`), is outside the workspace or inside its `.claude/` folder, whose settings could add hooks to later runs (`agents/edit_guard.rs`). The guard always exits 0, so the hook command ends in `|| exit 2`: if the binary cannot run, Claude blocks the change instead of going on. If the app cannot find its own binary, the run falls back to `acceptEdits`.
 
 The child is spawned with its working directory set to the workspace and stdin set to null. With stdin open, the CLI waits 3 s for piped input first. Without `--model`, the CLI uses the user's default model.
 
@@ -170,13 +174,14 @@ All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP t
 | `add_text` | `{ tab, text, near?, color? }` | `{ id }` |
 | `add_shape` | `{ tab, kind: ellipse\|rectangle\|diamond\|triangle, label?, near?, w?, h?, color?, fill?: none\|semi\|solid }` | `{ id }` |
 | `add_arrow` | `{ tab, from, to, label?, color? }` (`from`/`to` = shape ids) | `{ id }` (bound arrow) |
+| `add_drawing` | `{ tab, strokes: [{ points: [[x, y], …], closed?, smooth?, color?, size?, fill?: none\|semi\|solid }], near?, x?, y?, color?, size?: s\|m\|l\|xl }` (points in canvas units; `x`, `y` (both or neither, not with `near`) put point [0, 0] at that canvas position, else the drawing's top left goes where `near` places it; 1–300 strokes of 1–1000 points, 20 000 points in all, each coordinate within ±4000; `fill` needs `closed`; a stroke's `color`/`size` override the drawing's) | `{ ids, x, y, preview? \| previewError? }` (`x`, `y`: where point [0, 0] landed, for later calls that continue the drawing, so a drawing split over calls stays together while the person pans): one pen shape per stroke, like the pen tool's, as one undo step. Points are resampled 3 units apart (at most 4000 per stroke), as a Catmull-Rom curve through them unless `smooth: false`, so tldraw's freehand smoothing keeps the shape. The PNG preview is saved like `add_diagram`'s |
 | `add_diagram` | see §6 | `{ ids: {nodeId: shapeId}, edges: [...], preview }` |
 | `update_shape` | `{ tab, id, label?, color?, fill?, w?, h?, x?, y? }` | `{ id, w, h }`. Works on every item type. `w`/`h` follow the resize rules of [01 §7.1](01-ux-spec.md) (sheets keep Letter ratio, minimums are clamped), and the result reports the size actually applied |
 | `delete_shape` | `{ tab, ids: [] }` | `{ deleted }` |
 | `place_image` | `{ tab, path, near?, w? }` (`path` is a generated image inside the inkboard, e.g. a keyframe `videos/<id>/frames/00-12-40.jpg`) | `{ id }`. The image is referenced in place, not copied. A path outside the inkboard is rejected; a file that does not exist returns "File not found (deleted or moved)" |
 | `import_video` | `{ url, writeNotes?: bool }` | `{ jobId }`, then use `get_video_context` |
 | `get_video_context` | `{ video }` (id or title) | The `context.md` path and its first 20 KB. If the file is gone: "Video context deleted or moved" |
-| `search` | `{ query }` | Up to 50 lines holding every word of the query, across tab mirrors, `videos/*/context.md`, and `assets/text/`: `{ hits: [{ path, line, text }] }`. Phase 6 moves it onto the FTS5 index |
+| `search` | `{ query }` | Up to 50 hits for every word of the query, across tabs, linked documents' text, and `videos/*/context.md`. Since Phase 6 it answers from the FTS5 index: `{ hits: [{ kind, path, tab, tabId, shape, title, text }] }`, the matched words in **bold** |
 
 **Placement (`near`)** is a shape id, the keyword `"selection"` (right of the user's selection), `"viewport"` (center of the user's view), or `"empty"` (first free area right of existing content). The UI computes free space by scanning page bounds on a 40px grid. Agents never pass raw coordinates unless they explicitly set `x` and `y`.
 
@@ -293,6 +298,7 @@ Use the `inkboard` MCP tools — never write files to change the board.
 - **Context chips** read from editor state: the active tab and the selected shape count and type.
 - **Suggestions:** two static prompts per context. Prompts that need drawing are hidden when `mcpCanvasTools` is off, and video prompts when `youtubeImport` is off. With a selection: "Explain this", "Make a diagram from this". With video context: "Summarize the video", "What did the video say about …". Otherwise: "Make a mind map of my notes", "Turn this tab into a study sheet".
 - **History** loads the last 200 messages from JSONL when the inkboard opens.
+- **New chat** (`agent_new_chat`) sets the conversation file aside and forgets the session ([03 §8](03-data-model.md)); the store then shows only the new-chat note.
 - **Selection context:** each selected shape is sent with its id, type and text (a sheet's text from its document, others from tldraw's `getText`). The prompt clips each text to 300 characters and lists at most 20 items.
 - **Drawing prompts** show when `mcpCanvasTools` is on (`MCP_SERVER_AVAILABLE` in `ChatPanel.tsx` marks that the server exists since Phase 4).
 - **Errors** (CLI missing, not logged in, timeout, crash) end the run with an agent message whose text is the fix; the last 20 stderr lines sit under it in a closed "Details".

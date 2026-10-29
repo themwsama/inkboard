@@ -107,18 +107,21 @@ export function TabList() {
   const [menu, setMenu] = useState<{ tab: TabMeta; x: number; y: number } | null>(null)
 
   return (
-    <div className="ib-tablist" role="tablist" aria-orientation="vertical" aria-label="Tabs" data-tour="tabs">
-      {tabs.map((tab, i) => (
-        <TabItem
-          key={tab.id}
-          tab={tab}
-          index={i}
-          active={tab.id === activeTabId}
-          editing={tab.id === editingId}
-          onEditingChange={(on) => setEditingId(on ? tab.id : null)}
-          onMenu={(x, y) => setMenu({ tab, x, y })}
-        />
-      ))}
+    <div className="ib-tablist" data-tour="tabs">
+      {/* A tablist may hold only tabs, so New tab sits beside it; `display: contents` keeps one column. */}
+      <div className="ib-tablist-tabs" role="tablist" aria-orientation="vertical" aria-label="Tabs">
+        {tabs.map((tab, i) => (
+          <TabItem
+            key={tab.id}
+            tab={tab}
+            index={i}
+            active={tab.id === activeTabId}
+            editing={tab.id === editingId}
+            onEditingChange={(on) => setEditingId(on ? tab.id : null)}
+            onMenu={(x, y) => setMenu({ tab, x, y })}
+          />
+        ))}
+      </div>
       <button
         type="button"
         className="ib-newtab"

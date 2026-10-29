@@ -142,6 +142,9 @@
   gap: 1px;
   flex: 1;
 }
+.ib-tablist-tabs {
+  display: contents;
+}
 .ib-tab {
   position: relative;
   display: flex;
@@ -465,9 +468,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.ib-sidebar {
-  overflow: hidden;
 }
 .ib-tablist {
   overflow-y: auto;

@@ -79,7 +79,11 @@ pub struct McpState {
     pending: Mutex<HashMap<String, oneshot::Sender<Value>>>,
     /// Starts an import in the open inkboard: `(workspace id, url, write notes)`. Set by the core.
     video_host: std::sync::OnceLock<VideoHost>,
+    /// Searches the open inkboard through the core's index: `(workspace id, query)`.
+    search_host: std::sync::OnceLock<SearchHost>,
 }
+
+pub type SearchHost = Box<dyn Fn(&str, &str) -> AppResult<Value> + Send + Sync>;
 
 pub type VideoHost = Box<dyn Fn(&str, &str, bool) -> AppResult<Value> + Send + Sync>;
 
@@ -91,7 +95,12 @@ impl McpState {
             current: Mutex::new(None),
             pending: Mutex::new(HashMap::new()),
             video_host: std::sync::OnceLock::new(),
+            search_host: std::sync::OnceLock::new(),
         }
+    }
+
+    pub fn set_search_host(&self, host: SearchHost) {
+        let _ = self.search_host.set(host);
     }
 
     pub fn set_video_host(&self, host: VideoHost) {
@@ -161,7 +170,7 @@ impl McpState {
         if let Some(error) = value.get("error").and_then(Value::as_str) {
             return Err(AppError::invalid(error));
         }
-        if tool == "add_diagram" {
+        if let Some(item) = preview_item(tool) {
             if let Some(encoded) = value.get("previewData").and_then(Value::as_str) {
                 let bytes = base64::engine::general_purpose::STANDARD.decode(encoded);
                 match bytes {
@@ -173,17 +182,17 @@ impl McpState {
                             value["preview"] = json!(rel);
                         } else {
                             value["previewError"] =
-                                json!("The diagram was saved, but its PNG preview could not be written");
+                                json!(format!("The {item} was saved, but its PNG preview could not be written"));
                         }
                         value.as_object_mut().map(|map| map.remove("previewData"));
                     }
                     _ => {
-                        value["previewError"] = json!("The diagram was saved, but its PNG preview was invalid");
+                        value["previewError"] = json!(format!("The {item} was saved, but its PNG preview was invalid"));
                         value.as_object_mut().map(|map| map.remove("previewData"));
                     }
                 }
             } else if value.get("previewError").and_then(Value::as_str).is_none() {
-                value["previewError"] = json!("The diagram was saved, but its PNG preview is unavailable");
+                value["previewError"] = json!(format!("The {item} was saved, but its PNG preview is unavailable"));
             }
         }
         Ok(value)
@@ -282,6 +291,15 @@ pub fn tools_for(features: &FeatureSet) -> Vec<Tool> {
         .collect()
 }
 
+/// Tools whose reply carries a PNG preview of what they drew, and the word their errors use.
+fn preview_item(tool: &str) -> Option<&'static str> {
+    match tool {
+        "add_diagram" => Some("diagram"),
+        "add_drawing" => Some("drawing"),
+        _ => None,
+    }
+}
+
 fn build_tools() -> Vec<Tool> {
     vec![
         Tool::new(
@@ -312,6 +330,15 @@ fn build_tools() -> Vec<Tool> {
         ),
         Tool::new("add_shape", "Add an ellipse, rectangle, diamond, or triangle.", schema::<AddShape>()),
         Tool::new("add_arrow", "Add an arrow bound to two existing shapes.", schema::<AddArrow>()),
+        Tool::new(
+            "add_drawing",
+            "Draw freehand with the pen: each stroke is a line through [x, y] points (canvas units from the \
+             drawing's top left), smooth unless smooth: false. Closed strokes can be filled. Strokes keep \
+             their relative positions and are placed as one undo step. Returns the canvas x, y of point \
+             [0, 0]: pass them to later calls so a drawing in several parts stays together. Returns a \
+             preview PNG to check.",
+            schema::<AddDrawing>(),
+        ),
         Tool::new(
             "add_diagram",
             format!("Lay out and draw a whole diagram as one undo step.\n{GUIDE}"),
@@ -387,8 +414,12 @@ impl Handler {
         }
         if name == "search" {
             let input: SearchInput = parse(&args)?;
-            let (_, folder, _) = self.state.workspace()?;
-            return search(&folder, &input.query);
+            let (workspace_id, folder, _) = self.state.workspace()?;
+            // The index when the core is attached; a plain scan of the same files otherwise.
+            return match self.state.search_host.get() {
+                Some(host) => host(&workspace_id, &input.query),
+                None => search(&folder, &input.query),
+            };
         }
         if name == "import_video" {
             let input: ImportVideo = parse(&args)?;

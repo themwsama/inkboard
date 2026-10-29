@@ -15,6 +15,7 @@ import type {
   OpenResult,
   OpenTarget,
   SaveResult,
+  SearchHit,
   Settings,
   SettingsView,
   TabMeta,
@@ -60,11 +61,14 @@ export interface CoreApi {
   agentSend(workspaceId: string, agent: AgentId, text: string, context: ChatContext): Promise<{ runId: string }>
   agentStop(runId: string): Promise<void>
   agentHistory(workspaceId: string, agent: AgentId): Promise<ChatMessage[]>
+  /** Keeps the conversation file aside and forgets the session; refused while a reply runs. */
+  agentNewChat(workspaceId: string, agent: AgentId): Promise<void>
   agentCheck(agent: AgentId): Promise<AgentStatus>
   mcpReply(id: string, value: Record<string, unknown>): Promise<void>
   videoImport(workspaceId: string, request: VideoRequest): Promise<VideoStarted>
   videoRetry(jobId: string): Promise<VideoStarted>
   videoCancel(jobId: string): Promise<void>
+  search(workspaceId: string | null, query: string): Promise<SearchHit[]>
   /** A URL the webview can draw: a linked image (`version` busts the cache) or a generated file. */
   linkUrl(linkId: string, version: number): string
   assetUrl(workspaceId: string, path: string): Promise<string>

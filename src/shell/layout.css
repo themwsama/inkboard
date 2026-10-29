@@ -27,12 +27,19 @@ body {
 }
 .ib-app-sidebar {
   flex: none;
-  overflow: hidden;
+  /* Clipped only while collapsed or opening, so the open sidebar's popovers (the inkboard switcher)
+     can reach past its edge. */
+  overflow: visible;
   width: var(--sidebar-width);
-  transition: width var(--dur-base) var(--ease-out);
+  transition:
+    width var(--dur-base) var(--ease-out),
+    overflow 0s linear var(--dur-base);
+  transition-behavior: allow-discrete;
 }
 .ib-app.no-sidebar .ib-app-sidebar {
+  overflow: hidden;
   width: 0;
+  transition: width var(--dur-base) var(--ease-out);
 }
 .ib-app-empty {
   flex: 1;

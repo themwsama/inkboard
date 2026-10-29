@@ -79,7 +79,10 @@ async function applyOne(call: CanvasCall): Promise<Record<string, unknown>> {
       return drawn.result
     }
     if (image) return placeImage(editor, call.args, image)
-    return execute(editor, call.tool, call.args)
+    const done = execute(editor, call.tool, call.args)
+    // A pen drawing gets a preview too, so the agent can see it and fix it.
+    if (call.tool === 'add_drawing') previewIds = done.ids as TLShapeId[]
+    return done
   })
   board.persister.save()
   await board.persister.flush()
@@ -101,7 +104,8 @@ async function applyOne(call: CanvasCall): Promise<Record<string, unknown>> {
         clearTimeout(timer)
       }
     } catch {
-      result.previewError = 'The diagram was saved, but its PNG preview could not be made'
+      const item = call.tool === 'add_drawing' ? 'drawing' : 'diagram'
+      result.previewError = `The ${item} was saved, but its PNG preview could not be made`
     }
   }
   const created = Object.values(result.ids ?? {})
@@ -109,9 +113,12 @@ async function applyOne(call: CanvasCall): Promise<Record<string, unknown>> {
     .filter((id): id is TLShapeId => typeof id === 'string' && id.startsWith('shape:'))
   if (created.length) {
     editor.setHintingShapes(created)
-    setTimeout(() => {
-      if (activeEditor() === editor) editor.setHintingShapes([])
-    }, tokenMs('hold-mcp-highlight'))
+    setTimeout(
+      () => {
+        if (activeEditor() === editor) editor.setHintingShapes([])
+      },
+      tokenMs('hold-mcp-highlight', 'hold'),
+    )
   }
   return result
 }

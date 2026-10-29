@@ -281,6 +281,8 @@ Each line is one message:
 {"id":"m_2","role":"assistant","text":"Drew a mind map…","activity":["add_diagram · mindmap · 6 shapes · 5 arrows"],"runId":"r_…","at":"…"}
 ```
 
+**New chat** renames the agent's file to `chat/<agent>-<yyyymmddhhmmss>.jsonl` (with `-1`, `-2`, … for a second one in the same second) and removes the agent's entry from `sessions.json`. The archived files are kept and never loaded.
+
 `sessions.json` stores the session id for each agent (`{ "claude": "<session_id>", "codex": "<thread_id>" }`) so the conversation resumes across messages and launches.
 
 ## 9. Backups and recovery

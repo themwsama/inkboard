@@ -105,7 +105,7 @@ async fn real_client_auth_relay_save_and_feature_tool_list() {
     let client = ().serve(transport).await.unwrap();
     let listed = client.list_tools(None).await.unwrap();
     let names: Vec<_> = listed.tools.iter().map(|t| t.name.as_ref()).collect();
-    assert!(names.contains(&"add_diagram") && names.contains(&"place_image"));
+    assert!(names.contains(&"add_diagram") && names.contains(&"place_image") && names.contains(&"add_drawing"));
     assert!(names.contains(&"search") && names.contains(&"import_video") && names.contains(&"get_video_context"));
     for agent in ["claude", "codex"] {
         let responder = state.clone();
@@ -256,6 +256,19 @@ async fn every_tool_rejects_invalid_input_before_reaching_the_canvas() {
         ("add_shape", json!({"tab": tab, "kind": "star"})),
         ("add_shape", json!({"tab": tab, "kind": "ellipse", "colour": "red"})),
         ("add_arrow", json!({"tab": tab, "from": "shape:a"})),
+        ("add_drawing", json!({"tab": tab, "strokes": []})),
+        ("add_drawing", json!({"tab": tab, "strokes": [{"points": []}]})),
+        ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0], [1]]}]})),
+        ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0], [5000, 0]]}]})),
+        ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0]]}], "size": "huge"})),
+        ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0]], "pressure": 1}]})),
+        ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0]], "fill": "solid"}]})),
+        ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0]], "closed": true, "fill": "dots"}]})),
+        ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0]], "size": "huge"}]})),
+        ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0]]}], "x": 10})),
+        ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0]]}], "x": 1, "y": 2, "near": "viewport"})),
+        ("add_drawing", json!({"tab": tab, "strokes": vec![json!({"points": [[0, 0]]}); 301]})),
+        ("add_drawing", json!({"tab": tab, "strokes": [{"points": vec![[0, 0]; 1001]}]})),
         ("update_shape", json!({"tab": tab})),
         ("delete_shape", json!({"tab": tab, "ids": "all"})),
         ("place_image", json!({"tab": tab, "path": "/etc/passwd"})),

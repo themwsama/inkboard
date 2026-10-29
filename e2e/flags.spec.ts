@@ -149,3 +149,29 @@ test('@flags video import exists only when its flag is on, and the core refuses 
   })
   expect(refused).toBe('feature_disabled')
 })
+
+test('@flags find exists only when search is on, and the core refuses search otherwise', async ({
+  app,
+  page,
+  flagState,
+}) => {
+  await app.open()
+  await app.ready()
+  const isOn = featuresOf(flagState).search
+  await page.keyboard.press('Meta+f')
+  await expect(page.getByTestId('find-bar')).toHaveCount(isOn ? 1 : 0)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Meta+Shift+f')
+  await expect(page.getByTestId('search-panel')).toHaveCount(isOn ? 1 : 0)
+  if (isOn) return
+  await app.menu('find-in-inkboard')
+  await page.waitForTimeout(200)
+  await expect(page.getByTestId('search-panel')).toHaveCount(0)
+  const refused = await app.fake((f) =>
+    f.search(null, 'welcome').then(
+      () => 'ok',
+      (e: { code: string }) => e.code,
+    ),
+  )
+  expect(refused).toBe('feature_disabled')
+})

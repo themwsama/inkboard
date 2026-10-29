@@ -1,6 +1,6 @@
-import { expect, test, type App } from './app'
+import { clipboardAccess, expect, test, type App } from './app'
 
-test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
+test.use(clipboardAccess)
 
 async function addGeo(app: App) {
   await app.editor((e) => void e.createShape({ type: 'geo', x: 1000, y: 120, props: { w: 120, h: 90 } }))

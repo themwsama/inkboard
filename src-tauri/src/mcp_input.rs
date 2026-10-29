@@ -24,6 +24,10 @@ pub(super) fn validate(name: &str, args: &Value, folder: &Path) -> AppResult<()>
         "add_arrow" => {
             let _: AddArrow = parse(args)?;
         }
+        "add_drawing" => {
+            let v: AddDrawing = parse(args)?;
+            v.check()?;
+        }
         "add_diagram" => {
             let v: AddDiagram = parse(args)?;
             v.check()?;
@@ -226,6 +230,81 @@ impl AddDiagram {
         }
         if self.edges.iter().any(|edge| !ids.contains(&edge.from) || !ids.contains(&edge.to)) {
             return Err(AppError::invalid("Diagram edge names an unknown node"));
+        }
+        Ok(())
+    }
+}
+
+/// Pen strokes per call, points per stroke and per call, and how far a point may sit from the
+/// drawing's origin: a whole picture fits in one call, a runaway one does not.
+const MAX_STROKES: usize = 300;
+const MAX_STROKE_POINTS: usize = 1000;
+const MAX_DRAWING_POINTS: usize = 20_000;
+const MAX_DRAWING_EXTENT: f64 = 4000.0;
+
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AddDrawing {
+    pub(super) tab: String,
+    /// Each stroke is one pen line through `[x, y]` points, in canvas units from the drawing's top left.
+    pub(super) strokes: Vec<Stroke>,
+    pub(super) near: Option<String>,
+    /// The canvas position of point [0, 0], from an earlier add_drawing reply, so a drawing made in
+    /// several calls stays together however the view moves. Give both or neither; replaces `near`.
+    pub(super) x: Option<f64>,
+    pub(super) y: Option<f64>,
+    pub(super) color: Option<String>,
+    /// Pen width: s, m, l or xl.
+    pub(super) size: Option<String>,
+}
+#[allow(dead_code)] // Fields define the MCP schema and are validated before relay.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Stroke {
+    pub(super) points: Vec<[f64; 2]>,
+    /// Joins the last point back to the first.
+    pub(super) closed: Option<bool>,
+    /// true (default): a smooth curve through the points; false: straight lines with sharp corners.
+    pub(super) smooth: Option<bool>,
+    /// This stroke's ink and width, instead of the drawing's.
+    pub(super) color: Option<String>,
+    pub(super) size: Option<String>,
+    /// none, semi or solid; closed strokes only.
+    pub(super) fill: Option<String>,
+}
+impl AddDrawing {
+    pub(super) fn check(&self) -> AppResult<()> {
+        let total: usize = self.strokes.iter().map(|s| s.points.len()).sum();
+        if !(1..=MAX_STROKES).contains(&self.strokes.len())
+            || total > MAX_DRAWING_POINTS
+            || self.strokes.iter().any(|s| !(1..=MAX_STROKE_POINTS).contains(&s.points.len()))
+        {
+            return Err(AppError::invalid(format!(
+                "A drawing has 1–{MAX_STROKES} strokes of 1–{MAX_STROKE_POINTS} points, {MAX_DRAWING_POINTS} points in all"
+            )));
+        }
+        let points = self.strokes.iter().flat_map(|s| s.points.iter().flatten());
+        if points.clone().any(|v| !v.is_finite() || v.abs() > MAX_DRAWING_EXTENT) {
+            return Err(AppError::invalid(format!("Drawing points must be numbers within ±{MAX_DRAWING_EXTENT}")));
+        }
+        if self.x.is_some() != self.y.is_some() {
+            return Err(AppError::invalid("Give both x and y, or neither"));
+        }
+        if self.x.is_some() && self.near.is_some() {
+            return Err(AppError::invalid("Give x and y or near, not both"));
+        }
+        let sizes = std::iter::once(&self.size).chain(self.strokes.iter().map(|s| &s.size));
+        if sizes.flatten().any(|s| !["s", "m", "l", "xl"].contains(&s.as_str())) {
+            return Err(AppError::invalid("Unknown pen size"));
+        }
+        for stroke in &self.strokes {
+            match stroke.fill.as_deref() {
+                None | Some("none") => {}
+                Some("semi" | "solid") if stroke.closed == Some(true) => {}
+                Some("semi" | "solid") => return Err(AppError::invalid("Only a closed stroke has a fill")),
+                Some(_) => return Err(AppError::invalid("Unknown fill")),
+            }
         }
         Ok(())
     }

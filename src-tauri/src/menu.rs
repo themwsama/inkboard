@@ -52,7 +52,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, features: FeatureSet) -> tauri::Res
         file_items.push(("export-png", "Export Tab as PNG…", None));
     }
     let file = submenu(app, "File", &file_items)?;
-    let edit = edit_menu(app)?;
+    let edit = edit_menu(app, features)?;
     let format = submenu(
         app,
         "Format",
@@ -95,25 +95,27 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, features: FeatureSet) -> tauri::Res
     Menu::with_items(app, &[&app_menu, &file, &edit, &format, &view, &window, &help])
 }
 
-fn edit_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
+fn edit_menu<R: Runtime>(app: &AppHandle<R>, features: FeatureSet) -> tauri::Result<Submenu<R>> {
     let history = items(app, &[("undo", "Undo", Some("CmdOrCtrl+Z")), ("redo", "Redo", Some("CmdOrCtrl+Shift+Z"))])?;
     let actions = items(app, &[("duplicate", "Duplicate", Some("CmdOrCtrl+D")), ("delete", "Delete", None)])?;
-    Submenu::with_items(
+    let separator = PredefinedMenuItem::separator(app)?;
+    let (cut, copy, paste) = (
+        PredefinedMenuItem::cut(app, None)?,
+        PredefinedMenuItem::copy(app, None)?,
+        PredefinedMenuItem::paste(app, None)?,
+    );
+    let select_all = PredefinedMenuItem::select_all(app, None)?;
+    let search_separator = PredefinedMenuItem::separator(app)?;
+    let find = items(
         app,
-        "Edit",
-        true,
-        &[
-            &history[0],
-            &history[1],
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::cut(app, None)?,
-            &PredefinedMenuItem::copy(app, None)?,
-            &PredefinedMenuItem::paste(app, None)?,
-            &actions[0],
-            &actions[1],
-            &PredefinedMenuItem::select_all(app, None)?,
-        ],
-    )
+        &[("find", "Find", Some("CmdOrCtrl+F")), ("find-in-inkboard", "Find in Inkboard", Some("CmdOrCtrl+Shift+F"))],
+    )?;
+    let mut list: Vec<&dyn tauri::menu::IsMenuItem<R>> =
+        vec![&history[0], &history[1], &separator, &cut, &copy, &paste, &actions[0], &actions[1], &select_all];
+    if features.is_on(Feature::Search) {
+        list.extend([&search_separator as &dyn tauri::menu::IsMenuItem<R>, &find[0], &find[1]]);
+    }
+    Submenu::with_items(app, "Edit", true, &list)
 }
 
 pub fn handle<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) {

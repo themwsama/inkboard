@@ -91,3 +91,10 @@ export const MCP_EDITOR_READY_MS = 10_000
 /** Leave time to save and answer the 30 second MCP relay after the canvas edit begins. */
 export const MCP_COMMIT_MARGIN_MS = 5_000
 export const MCP_PREVIEW_MARGIN_MS = 1_000
+
+/**
+ * Agent pen strokes (`add_drawing`): points are resampled this close together, so tldraw's
+ * freehand smoothing follows the path instead of cutting corners, and a stroke stops at this many.
+ */
+export const PEN_POINT_SPACING = 3
+export const PEN_MAX_POINTS = 4000

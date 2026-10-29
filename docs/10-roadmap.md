@@ -73,7 +73,7 @@ Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` wi
 **Status: built.** Integration test 2 is `src-tauri/tests/mcp_end_to_end.rs`; the UI handlers are tested in `src/mcp/handlers.test.ts` and the acceptance flow in `e2e/mcp.spec.ts`.
 
 1. rmcp server, auth middleware, config files for both agents, relay to the UI.
-2. Tools: `list_tabs`, `read_tab`, `create_tab`, `add_sheet`, `append_to_sheet`, `add_text`, `add_shape`, `add_arrow`, `update_shape` (resize rules for every item type), `delete_shape`, `place_image` (generated images inside the inkboard, referenced in place), `search`. Missing files reported in `read_tab` and `list_tabs`. Tool registration per feature flag.
+2. Tools: `list_tabs`, `read_tab`, `create_tab`, `add_sheet`, `append_to_sheet`, `add_text`, `add_shape`, `add_arrow`, `add_drawing` (pen strokes), `update_shape` (resize rules for every item type), `delete_shape`, `place_image` (generated images inside the inkboard, referenced in place), `search`. Missing files reported in `read_tab` and `list_tabs`. Tool registration per feature flag.
 3. `add_diagram` with elkjs layouts, placement, preview PNG.
 4. Diagram guidance in the server instructions, tool descriptions, and `AGENTS.md`.
 
@@ -91,6 +91,8 @@ Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` wi
 *Accept:* integration test 4 passes, including the memory and cleanup assertions. Release checklist item 6 passes on two real videos (one with captions, one without). With `whisperFallback` off, a video without captions fails with the documented message.
 
 ## Phase 6 · Polish and search
+
+**Status: built,** except what needs the Mac: the 60 min run on the real app and the release checklist ([RELEASE-CHECK-LOCAL](RELEASE-CHECK-LOCAL.md)). Search is `src-tauri/src/search/` with ⌘F and ⌘⇧F in `src/search/`. A perf pass made sheets out of view render without an editor (04 §3.1). Coverage on Linux: Rust 85 % of lines, UI logic 93 %.
 
 1. Search (FTS5) with a ⌘F canvas search and a ⌘⇧F inkboard search panel. It also feeds MCP `search`.
 2. Reduced-motion support, dark chrome QA, accessibility pass (focus rings, labels, VoiceOver names on the toolbar).

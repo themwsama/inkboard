@@ -14,6 +14,7 @@ use std::sync::Arc;
 use crate::core::{ClipRecord, Core, OpenAction, OpenTarget, RunStarted, SaveResult, VideoRequest, VideoStarted};
 use crate::error::{AppError, AppResult};
 use crate::links::model::{AssetRef, FileStatus, LinkKind, LinkRecord, LinkRef};
+use crate::search::SearchHit;
 use crate::settings::{Settings, SettingsView};
 use crate::workspace::manifest::{TabMeta, WorkspaceManifest};
 use crate::workspace::{WorkspacePatch, WorkspaceSummary};
@@ -307,6 +308,11 @@ pub fn agent_stop(core: State<'_, Arc<Core>>, run_id: String) -> AppResult<()> {
 }
 
 #[tauri::command(async)]
+pub fn agent_new_chat(core: State<'_, Arc<Core>>, workspace_id: String, agent: String) -> AppResult<()> {
+    core.agent_new_chat(&workspace_id, &agent)
+}
+
+#[tauri::command(async)]
 pub fn agent_history(core: State<'_, Arc<Core>>, workspace_id: String, agent: String) -> AppResult<Vec<ChatMessage>> {
     core.agent_history(&workspace_id, &agent)
 }
@@ -333,4 +339,9 @@ pub fn video_retry(core: State<'_, Arc<Core>>, job_id: String) -> AppResult<Vide
 #[tauri::command(async)]
 pub fn video_cancel(core: State<'_, Arc<Core>>, job_id: String) -> AppResult<()> {
     core.video_cancel(&job_id)
+}
+
+#[tauri::command(async)]
+pub fn search(core: State<'_, Arc<Core>>, workspace_id: Option<String>, query: String) -> AppResult<Vec<SearchHit>> {
+    core.search(workspace_id.as_deref(), &query)
 }

@@ -189,11 +189,12 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | `agent_send` | `{ workspaceId, agent, text, context }` | `{ runId }` (stream follows by events) |
 | `agent_stop` | `{ runId }` | `()` |
 | `agent_history` | `{ workspaceId, agent }` | `ChatMessage[]` |
+| `agent_new_chat` | `{ workspaceId, agent }` | `()`; `conflict` while a reply runs in the inkboard |
 | `agent_check` | `{ agent }` | `{ installed, version, loggedIn? }` |
 | `video_import` | `{ workspaceId, request: { url, writeNotes, keepContext, agent? } }` | `{ jobId, videoId }` |
 | `video_retry` | `{ jobId }` | `{ jobId, videoId }` (runs a failed or cancelled job again; finished steps are skipped) |
 | `video_cancel` | `{ jobId }` | `()` |
-| `search` | `{ workspaceId?, query }` | `SearchHit[]` |
+| `search` | `{ workspaceId?, query }` (the open inkboard when absent) | `SearchHit[]`: `{ kind: shape \| document \| tab \| video, path, tabId, shapeId, title, snippet }`, the matched words in the snippet between U+E000 and U+E001. The index (`search/`) syncs from file signatures when an inkboard opens and before each query |
 | `mcp_reply` | `{ callId, result }` | `()` (the UI answers a relayed MCP call) |
 | `reveal_in_finder` | `{ path }` | `()` |
 
@@ -254,7 +255,7 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | Surface | Control |
 |---|---|
 | MCP server | Started only when the `chat` and `mcpCanvasTools` features are on. Binds `127.0.0.1` only on a random port. A per-launch 256-bit bearer token is required. The `Host` header must be `127.0.0.1:<port>` and the `Origin` header must be absent (DNS-rebinding defense). The server is scoped to the open workspace. All paths are resolved through `paths::safe_join`, which rejects `..`, absolute paths, and symlinks that leave the workspace |
-| Agent processes | cwd = workspace. **Claude:** `--permission-mode acceptEdits` with an explicit `--allowedTools` list and no Bash unless enabled in Settings. **Codex:** `--sandbox workspace-write`, which already confines writes. The environment is passed through, so existing logins work. No secrets are stored by Inkboard |
+| Agent processes | cwd = workspace. **Claude:** `--permission-mode bypassPermissions` limited by `--tools`, plus an edit guard hook that denies file changes outside the workspace ([05 §2](05-agents-and-mcp.md)), with an explicit `--allowedTools` list and no Bash unless enabled in Settings. **Codex:** `--sandbox workspace-write`, which already confines writes. The environment is passed through, so existing logins work. No secrets are stored by Inkboard |
 | URLs | Only YouTube URLs are accepted, matched by a strict regex on `youtube.com/watch?v=`, `youtu.be/`, and `youtube.com/shorts/` with an 11-character id. The canonical URL is rebuilt from the id before it is passed to yt-dlp |
 | File links | Dropped files are linked, not copied. Originals are opened read-only and never modified, moved, or deleted. Extracted text and previews are written inside the inkboard folder. `links.json` holds paths and bookmarks for one user on one Mac and is never sent anywhere. It is ordinary workspace content, not a trust boundary: agents and folders added from Finder can edit it, so the core treats it as untrusted input like any other file in the inkboard folder. Before serving or extracting an entry, the core checks that its resolved path is absolute and is a regular file. An entry whose file is over 200 MB is not served through `inklink://` and gets no extraction ([07 §1](07-file-import.md)) |
 | `inklink://` scheme | Serves only a `linkId` that has an entry in the open inkboard's `links.json`, after resolution and the entry checks above. The URL never carries a path. Because `links.json` is editable, a forged entry can point the scheme at any file the user can read. This is an accepted risk for a personal, single-user app: the local agents already have read access beyond the inkboard folder, so a forged entry grants nothing new |

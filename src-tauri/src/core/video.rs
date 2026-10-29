@@ -114,6 +114,10 @@ impl Core {
             let request = VideoRequest { url: url.into(), write_notes, keep_context: true, agent: None };
             Ok(json!(core.video_import(workspace_id, &request)?))
         }));
+        let weak = Arc::downgrade(self);
+        self.mcp_state.set_search_host(Box::new(move |workspace_id: &str, query: &str| {
+            weak.upgrade().ok_or_else(state_error)?.search_for_agent(workspace_id, query)
+        }));
         if self.features.youtube_import {
             let core = Arc::downgrade(self);
             std::thread::spawn(move || {

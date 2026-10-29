@@ -1,6 +1,6 @@
 // Every canvas tool against a headless editor (09 §1 `mcpBridge/handlers`): shapes, bindings, and one
 // history mark per call. update_shape sizes follow each item type's resize policy.
-import { createShapeId, type Editor, type TLShapeId } from 'tldraw'
+import { b64Vecs, createShapeId, type Editor, type TLShapeId } from 'tldraw'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { DEFAULT_GEO_H, DEFAULT_GEO_W, MIN_GEO, MIN_SHEET_W, PAGE_W } from '../app/constants'
 import { registerChainSideEffects } from '../shapes/sheet/chain'
@@ -33,6 +33,127 @@ describe('tools', () => {
     expect(shape?.props).toMatchObject({ geo: 'diamond', color: 'red', fill: 'semi', w: DEFAULT_GEO_W })
     editor.undo()
     expect(shapes()).toHaveLength(0)
+  })
+
+  test('add_drawing makes one pen stroke per line, keeps their layout, and one undo removes them', () => {
+    const square: [number, number][] = [
+      [10, 10],
+      [110, 10],
+      [110, 110],
+      [10, 110],
+    ]
+    const { ids } = call('add_drawing', {
+      tab: 't',
+      color: 'blue',
+      size: 'l',
+      strokes: [
+        { points: square, closed: true },
+        {
+          points: [
+            [60, 130],
+            [60, 200],
+          ],
+        },
+      ],
+    }) as { ids: TLShapeId[] }
+    expect(shapes('draw')).toHaveLength(2)
+    const [box, tail] = ids.map((id) => editor.getShape(id)!) as unknown as {
+      x: number
+      y: number
+      props: { color: string; size: string; isClosed: boolean; isPen: boolean; segments: { path: string }[] }
+    }[]
+    expect(box.props).toMatchObject({ color: 'blue', size: 'l', isClosed: true, isPen: false })
+    expect(tail.props.isClosed).toBe(false)
+    // The square starts 50 left of and 120 above the tail's first point, wherever the drawing lands.
+    expect([tail.x - box.x, tail.y - box.y]).toEqual([50, 120])
+    // Resampled densely, so tldraw's smoothing keeps the size instead of pulling the corners in.
+    const stored = b64Vecs.decodePoints(box.props.segments[0].path, 2)
+    expect(stored.length).toBeGreaterThan(100)
+    const bounds = editor.getShapePageBounds(ids[0])!
+    expect(bounds.w).toBeGreaterThan(95)
+    expect(bounds.h).toBeGreaterThan(95)
+    editor.undo()
+    expect(shapes('draw')).toHaveLength(0)
+  })
+
+  test('add_drawing rejects missing points, a bad point, size or ink, leaving nothing behind', () => {
+    expect(() => call('add_drawing', { strokes: [] })).toThrow('strokes are required')
+    expect(() => call('add_drawing', { strokes: [{ points: [[0, 'a']] }] })).toThrow('[x, y] points')
+    expect(() => call('add_drawing', { strokes: [{ points: [[0, 0]] }], size: 'huge' })).toThrow('Unknown pen size')
+    expect(() => call('add_drawing', { strokes: [{ points: [[0, 0]] }], color: 'pink' })).toThrow('Unknown ink color')
+    expect(() => call('add_drawing', { strokes: [{ points: [[0, 0]], fill: 'solid' }] })).toThrow('closed stroke')
+    expect(() => call('add_drawing', { strokes: [{ points: [[0, 0]], size: 'huge' }] })).toThrow('Unknown pen size')
+    expect(shapes()).toHaveLength(0)
+  })
+
+  test('add_drawing fills a closed stroke and lets each stroke pick its own ink and width', () => {
+    const { ids } = call('add_drawing', {
+      color: 'red',
+      strokes: [
+        {
+          points: [
+            [0, 0],
+            [80, 0],
+            [80, 30],
+            [0, 30],
+          ],
+          closed: true,
+          fill: 'solid',
+          color: 'black',
+          size: 'xl',
+        },
+        {
+          points: [
+            [0, 50],
+            [80, 50],
+          ],
+        },
+      ],
+    }) as { ids: TLShapeId[] }
+    const [band, line] = ids.map((id) => (editor.getShape(id) as unknown as { props: Record<string, unknown> }).props)
+    expect(band).toMatchObject({ fill: 'solid', color: 'black', size: 'xl', isClosed: true })
+    expect(line).toMatchObject({ fill: 'none', color: 'red', size: 'm' })
+  })
+
+  test('add_drawing continues at a returned x, y however the view moved since', () => {
+    const first = call('add_drawing', {
+      strokes: [
+        {
+          points: [
+            [10, 20],
+            [50, 20],
+          ],
+        },
+      ],
+    }) as {
+      ids: TLShapeId[]
+      x: number
+      y: number
+    }
+    const start = editor.getShapePageBounds(first.ids[0])!
+    expect(start.x).toBeCloseTo(first.x + 10, 0)
+    editor.setCamera({ x: -5000, y: -3000, z: 1 })
+    const second = call('add_drawing', {
+      x: first.x,
+      y: first.y,
+      strokes: [
+        {
+          points: [
+            [10, 60],
+            [50, 60],
+          ],
+        },
+      ],
+    }) as {
+      ids: TLShapeId[]
+      x: number
+      y: number
+    }
+    expect(second).toMatchObject({ x: first.x, y: first.y })
+    const next = editor.getShapePageBounds(second.ids[0])!
+    expect(next.x).toBeCloseTo(start.x, 0)
+    expect(next.y - start.y).toBeCloseTo(40, 0)
+    expect(() => call('add_drawing', { x: 5, strokes: [{ points: [[0, 0]] }] })).toThrow('both x and y')
   })
 
   test('add_shape rejects an unknown kind, ink or fill without leaving anything behind', () => {

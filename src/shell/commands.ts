@@ -8,6 +8,7 @@ import { errorMessage, logError } from '../ipc/errors'
 import { stepFontPx } from '../richtext/fontSize'
 import { highlightVar } from '../richtext/extensions'
 import { useImport } from '../importVideo/importStore'
+import { useSearch } from '../search/searchStore'
 import { useSettings } from '../state/settingsStore'
 import { useUi } from '../state/uiStore'
 import { activeTab, useWorkspace } from '../state/workspaceStore'
@@ -66,6 +67,12 @@ const COMMANDS: Record<string, () => void> = {
   'zoom-out': () => withEditor(zoomOut),
   'zoom-reset': () => withEditor(zoomReset),
   'show-tour': () => useUi.getState().setTourOpen(true),
+  find: () => {
+    if (useSettings.getState().features.search && activeEditor()) useSearch.getState().openFind()
+  },
+  'find-in-inkboard': () => {
+    if (useSettings.getState().features.search && useWorkspace.getState().manifest) useSearch.getState().openPanel()
+  },
   'import-video': () => {
     if (useSettings.getState().features.youtubeImport && useWorkspace.getState().manifest)
       useImport.getState().openDialog()

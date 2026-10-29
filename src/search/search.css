@@ -1,0 +1,98 @@
+/* ⌘F find bar and ⌘⇧F results (Phase 6), built from the design system's search field, buttons and lists. */
+.ib-findbar {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
+  pointer-events: auto;
+  animation: ib-pop-in var(--dur-base) var(--ease-out) both;
+}
+.ib-findbar .ib-search {
+  width: 220px;
+  margin-bottom: 0;
+}
+.ib-findbar-count {
+  min-width: 72px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.ib-find-prev .ib-icon {
+  transform: rotate(180deg);
+}
+.ib-search-lg {
+  height: 36px;
+  margin-bottom: 0;
+}
+.ib-results-count {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+.ib-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 360px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ib-result {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: 13px/18px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast);
+}
+.ib-result.is-active,
+.ib-result:hover {
+  background: var(--surface-sunken);
+}
+.ib-result:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.ib-result:disabled {
+  cursor: default;
+}
+.ib-result-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.ib-result-title {
+  font-weight: 500;
+}
+.ib-result-kind {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.ib-result-snippet {
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+.ib-result-snippet mark {
+  background: var(--hl-yellow);
+  /* Highlights are paper colors in both themes, so the text on them is paper ink. */
+  color: var(--ink-black);
+  border-radius: var(--radius-xs);
+}

@@ -2,6 +2,7 @@
 mod agents;
 mod boards;
 mod files;
+mod search;
 mod video;
 
 use std::collections::HashMap;
@@ -45,6 +46,7 @@ pub struct Core {
     mcp_state: Arc<McpState>,
     mcp_endpoint: OnceLock<McpEndpoint>,
     video: video::VideoJobs,
+    search: search::SearchState,
 }
 
 struct OpenWorkspace {
@@ -74,6 +76,7 @@ impl Core {
             links_lock: Mutex::new(()),
             agents: agents::Agents::new(app_support),
             video: video::VideoJobs::new(app_support),
+            search: search::SearchState::new(app_support.join("search.sqlite")),
         };
         if first_launch {
             core.first_launch();
@@ -211,6 +214,7 @@ impl Core {
         *self.open.lock().map_err(|_| AppError::new("state", "Inkboard state is unavailable"))? =
             Some(OpenWorkspace { id: id.to_string(), _watch: watch });
         self.mcp_state.set_workspace(Some((id.to_string(), folder)));
+        self.search_warm(id);
         let name = manifest.name.clone();
         self.update_settings(|s| Settings { last_workspace: Some(name), ..s })?;
         Ok(manifest)

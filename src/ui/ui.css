@@ -385,6 +385,9 @@
   animation: ib-pop-in var(--dur-slow) var(--ease-spring) both;
   overflow: hidden;
 }
+.ib-dialog:focus {
+  outline: none;
+}
 .ib-dialog-head {
   display: flex;
   align-items: center;

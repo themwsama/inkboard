@@ -4,6 +4,7 @@ import { createShapeId, toRichText, type Editor, type TLShapeId, type TLShapePar
 import { DEFAULT_GEO_H, DEFAULT_GEO_W } from '../app/constants'
 import { policyFor } from '../canvas/resizePolicy'
 import { addGeo, arrow, fill, freePoint, ink, optional, positive, string } from './draw'
+import { addDrawing } from './pen'
 import { addSheets, appendSheet } from './sheets'
 
 /** Runs `apply` as one history step: one ⌘Z reverts it, and a throw leaves the canvas untouched. */
@@ -110,6 +111,8 @@ export function execute(editor: Editor, tool: string, args: Record<string, unkno
           ink(args),
         ),
       }
+    case 'add_drawing':
+      return { ...addDrawing(editor, args) }
     case 'update_shape':
       return updateShape(editor, args)
     case 'delete_shape': {

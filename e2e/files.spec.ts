@@ -1,5 +1,5 @@
 // Linked and generated files (09 §3: Drop, Missing files, Clipboard between inkboards).
-import { expect, test, type App } from './app'
+import { clipboardAccess, expect, test, type App } from './app'
 
 const PNG = '/Users/you/Pictures/carnot.png'
 const PDF = '/Users/you/Documents/lecture-slides.pdf'
@@ -29,7 +29,7 @@ function welcomeId(app: App) {
   return app.fake((f) => f.workspaceByName('Welcome')!.manifest.id)
 }
 
-test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
+test.use(clipboardAccess)
 
 test.beforeEach(async ({ app }) => {
   await app.open()

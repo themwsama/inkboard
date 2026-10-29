@@ -43,6 +43,9 @@ export function Dialog({ title, width = 440, onClose, footer, children, testId }
       <div
         ref={ref}
         className="ib-dialog"
+        // WebKit doesn't focus a clicked button, so a click would drop focus to the body and Esc would
+        // miss the dialog. A focusable panel catches that focus instead.
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}

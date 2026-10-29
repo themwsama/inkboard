@@ -173,6 +173,8 @@ A leak is any measurement above its bound. The test prints the samples so the re
 | **Fast** (`pnpm test`) | Every change, locally and in the delivery pipeline | Lint, typecheck, Rust unit and integration tests (stub sidecars, fake agents), Vitest, full E2E in Chromium, the 9-state flag smoke, perf smoke (idle memory, 50 tab switches, 2 min editing, fixture video import, fake agent run, link resolution, `dhat` checks, latency at 2×) | **≤ 5 min** on the target Mac. Hard cap 8 min; a run past the cap fails and the slow tests are split or moved to soak |
 | **Soak** (`pnpm test:soak`) | On demand, and before every release | The real app perf build in WebKit, the 60 min mixed scenario, the 30 min editing session, a real video import, real agent runs, startup, `criterion` benchmarks, E2E in WebKit, visual regression | ≤ 75 min |
 
+`pnpm test:soak` runs the parts that need no Mac: the 60 min mixed scenario (`perf/soak.spec.ts`; `SOAK_MINUTES` shortens it), the 30 min editing session and the other perf tests at full length, and visual regression. The real-app parts (WebKit, `footprint`, startup, real agents and videos) are in [RELEASE-CHECK-LOCAL](RELEASE-CHECK-LOCAL.md). The fast tier also checks the 2 MB cold tab switch and zooming with 2,000 shapes at 2× budget (`perf/perf.spec.ts`), and `e2e/a11y.spec.ts` runs axe on the main states in light and dark.
+
 **Parallelism** keeps the fast tier quick:
 
 - Rust: `cargo nextest run` runs each test in its own process, all cores. Integration tests use their own temp root folders and random MCP ports, so they never share state.

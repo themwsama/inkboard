@@ -23,6 +23,8 @@ import type {
 import { FakeAgents } from './fakeAgents'
 import { FakeLinks } from './fakeLinks'
 import { FakeVideo } from './fakeVideo'
+import { searchBoards } from './fakeSearch'
+import { words } from '../../search/text'
 import { invalid, slugify, uniqueSlug, validateName, validateTabTitle } from './names'
 
 const ROOT = '/Users/you/Notes'
@@ -420,6 +422,9 @@ export class FakeCore implements CoreApi, CoreEventsApi {
 
   async exportWrite(path: string, bytes: Uint8Array) {
     if (!this.features.export) throw { code: 'feature_disabled', message: 'Export is turned off' } satisfies AppError
+    // The same check as the core's export_write.
+    if (!/\.(png|pdf|docx)$/i.test(path) || !path.startsWith('/'))
+      throw invalid('Exports are saved as .png, .pdf or .docx')
     this.exports.push({ path, size: bytes.byteLength, head: Array.from(bytes.slice(0, 8)) })
     this.lastExport = bytes.slice()
   }
@@ -488,8 +493,21 @@ export class FakeCore implements CoreApi, CoreEventsApi {
     return this.agents.load(workspaceId, agent)
   }
 
+  async agentNewChat(workspaceId: string, agent: AgentId) {
+    return this.agents.newChat(workspaceId, agent)
+  }
+
   async agentCheck(agent: AgentId) {
     return this.agents.check(agent)
+  }
+
+  async search(workspaceId: string | null, query: string) {
+    if (!this.features.search) throw { code: 'feature_disabled', message: 'Search is turned off' } satisfies AppError
+    const id = workspaceId ?? this.openWorkspaceId
+    if (!id) throw notFound('Open an inkboard first')
+    if (!words(query).length || query.length > 200) throw invalid('Search for 1 to 200 characters')
+    const ws = this.ws(id)
+    return searchBoards(ws.manifest.tabs, ws.boards, query)
   }
 
   async videoImport(workspaceId: string, request: VideoRequest) {

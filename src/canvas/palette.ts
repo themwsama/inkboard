@@ -1,5 +1,6 @@
 // tldraw needs literal color values for canvas and SVG output. They are read from the design tokens at
 // startup, so documents keep only color names and a palette change never touches stored data (04 §1).
+import { reducedMotion } from '../app/motion'
 import { DEFAULT_THEME, type TLDefaultColor, type TLTheme, type TLThemeColors, type TLThemes } from 'tldraw'
 
 export const INKS = ['black', 'red', 'blue', 'green', 'orange'] as const
@@ -53,9 +54,12 @@ export function buildThemes(): Partial<TLThemes> {
   return { default: theme }
 }
 
-/** A duration token in ms; 0 when the user asks for reduced motion. */
-export function tokenMs(name: string): number {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 0
+/**
+ * A duration token in ms. A motion duration is 0 when the user asks for reduced motion; a hold
+ * (how long something stays, like the MCP highlight) is not motion and keeps its length.
+ */
+export function tokenMs(name: string, kind: 'motion' | 'hold' = 'motion'): number {
+  if (kind === 'motion' && reducedMotion()) return 0
   const value = token(name)
   const n = parseFloat(value)
   if (Number.isNaN(n)) return 0
