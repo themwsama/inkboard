@@ -1,0 +1,183 @@
+/* Import video dialog, checkbox and step list (design-system ImportDialog, Checkbox, StepList). */
+.ib-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink);
+}
+.ib-check-box {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface-raised);
+  color: var(--on-active);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast),
+    border-color var(--dur-fast),
+    transform var(--dur-base) var(--ease-spring);
+}
+.ib-check-box:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.ib-check-box svg path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.ib-check.is-on .ib-check-box {
+  background: var(--active);
+  border-color: var(--active);
+}
+.ib-check.is-on .ib-check-box svg path {
+  animation: ib-draw var(--dur-base) var(--ease-in-out) forwards;
+}
+.ib-check-box:active {
+  transform: scale(0.85);
+}
+.ib-check-box:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.ib-import {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.ib-dialog-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ib-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
+  border: 1.5px solid transparent;
+  transition: border-color var(--dur-fast);
+}
+.ib-field:focus-within {
+  border-color: var(--focus);
+}
+.ib-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font: 13px/18px var(--font-ui);
+  color: var(--ink);
+}
+.ib-field-ok {
+  color: var(--success);
+  animation: ib-swatch-pop var(--dur-base) var(--ease-spring);
+}
+.ib-field.is-invalid {
+  border-color: var(--danger);
+}
+
+.ib-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ib-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-muted);
+  animation: ib-pop-in var(--dur-base) var(--ease-out) both;
+  animation-delay: calc(var(--i) * var(--dur-stagger) * 2);
+}
+.ib-step-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--line-strong);
+  box-sizing: border-box;
+}
+.ib-step-label {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.ib-step-reason {
+  font-size: 12px;
+  line-height: 16px;
+}
+.ib-step.is-done {
+  color: var(--ink);
+}
+.ib-step.is-done .ib-step-mark {
+  border-color: var(--success);
+  background: var(--success);
+  color: var(--surface-raised);
+}
+.ib-step.is-done .ib-step-mark path {
+  stroke-dasharray: 1;
+  animation: ib-draw var(--dur-slow) var(--ease-in-out) both;
+  animation-delay: calc(var(--i) * var(--dur-stagger) * 2 + var(--dur-fast));
+}
+.ib-step.is-active {
+  color: var(--ink);
+  font-weight: 500;
+}
+.ib-step.is-active .ib-step-mark {
+  border: 0;
+}
+.ib-spinner {
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--line);
+  border-top-color: var(--ink);
+  animation: ib-spin var(--loop-spin) linear infinite;
+}
+.ib-step.is-failed {
+  background: var(--danger-soft);
+  color: var(--ink);
+}
+.ib-step.is-failed .ib-step-mark {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface-raised);
+}
+.ib-step.is-failed .ib-step-reason {
+  color: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ib-check-box svg path,
+  .ib-step-mark path {
+    stroke-dashoffset: 0 !important;
+  }
+  /* A spinner is progress, not decoration: it keeps turning, as in the design system. */
+  .ib-spinner {
+    animation: ib-spin var(--loop-spin) linear infinite !important;
+  }
+}

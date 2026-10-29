@@ -190,6 +190,7 @@
   --dur-slow: 280ms;
   --dur-stagger: 25ms;
   --dur-cascade: 14ms;
+  --loop-spin: 800ms;
   --hold-mcp-highlight: 600ms;
   --delay-tip: 350ms;
   --loop-fast: 500ms;

@@ -73,9 +73,16 @@ fn describe(item: &SelectedItem) -> String {
     }
 }
 
+/// An imported video whose notes are on the active tab: its folder id and title (05 §4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VideoRef {
+    pub id: String,
+    pub title: String,
+}
+
 /// `[context] … [/context]` followed by the user's text. The header always comes first, so the
 /// prompt never starts with `-` and is never read as a CLI option.
-pub fn message(tab: Option<&TabRef>, selection: &[SelectedItem], text: &str) -> String {
+pub fn message(tab: Option<&TabRef>, selection: &[SelectedItem], videos: &[VideoRef], text: &str) -> String {
     let mut header = vec!["[context]".to_string()];
     if let Some(tab) = tab {
         header.push(format!("active_tab: {} ({}, id {})", tab.title, tab.mirror, tab.id));
@@ -83,6 +90,10 @@ pub fn message(tab: Option<&TabRef>, selection: &[SelectedItem], text: &str) -> 
     if !selection.is_empty() {
         let items: Vec<String> = selection.iter().take(MAX_SELECTION_ITEMS).map(describe).collect();
         header.push(format!("selection: {}", items.join("; ")));
+    }
+    if !videos.is_empty() {
+        let list: Vec<String> = videos.iter().map(|v| format!("videos/{} ({})", v.id, clip(&v.title, 120))).collect();
+        header.push(format!("videos: {}", list.join("; ")));
     }
     header.push("[/context]".into());
     format!("{}\n{}", header.join("\n"), text.trim())
@@ -129,19 +140,21 @@ mod tests {
             SelectedItem { id: "shape:abc".into(), kind: "sheet".into(), text: Some("x".repeat(400)) },
             SelectedItem { id: "shape:d".into(), kind: "draw".into(), text: None },
         ];
-        let prompt = message(Some(&tab), &selection, "  Explain this \n");
+        let videos = [VideoRef { id: "dQw4w9WgXcQ".into(), title: "Entropy explained".into() }];
+        let prompt = message(Some(&tab), &selection, &videos, "  Explain this \n");
         let lines: Vec<&str> = prompt.lines().collect();
         assert_eq!(lines[0], "[context]");
         assert_eq!(lines[1], "active_tab: Lecture 1 (tabs/lecture-1.md, id t_8c1d)");
         assert!(lines[2].starts_with("selection: geo:h1 \"Hot 'bath'\"; sheet:abc \"xxx"));
         assert!(lines[2].contains("…\"; draw:d"));
-        assert_eq!(lines[3], "[/context]");
-        assert_eq!(lines[4], "Explain this");
+        assert_eq!(lines[3], "videos: videos/dQw4w9WgXcQ (Entropy explained)");
+        assert_eq!(lines[4], "[/context]");
+        assert_eq!(lines[5], "Explain this");
     }
 
     #[test]
     fn a_message_never_starts_like_an_option() {
-        assert!(message(None, &[], "-p --help").starts_with("[context]"));
+        assert!(message(None, &[], &[], "-p --help").starts_with("[context]"));
     }
 
     #[test]

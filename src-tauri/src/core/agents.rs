@@ -70,7 +70,7 @@ impl Agents {
         self.env.get_or_init(AgentEnv::system)
     }
 
-    fn busy(&self, workspace_id: &str) -> bool {
+    pub(super) fn busy(&self, workspace_id: &str) -> bool {
         self.runs.lock().map(|runs| runs.values().any(|r| r.workspace_id == workspace_id)).unwrap_or(false)
     }
 }
@@ -346,7 +346,8 @@ impl Core {
         let mirror = tab.map(|t| format!("tabs/{}.md", slug_of(&t.file)));
         let tab_ref = tab.zip(mirror.as_deref()).map(|(t, m)| TabRef { id: &t.id, title: &t.title, mirror: m });
         let session = history::session(folder, agent);
-        let message = prompt::message(tab_ref.as_ref(), &context.selection, text);
+        let videos = tab.map(|t| super::video::videos_of_tab(folder, &t.id)).unwrap_or_default();
+        let message = prompt::message(tab_ref.as_ref(), &context.selection, &videos, text);
         let first = |message: &str| match agent {
             AgentId::Codex => prompt::with_preamble(&system, message),
             AgentId::Claude => message.to_string(),

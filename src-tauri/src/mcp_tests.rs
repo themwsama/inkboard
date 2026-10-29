@@ -106,7 +106,7 @@ async fn real_client_auth_relay_save_and_feature_tool_list() {
     let listed = client.list_tools(None).await.unwrap();
     let names: Vec<_> = listed.tools.iter().map(|t| t.name.as_ref()).collect();
     assert!(names.contains(&"add_diagram") && names.contains(&"place_image"));
-    assert!(names.contains(&"search") && !names.contains(&"import_video") && !names.contains(&"get_video_context"));
+    assert!(names.contains(&"search") && names.contains(&"import_video") && names.contains(&"get_video_context"));
     for agent in ["claude", "codex"] {
         let responder = state.clone();
         let board_path = folder.join(&tab.file);
@@ -199,6 +199,8 @@ fn gated_tools_follow_their_feature_in_every_flag_state() {
     for (name, features) in crate::features::FeatureSet::test_states() {
         let names: Vec<String> = tools_for(&features).iter().map(|t| t.name.to_string()).collect();
         assert_eq!(names.contains(&"search".to_string()), features.search, "{name}");
+        assert_eq!(names.contains(&"import_video".to_string()), features.youtube_import, "{name}");
+        assert_eq!(names.contains(&"get_video_context".to_string()), features.youtube_import, "{name}");
         assert!(names.contains(&"add_diagram".to_string()), "{name}");
     }
 }
@@ -277,4 +279,38 @@ async fn every_tool_rejects_invalid_input_before_reaching_the_canvas() {
         assert!(handler.call(tool, args.clone()).await.is_err(), "{tool} {args}");
     }
     assert!(rx.try_recv().is_err(), "nothing invalid reaches the UI");
+}
+
+#[tokio::test]
+async fn video_tools_start_an_import_and_read_its_context() {
+    let root = tempfile::tempdir().unwrap();
+    let (folder, manifest) = crate::workspace::create(root.path(), "Videos").unwrap();
+    let (tx, _) = mpsc::unbounded_channel();
+    let state = Arc::new(McpState::new(Arc::new(Sink(tx)), crate::features::FeatureSet::all_on()));
+    state.set_workspace(Some((manifest.id.clone(), folder.clone())));
+    let handler = Handler { state: state.clone() };
+    let args = json!({"url":"https://youtu.be/dQw4w9WgXcQ"});
+    assert_eq!(handler.call("import_video", args.clone()).await.unwrap_err().message, "Video import is unavailable");
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let record = seen.clone();
+    state.set_video_host(Box::new(move |workspace: &str, url: &str, notes: bool| {
+        record.lock().unwrap().push((workspace.to_string(), url.to_string(), notes));
+        Ok(json!({"jobId":"v_1","videoId":"dQw4w9WgXcQ"}))
+    }));
+    assert_eq!(handler.call("import_video", args).await.unwrap()["jobId"], "v_1");
+    handler.call("import_video", json!({"url":"https://youtu.be/dQw4w9WgXcQ","writeNotes":true})).await.unwrap();
+    assert_eq!(seen.lock().unwrap()[1], (manifest.id.clone(), "https://youtu.be/dQw4w9WgXcQ".to_string(), true));
+    assert!(handler.call("import_video", json!({"link":"x"})).await.is_err());
+    let missing = handler.call("get_video_context", json!({"video":"dQw4w9WgXcQ"})).await.unwrap_err();
+    assert_eq!(missing.message, "No imported video has that id or title");
+    std::fs::create_dir_all(folder.join("videos/dQw4w9WgXcQ")).unwrap();
+    std::fs::write(folder.join("videos/dQw4w9WgXcQ/context.md"), "# Entropy\n").unwrap();
+    let found = handler.call("get_video_context", json!({"video":"dQw4w9WgXcQ"})).await.unwrap();
+    assert_eq!(
+        (found["path"].as_str(), found["context"].as_str()),
+        (Some("videos/dQw4w9WgXcQ/context.md"), Some("# Entropy\n"))
+    );
+    std::fs::remove_file(folder.join("videos/dQw4w9WgXcQ/context.md")).unwrap();
+    let gone = handler.call("get_video_context", json!({"video":"dQw4w9WgXcQ"})).await.unwrap_err();
+    assert_eq!(gone.message, "Video context deleted or moved");
 }

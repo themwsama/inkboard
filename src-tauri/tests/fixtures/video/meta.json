@@ -1,0 +1,12 @@
+{
+  "id": "@ID@",
+  "title": "Entropy: the arrow of time",
+  "channel": "Physics Fixtures",
+  "duration": 60,
+  "chapters": [
+    { "start_time": 0, "title": "Intro" },
+    { "start_time": 30, "title": "Heat" }
+  ],
+  "subtitles": { "en": [] },
+  "automatic_captions": { "en-orig": [] }
+}

@@ -3,6 +3,7 @@ import { activeEditor } from '../canvas/activeEditor'
 import { setInk } from '../canvas/actions'
 import { INKS } from '../canvas/palette'
 import { MAX_TABS_WITH_SHORTCUT } from '../app/constants'
+import { useImport } from '../importVideo/importStore'
 import { useUi } from '../state/uiStore'
 import { useWorkspace } from '../state/workspaceStore'
 import { runCommand } from './commands'
@@ -16,7 +17,7 @@ function isTextTarget(target: EventTarget | null): boolean {
 
 const isModalOpen = () => {
   const ui = useUi.getState()
-  return !!(ui.settingsSection || ui.newInkboardOpen || ui.confirm)
+  return !!(ui.settingsSection || ui.newInkboardOpen || ui.confirm || useImport.getState().open)
 }
 
 /** ⌘-combos to command ids; keys are `e.key` lower-cased with ⇧ as a `shift+` prefix. */
@@ -26,6 +27,7 @@ const MOD_KEYS: Record<string, string> = {
   'shift+n': 'new-inkboard',
   o: 'open-inkboard',
   'shift+r': 'reveal',
+  'shift+i': 'import-video',
   '\\': 'toggle-sidebar',
   j: 'toggle-chat',
   '=': 'zoom-in',

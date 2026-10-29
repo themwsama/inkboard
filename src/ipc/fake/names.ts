@@ -8,10 +8,18 @@ export function invalid(message: string): AppError {
   return { code: 'invalid_input', message }
 }
 
+/** Inkboard names are folder names: no `:` either. */
 export function validateName(raw: string): string {
+  const name = validateTabTitle(raw)
+  if (name.includes(':')) throw invalid("A name can't contain / or :")
+  return name
+}
+
+/** Tab titles may hold `:` (`Video: <title>`): a tab's file is named by its slug. */
+export function validateTabTitle(raw: string): string {
   const name = raw.trim()
   if (!name) throw invalid("A name can't be empty")
-  if (name.includes('/') || name.includes(':')) throw invalid("A name can't contain / or :")
+  if (name.includes('/')) throw invalid("A name can't contain / or :")
   if (name.startsWith('.')) throw invalid("A name can't start with a dot")
   if ([...name].length > MAX_NAME_CHARS) throw invalid('That name is too long')
   return name

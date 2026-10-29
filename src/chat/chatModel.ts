@@ -83,10 +83,19 @@ const READING_PROMPTS = {
   tab: ['Summarize this tab', 'Quiz me on this tab'],
 } as const
 
-/** Two prompts per context; prompts that need drawing only when the canvas tools are there (05 §9). */
-export function suggestions(hasSelection: boolean, canDraw: boolean): readonly [string, string] {
+const VIDEO_PROMPTS = ['Summarize the video', 'What did the video say about …'] as const
+
+/** A suggestion that ends in "…" is a start the user finishes in the composer, not a message. */
+export const isDraftPrompt = (text: string) => text.endsWith('…')
+
+/**
+ * Two prompts per context (05 §9): with a selection, about it; on a video's notes tab (only with
+ * `youtubeImport`), about the video; otherwise about the tab. Drawing prompts need the canvas tools.
+ */
+export function suggestions(hasSelection: boolean, canDraw: boolean, onVideo = false): readonly [string, string] {
   const prompts = canDraw ? DRAWING_PROMPTS : READING_PROMPTS
-  return hasSelection ? prompts.selection : prompts.tab
+  if (hasSelection) return prompts.selection
+  return onVideo ? VIDEO_PROMPTS : prompts.tab
 }
 
 const KIND_NAMES: Record<string, readonly [string, string]> = {

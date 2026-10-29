@@ -120,3 +120,32 @@ test('@flags chat exists only when its flag is on, and the core refuses agents o
   expect(refused).toBe('feature_disabled')
   expect(await app.fake((f) => [f.agents.running, f.agents.sent.length])).toEqual([0, 0])
 })
+
+test('@flags video import exists only when its flag is on, and the core refuses it otherwise', async ({
+  app,
+  page,
+  flagState,
+}) => {
+  await app.open()
+  await app.ready()
+  const features = featuresOf(flagState)
+  await expect(page.getByTestId('import-video')).toHaveCount(features.youtubeImport ? 1 : 0)
+  await page.keyboard.press('Meta+Shift+i')
+  await expect(page.getByTestId('import-dialog')).toHaveCount(features.youtubeImport ? 1 : 0)
+  if (features.youtubeImport) {
+    const notes = page.getByTestId('import-dialog').getByRole('checkbox', { name: 'Write notes onto lined sheets' })
+    await expect(notes).toHaveCount(features.chat && features.mcpCanvasTools ? 1 : 0)
+    return
+  }
+  await app.menu('import-video')
+  await page.waitForTimeout(200)
+  await expect(page.getByTestId('import-dialog')).toHaveCount(0)
+  const refused = await app.fake((f) => {
+    const ws = f.workspaceByName('Welcome')!.manifest.id
+    return f.videoImport(ws, { url: 'https://youtu.be/capCapCap01', writeNotes: false, keepContext: true }).then(
+      () => 'ok',
+      (e: { code: string }) => e.code,
+    )
+  })
+  expect(refused).toBe('feature_disabled')
+})

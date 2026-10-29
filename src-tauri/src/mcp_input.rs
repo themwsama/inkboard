@@ -74,6 +74,20 @@ pub(super) struct TabInput {
     pub(super) tab: String,
 }
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct ImportVideo {
+    /// A YouTube video link.
+    pub(super) url: String,
+    /// Also have the inkboard's agent write a `Video: <title>` notes tab.
+    pub(super) write_notes: Option<bool>,
+}
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct VideoInput {
+    /// The 11-character video id or the video's title.
+    pub(super) video: String,
+}
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SearchInput {
     /// Words to look for; every word must appear on the line, in any case.

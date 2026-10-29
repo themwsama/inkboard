@@ -13,11 +13,13 @@ Nothing is written outside the inkboard folder except temporary files in the job
 |---|---|
 | `youtubeImport` off | The Import video button, menu item, ⌘⇧I, and the MCP tools `import_video` and `get_video_context` are absent. `video_import` returns `feature_disabled`. Existing `Video:` tabs and `videos/` folders still open and are still readable by agents |
 | `whisperFallback` off | Step 2b is skipped. A video with no captions fails at step 2 with "No captions, and speech-to-text is turned off". The model is never downloaded |
-| `chat` off | Step 9 is unavailable: the "Write notes" checkbox is hidden and the import produces context only |
+| `chat` or `mcpCanvasTools` off | Step 9 is unavailable (the agent writes the notes through the canvas tools): the "Write notes" checkbox is hidden and the import produces context only |
 
 ## 1. Job pipeline (`video/job.rs`)
 
-Jobs run one at a time, and the rest wait in a queue. Each step emits `video-progress`. A failed step can be retried, and finished steps are skipped on retry because their output files already exist.
+Jobs run one at a time, and the rest wait in a queue. Each step emits `video-progress`. A failed step can be retried, and finished steps are skipped on retry because their output files already exist. An existing `context.md` is kept as it is, because the agent may have added frame descriptions to it.
+
+The dialog's four rows (01 §11) group the steps: "Fetching title and chapters" is step 1, "Getting transcript" steps 2–3, "Extracting keyframes" steps 4–8 and the notes row step 9. The implementation is `src-tauri/src/video/` (pipeline, sidecars, URL, transcript, keyframes, `context.md`) and `src-tauri/src/core/video.rs` (queue, cancel, retry, notes).
 
 | # | Step | Tool | Output |
 |---|---|---|---|

@@ -81,6 +81,8 @@ Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` wi
 
 ## Phase 5 · YouTube import
 
+**Status: built.** Integration test 4 is `src-tauri/tests/video_import.rs` with the sidecar fakes in `src-tauri/tests/bin/video/`, and `perf_video.rs` checks memory and processes after an import. Release checklist item 6 needs real videos on the Mac ([RELEASE-CHECK-LOCAL](RELEASE-CHECK-LOCAL.md)).
+
 1. Sidecar management (copy to Application Support, yt-dlp self-update, model download).
 2. Pipeline steps 0–8 with progress, cancel, and retry.
 3. Notes step through the agent, plus new tab creation, caption, and toast.

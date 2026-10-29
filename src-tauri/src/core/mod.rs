@@ -2,6 +2,7 @@
 mod agents;
 mod boards;
 mod files;
+mod video;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -24,6 +25,7 @@ use crate::workspace::{self, tabs, WorkspacePatch, WorkspaceSummary};
 pub use agents::RunStarted;
 pub use boards::{SaveResult, TabSaveState};
 pub use files::{ClipRecord, OpenAction, OpenTarget};
+pub use video::{VideoRequest, VideoStarted, MSG_CONTEXT_GONE};
 
 pub struct Core {
     settings_file: PathBuf,
@@ -42,6 +44,7 @@ pub struct Core {
     agents: agents::Agents,
     mcp_state: Arc<McpState>,
     mcp_endpoint: OnceLock<McpEndpoint>,
+    video: video::VideoJobs,
 }
 
 struct OpenWorkspace {
@@ -70,6 +73,7 @@ impl Core {
             locator: Arc::new(MacLocator::default()),
             links_lock: Mutex::new(()),
             agents: agents::Agents::new(app_support),
+            video: video::VideoJobs::new(app_support),
         };
         if first_launch {
             core.first_launch();

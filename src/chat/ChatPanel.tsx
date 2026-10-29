@@ -1,5 +1,5 @@
 // The chat panel (01 §10, 05 §9). Mounted only when the `chat` feature is on.
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { activeEditor } from '../canvas/activeEditor'
 import { AGENTS, type AgentId } from '../ipc/types'
 import { useSettings } from '../state/settingsStore'
@@ -7,7 +7,7 @@ import { useUi } from '../state/uiStore'
 import { activeTab, useWorkspace } from '../state/workspaceStore'
 import { IconButton } from '../ui/Button'
 import { Icon } from '../ui/Icon'
-import { conversationKey, EMPTY_CONVERSATION, selectionLabel, suggestions } from './chatModel'
+import { conversationKey, EMPTY_CONVERSATION, isDraftPrompt, selectionLabel, suggestions } from './chatModel'
 import { useChat } from './chatStore'
 import {
   AgentBubble,
@@ -60,6 +60,8 @@ export function ChatPanel() {
   const manifest = useWorkspace((s) => s.manifest)
   const tab = useWorkspace(activeTab)
   const canDraw = useSettings((s) => s.features.mcpCanvasTools) && MCP_SERVER_AVAILABLE
+  const videosOn = useSettings((s) => s.features.youtubeImport)
+  const [draft, setDraft] = useState<{ text: string; key: number }>()
   const open = useUi((s) => s.chatOpen)
   const kinds = useSelectionKinds(useActiveEditor())
   const agent = agentOf(manifest?.agent)
@@ -80,6 +82,13 @@ export function ChatPanel() {
     const context = { tabId: tab?.id ?? null, selection: selectionItems(activeEditor()) }
     void useChat.getState().send(workspaceId, agent, text, context)
   }
+  const pick = (text: string) => {
+    if (!isDraftPrompt(text)) return send(text)
+    setDraft({ text: `${text.slice(0, -1).trimEnd()} `, key: (draft?.key ?? 0) + 1 })
+    composer.current?.focus()
+  }
+  // A notes tab the import made (06 §3) is named "Video: <title>".
+  const onVideo = videosOn && !!tab?.title.startsWith('Video: ')
   const switchAgent = (next: AgentId) => {
     if (!workspaceId) return
     useWorkspace.getState().setAgent(next)
@@ -124,10 +133,11 @@ export function ChatPanel() {
         {pending && <TypingIndicator agent={agent} />}
       </div>
       <footer className="ib-chat-foot">
-        {!pending && <Suggestions items={suggestions(kinds.length > 0, canDraw)} onPick={send} />}
+        {!pending && <Suggestions items={suggestions(kinds.length > 0, canDraw, onVideo)} onPick={pick} />}
         <ContextChips tab={tab?.title ?? null} selection={selectionLabel(kinds)} />
         <Composer
           ref={composer}
+          draft={draft}
           streaming={!!pending}
           onSend={send}
           onStop={() => workspaceId && useChat.getState().stop(workspaceId, agent)}

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Fake curl for integration test 4: "downloads" the speech model by writing its fixture bytes to -o.
+out=""
+prev=""
+for arg in "$@"; do
+  [ "$prev" = "-o" ] && out=$arg
+  prev=$arg
+done
+printf 'model\n' > "$out"

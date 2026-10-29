@@ -234,6 +234,8 @@ async fn the_server_and_its_tools_follow_the_flags_in_every_state() {
         let tools = client.list_tools(None).await.unwrap().tools;
         let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
         assert_eq!(names.contains(&"search"), features.search, "{name}");
+        assert_eq!(names.contains(&"import_video"), features.youtube_import, "{name}");
+        assert_eq!(names.contains(&"get_video_context"), features.youtube_import, "{name}");
         for always in ["list_tabs", "read_tab", "add_diagram", "update_shape", "place_image"] {
             assert!(names.contains(&always), "{name}: {always}");
         }

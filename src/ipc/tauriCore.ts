@@ -51,6 +51,9 @@ export const tauriCore: CoreApi = {
   agentHistory: (workspaceId, agent) => invoke('agent_history', { workspaceId, agent }),
   agentCheck: (agent) => invoke('agent_check', { agent }),
   mcpReply: (id, value) => invoke('mcp_reply', { id, value }),
+  videoImport: (workspaceId, request) => invoke('video_import', { workspaceId, request }),
+  videoRetry: (jobId) => invoke('video_retry', { jobId }),
+  videoCancel: (jobId) => invoke('video_cancel', { jobId }),
   linkUrl: (linkId, version) => `inklink://localhost/${encodeURIComponent(linkId)}?v=${version}`,
   linkPdf: async (linkId, version) => {
     const response = await fetch(tauriCore.linkUrl(linkId, version))

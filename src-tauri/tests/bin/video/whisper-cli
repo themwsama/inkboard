@@ -1,0 +1,12 @@
+#!/bin/sh
+# Fake whisper-cli for integration test 4: writes the -of name with .json, as `-oj` does.
+of=transcript
+prev=""
+for arg in "$@"; do
+  [ "$prev" = "-of" ] && of=$arg
+  prev=$arg
+done
+[ -f audio.wav ] || { echo "no audio" >&2; exit 1; }
+cat > "$of.json" <<'JSON'
+{"transcription":[{"offsets":{"from":0,"to":4000},"text":" Speech without captions."},{"offsets":{"from":30000,"to":34000},"text":" Heat flows from hot to cold."}]}
+JSON

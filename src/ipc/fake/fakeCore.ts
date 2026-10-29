@@ -16,12 +16,14 @@ import type {
   Settings,
   SettingsView,
   TabMeta,
+  VideoRequest,
   WorkspaceManifest,
   WorkspaceSummary,
 } from '../types'
 import { FakeAgents } from './fakeAgents'
 import { FakeLinks } from './fakeLinks'
-import { invalid, slugify, uniqueSlug, validateName } from './names'
+import { FakeVideo } from './fakeVideo'
+import { invalid, slugify, uniqueSlug, validateName, validateTabTitle } from './names'
 
 const ROOT = '/Users/you/Notes'
 const KEYMAP_DEFAULTS = { select: 'v', pen: 'p', eraser: 'e', text: 't', shape: 's', arrow: 'a', sheet: 'l' }
@@ -67,6 +69,21 @@ export class FakeCore implements CoreApi, CoreEventsApi {
     emit: (event) => this.emit('chat-delta', event),
     canDraw: () => this.features.mcpCanvasTools,
     draw: (workspaceId, tabId, title) => this.fakeDiagram(workspaceId, tabId, title),
+  })
+  /** The pretend video import. */
+  readonly video = new FakeVideo({
+    on: () => this.features.youtubeImport,
+    whisperOn: () => this.features.whisperFallback,
+    notesOn: () => this.features.chat && this.features.mcpCanvasTools,
+    emit: (event) => this.emit('video-progress', event),
+    createTab: async (workspaceId, title) => {
+      const tab = await this.tabCreate(workspaceId, title)
+      this.emit('workspace-changed', { workspaceId })
+      return tab
+    },
+    hasTab: (workspaceId, tabId) => this.ws(workspaceId).manifest.tabs.some((t) => t.id === tabId),
+    writeNotes: (workspaceId, tabId, markdown) =>
+      this.canvasCall(workspaceId, tabId, 'add_sheet', { tab: tabId, markdown }).then(() => {}),
   })
   /** Test controls. */
   private mcpPending = new Map<string, (value: Record<string, unknown>) => void>()
@@ -318,12 +335,12 @@ export class FakeCore implements CoreApi, CoreEventsApi {
 
   async tabCreate(workspaceId: string, title?: string) {
     const ws = this.ws(workspaceId)
-    return clone(this.addTab(ws, title ? validateName(title) : 'Untitled', 'blank'))
+    return clone(this.addTab(ws, title ? validateTabTitle(title) : 'Untitled', 'blank'))
   }
 
   async tabRename(workspaceId: string, tabId: string, raw: string) {
     const ws = this.ws(workspaceId)
-    const title = validateName(raw)
+    const title = validateTabTitle(raw)
     const tab = { ...this.tab(ws, tabId), title }
     ws.manifest = { ...ws.manifest, tabs: ws.manifest.tabs.map((t) => (t.id === tabId ? tab : t)) }
     return clone(tab)
@@ -473,6 +490,19 @@ export class FakeCore implements CoreApi, CoreEventsApi {
 
   async agentCheck(agent: AgentId) {
     return this.agents.check(agent)
+  }
+
+  async videoImport(workspaceId: string, request: VideoRequest) {
+    this.ws(workspaceId)
+    return this.video.import(workspaceId, request)
+  }
+
+  async videoRetry(jobId: string) {
+    return this.video.retry(jobId)
+  }
+
+  async videoCancel(jobId: string) {
+    this.video.cancel(jobId)
   }
 
   async mcpReply(id: string, value: Record<string, unknown>): Promise<void> {

@@ -206,7 +206,37 @@ export interface MenuActionEvent {
   id: string
 }
 
+/** The import dialog's steps (01 §11): steps 1, 2–3, 4–8 and 9 of 06 §1. */
+export type VideoStep = 'meta' | 'transcript' | 'frames' | 'notes'
+
+export interface VideoRequest {
+  url: string
+  writeNotes: boolean
+  keepContext: boolean
+  agent?: AgentId
+}
+
+export interface VideoStarted {
+  jobId: string
+  videoId: string
+}
+
+/**
+ * One step of an import job changed. `step` is null for the job as a whole: `queued`, or the final
+ * `done` whose `detail` is the toast and `notesTabId` the tab to open.
+ */
+export interface VideoProgressEvent {
+  jobId: string
+  workspaceId: string
+  videoId: string
+  step: VideoStep | null
+  status: 'queued' | 'active' | 'done' | 'failed' | 'cancelled'
+  detail: string
+  notesTabId?: string | null
+}
+
 export interface CoreEvents {
+  'video-progress': VideoProgressEvent
   'mcp-call': {
     id: string
     tool: string
