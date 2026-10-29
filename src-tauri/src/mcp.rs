@@ -170,7 +170,7 @@ impl McpState {
         if let Some(error) = value.get("error").and_then(Value::as_str) {
             return Err(AppError::invalid(error));
         }
-        if tool == "add_diagram" {
+        if let Some(item) = preview_item(tool) {
             if let Some(encoded) = value.get("previewData").and_then(Value::as_str) {
                 let bytes = base64::engine::general_purpose::STANDARD.decode(encoded);
                 match bytes {
@@ -182,17 +182,17 @@ impl McpState {
                             value["preview"] = json!(rel);
                         } else {
                             value["previewError"] =
-                                json!("The diagram was saved, but its PNG preview could not be written");
+                                json!(format!("The {item} was saved, but its PNG preview could not be written"));
                         }
                         value.as_object_mut().map(|map| map.remove("previewData"));
                     }
                     _ => {
-                        value["previewError"] = json!("The diagram was saved, but its PNG preview was invalid");
+                        value["previewError"] = json!(format!("The {item} was saved, but its PNG preview was invalid"));
                         value.as_object_mut().map(|map| map.remove("previewData"));
                     }
                 }
             } else if value.get("previewError").and_then(Value::as_str).is_none() {
-                value["previewError"] = json!("The diagram was saved, but its PNG preview is unavailable");
+                value["previewError"] = json!(format!("The {item} was saved, but its PNG preview is unavailable"));
             }
         }
         Ok(value)
@@ -291,6 +291,15 @@ pub fn tools_for(features: &FeatureSet) -> Vec<Tool> {
         .collect()
 }
 
+/// Tools whose reply carries a PNG preview of what they drew, and the word their errors use.
+fn preview_item(tool: &str) -> Option<&'static str> {
+    match tool {
+        "add_diagram" => Some("diagram"),
+        "add_drawing" => Some("drawing"),
+        _ => None,
+    }
+}
+
 fn build_tools() -> Vec<Tool> {
     vec![
         Tool::new(
@@ -324,7 +333,8 @@ fn build_tools() -> Vec<Tool> {
         Tool::new(
             "add_drawing",
             "Draw freehand with the pen: each stroke is a line through [x, y] points (canvas units from the \
-             drawing's top left). Strokes keep their relative positions and are placed together as one undo step.",
+             drawing's top left), smooth unless smooth: false. Closed strokes can be filled. Strokes keep \
+             their relative positions and are placed as one undo step. Returns a preview PNG to check.",
             schema::<AddDrawing>(),
         ),
         Tool::new(
