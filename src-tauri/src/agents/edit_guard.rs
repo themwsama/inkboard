@@ -49,35 +49,28 @@ fn deny() -> Value {
     })
 }
 
-/// Whether `path` (relative paths are taken from `root`) lands inside `root` once `..` and
-/// symlinks are resolved. A file that does not exist yet is judged by its nearest existing folder.
+/// Whether `path` (relative paths are taken from `root`) lands inside `root` once symlinks and `..`
+/// are resolved, and outside its `.claude` folder, whose settings could add hooks to later runs. A
+/// file that does not exist yet is judged by its nearest existing folder.
 pub fn is_inside(root: &Path, path: &Path) -> bool {
     let Ok(root) = root.canonicalize() else {
         return false;
     };
-    resolved(&root.join(path)).is_some_and(|real| real.starts_with(&root))
+    resolved(&root.join(path)).is_some_and(|real| real.starts_with(&root) && !real.starts_with(root.join(".claude")))
 }
 
+/// The real path, resolved by the file system from the nearest existing folder, so a `..` after a
+/// symlink climbs from where the symlink points. A `..` among the parts that do not exist yet is refused.
 fn resolved(path: &Path) -> Option<PathBuf> {
-    let mut lexical = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::ParentDir => {
-                lexical.pop();
-            }
-            Component::CurDir => {}
-            other => lexical.push(other),
-        }
-    }
-    let mut rest = Vec::new();
-    let mut existing = lexical.as_path();
-    loop {
-        if let Ok(real) = existing.canonicalize() {
-            return Some(rest.iter().rev().fold(real, |acc, part| acc.join(part)));
-        }
-        rest.push(existing.file_name()?.to_owned());
-        existing = existing.parent()?;
-    }
+    let parts: Vec<Component> = path.components().collect();
+    let (real, rest) = (0..=parts.len())
+        .rev()
+        .find_map(|at| Some((parts[..at].iter().collect::<PathBuf>().canonicalize().ok()?, &parts[at..])))?;
+    rest.iter().try_fold(real, |acc, part| match part {
+        Component::Normal(name) => Some(acc.join(name)),
+        Component::CurDir => Some(acc),
+        _ => None,
+    })
 }
 
 /// The `--settings` JSON that installs the hook, run by `binary` for `root`.
@@ -87,6 +80,9 @@ pub fn settings(binary: &Path, root: &Path) -> String {
         .map(|word| shell_quoted(word))
         .collect::<Vec<_>>()
         .join(" ");
+    // The guard always exits 0. Any other status means it never ran (the app moved, say), and Claude
+    // goes on after a hook error unless the status is 2, so that case blocks the change.
+    let command = format!("{command} || exit 2");
     json!({ "hooks": { "PreToolUse": [{ "matcher": MATCHER, "hooks": [{ "type": "command", "command": command }] }] } })
         .to_string()
 }
@@ -138,6 +134,30 @@ mod tests {
         std::fs::create_dir_all(&elsewhere).unwrap();
         std::os::unix::fs::symlink(&elsewhere, root.join("link")).unwrap();
         assert!(!is_inside(&root, &root.join("link/x.md")));
+        // `..` climbs from where the symlink points, as the file system resolves it.
+        std::fs::create_dir_all(elsewhere.join("deep")).unwrap();
+        std::os::unix::fs::symlink(elsewhere.join("deep"), root.join("deeplink")).unwrap();
+        assert!(!is_inside(&root, &root.join("deeplink/../x.md")));
+        assert!(!is_inside(&root, &root.join("deeplink/../../Physics-copy/x.md")));
+        assert!(!is_inside(&root, &root.join("new-folder/../../x.md")));
+    }
+
+    #[test]
+    fn claude_settings_in_the_folder_cannot_be_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("Physics");
+        std::fs::create_dir_all(&root).unwrap();
+        assert!(!is_inside(&root, Path::new(".claude/settings.json")));
+        assert!(!is_inside(&root, &root.join("tabs/../.claude/settings.local.json")));
+        assert!(is_inside(&root, Path::new(".claudette/notes.md")));
+    }
+
+    #[test]
+    fn a_guard_that_cannot_run_blocks_the_change() {
+        let settings: Value = serde_json::from_str(&settings(Path::new("/gone/inkboard"), Path::new("/tmp"))).unwrap();
+        let command = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"].as_str().unwrap().to_string();
+        let status = std::process::Command::new("sh").arg("-c").arg(&command).status().unwrap();
+        assert_eq!(status.code(), Some(2));
     }
 
     #[test]
@@ -158,7 +178,7 @@ mod tests {
         assert_eq!(hook["matcher"], MATCHER);
         assert_eq!(
             hook["hooks"][0]["command"],
-            r#"'/Apps/Ink board.app/inkboard' '--agent-edit-guard' '/Users/o'\''neil./N'"#
+            r#"'/Apps/Ink board.app/inkboard' '--agent-edit-guard' '/Users/o'\''neil./N' || exit 2"#
         );
     }
 }
