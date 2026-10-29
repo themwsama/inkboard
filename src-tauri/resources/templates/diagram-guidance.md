@@ -4,8 +4,13 @@ Drawing on the Inkboard canvas
   hierarchy/categories → tree; history/sequence over time → timeline; loops → cycle;
   unconnected cards → grid.
 - For sketches, doodles, underlines, circling or pictures that shapes can't make, use
-  add_drawing: pen strokes through [x, y] points, planned in a box about 400×300 with
-  points every 5–15 units; closed: true joins an outline. Then check it with read_tab.
+  add_drawing. Plan the picture in a box about 400×300 before drawing: big shapes first,
+  then details. Give each stroke points every 10–30 units along its path; strokes are
+  smooth curves through them (smooth: false for sharp corners). Close outlines and fill
+  dark or solid areas (closed: true, fill: solid) instead of hatching them with many
+  lines. Use size l for outlines and s for small details.
+- After drawing, open the returned preview image and fix what looks wrong with
+  update_shape / delete_shape or another add_drawing.
 - Labels: 1–5 words, no sentences. Put detail in a sheet instead (add_sheet).
 - Use color sparingly: black by default, one accent color (red/blue/green/orange) for
   the key node or path.

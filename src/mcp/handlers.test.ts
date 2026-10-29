@@ -66,13 +66,12 @@ describe('tools', () => {
     expect(tail.props.isClosed).toBe(false)
     // The square starts 50 left of and 120 above the tail's first point, wherever the drawing lands.
     expect([tail.x - box.x, tail.y - box.y]).toEqual([50, 120])
-    const stored = b64Vecs.decodePoints(box.props.segments[0].path, 2).map(({ x, y }) => [x, y])
-    expect(stored).toEqual([
-      [0, 0],
-      [100, 0],
-      [100, 100],
-      [0, 100],
-    ])
+    // Resampled densely, so tldraw's smoothing keeps the size instead of pulling the corners in.
+    const stored = b64Vecs.decodePoints(box.props.segments[0].path, 2)
+    expect(stored.length).toBeGreaterThan(100)
+    const bounds = editor.getShapePageBounds(ids[0])!
+    expect(bounds.w).toBeGreaterThan(95)
+    expect(bounds.h).toBeGreaterThan(95)
     editor.undo()
     expect(shapes('draw')).toHaveLength(0)
   })
@@ -82,7 +81,38 @@ describe('tools', () => {
     expect(() => call('add_drawing', { strokes: [{ points: [[0, 'a']] }] })).toThrow('[x, y] points')
     expect(() => call('add_drawing', { strokes: [{ points: [[0, 0]] }], size: 'huge' })).toThrow('Unknown pen size')
     expect(() => call('add_drawing', { strokes: [{ points: [[0, 0]] }], color: 'pink' })).toThrow('Unknown ink color')
+    expect(() => call('add_drawing', { strokes: [{ points: [[0, 0]], fill: 'solid' }] })).toThrow('closed stroke')
+    expect(() => call('add_drawing', { strokes: [{ points: [[0, 0]], size: 'huge' }] })).toThrow('Unknown pen size')
     expect(shapes()).toHaveLength(0)
+  })
+
+  test('add_drawing fills a closed stroke and lets each stroke pick its own ink and width', () => {
+    const { ids } = call('add_drawing', {
+      color: 'red',
+      strokes: [
+        {
+          points: [
+            [0, 0],
+            [80, 0],
+            [80, 30],
+            [0, 30],
+          ],
+          closed: true,
+          fill: 'solid',
+          color: 'black',
+          size: 'xl',
+        },
+        {
+          points: [
+            [0, 50],
+            [80, 50],
+          ],
+        },
+      ],
+    }) as { ids: TLShapeId[] }
+    const [band, line] = ids.map((id) => (editor.getShape(id) as unknown as { props: Record<string, unknown> }).props)
+    expect(band).toMatchObject({ fill: 'solid', color: 'black', size: 'xl', isClosed: true })
+    expect(line).toMatchObject({ fill: 'none', color: 'red', size: 'm' })
   })
 
   test('add_shape rejects an unknown kind, ink or fill without leaving anything behind', () => {

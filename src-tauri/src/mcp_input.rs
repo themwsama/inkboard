@@ -261,6 +261,13 @@ pub(super) struct Stroke {
     pub(super) points: Vec<[f64; 2]>,
     /// Joins the last point back to the first.
     pub(super) closed: Option<bool>,
+    /// true (default): a smooth curve through the points; false: straight lines with sharp corners.
+    pub(super) smooth: Option<bool>,
+    /// This stroke's ink and width, instead of the drawing's.
+    pub(super) color: Option<String>,
+    pub(super) size: Option<String>,
+    /// none, semi or solid; closed strokes only.
+    pub(super) fill: Option<String>,
 }
 impl AddDrawing {
     pub(super) fn check(&self) -> AppResult<()> {
@@ -277,8 +284,17 @@ impl AddDrawing {
         if points.clone().any(|v| !v.is_finite() || v.abs() > MAX_DRAWING_EXTENT) {
             return Err(AppError::invalid(format!("Drawing points must be numbers within ±{MAX_DRAWING_EXTENT}")));
         }
-        if self.size.as_deref().is_some_and(|s| !["s", "m", "l", "xl"].contains(&s)) {
+        let sizes = std::iter::once(&self.size).chain(self.strokes.iter().map(|s| &s.size));
+        if sizes.flatten().any(|s| !["s", "m", "l", "xl"].contains(&s.as_str())) {
             return Err(AppError::invalid("Unknown pen size"));
+        }
+        for stroke in &self.strokes {
+            match stroke.fill.as_deref() {
+                None | Some("none") => {}
+                Some("semi" | "solid") if stroke.closed == Some(true) => {}
+                Some("semi" | "solid") => return Err(AppError::invalid("Only a closed stroke has a fill")),
+                Some(_) => return Err(AppError::invalid("Unknown fill")),
+            }
         }
         Ok(())
     }

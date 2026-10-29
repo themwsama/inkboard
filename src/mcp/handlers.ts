@@ -3,7 +3,8 @@
 import { createShapeId, toRichText, type Editor, type TLShapeId, type TLShapePartial } from 'tldraw'
 import { DEFAULT_GEO_H, DEFAULT_GEO_W } from '../app/constants'
 import { policyFor } from '../canvas/resizePolicy'
-import { addDrawing, addGeo, arrow, fill, freePoint, ink, optional, positive, string } from './draw'
+import { addGeo, arrow, fill, freePoint, ink, optional, positive, string } from './draw'
+import { addDrawing } from './pen'
 import { addSheets, appendSheet } from './sheets'
 
 /** Runs `apply` as one history step: one ⌘Z reverts it, and a throw leaves the canvas untouched. */

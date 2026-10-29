@@ -167,6 +167,7 @@ test('sheet, text, shape, arrow, pen, update, delete and image calls save with o
     ],
   })
   expect(pen.ids).toHaveLength(2)
+  expect(typeof pen.previewData, 'the agent gets a picture of its drawing').toBe('string')
   expect(await app.shapeCount('draw')).toBe(2)
   await page.keyboard.press('Meta+z')
   await expect.poll(() => app.shapeCount('draw')).toBe(0)
