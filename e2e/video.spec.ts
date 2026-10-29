@@ -27,7 +27,6 @@ test('notes from a video open on a new tab with the caption and a toast', async 
     /Extracting keyframes/,
     'Claude Code is writing notes',
   ])
-  await expect(steps.nth(2)).toHaveText('Extracting keyframes (18 min → 36 frames)')
   await expect(dialog(page)).toHaveCount(0, { timeout: 10_000 })
   await expect(page.getByRole('status').filter({ hasText: 'Notes ready · context.md saved for chat' })).toBeVisible()
   await expect(app.tabs()).toHaveCount(tabsBefore + 1)
@@ -96,7 +95,8 @@ test('Cancel stops a running import and closes the dialog', async ({ app, page }
   await openImport(page)
   await dialog(page).getByRole('textbox', { name: 'YouTube link' }).fill('https://youtu.be/slowVideo01')
   await dialog(page).getByTestId('import-start').click()
-  await expect(dialog(page).locator('[data-state="active"]')).toContainText('Extracting keyframes')
+  // slowVideo01 holds at its frames step, so the row's label can be read before the job moves on.
+  await expect(dialog(page).locator('[data-state="active"]')).toHaveText('Extracting keyframes (18 min → 36 frames)')
   await expect(dialog(page).getByTestId('import-start')).toBeDisabled()
   await dialog(page).getByTestId('import-cancel').click()
   await expect(dialog(page)).toHaveCount(0)
