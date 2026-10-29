@@ -172,4 +172,10 @@ export const test = base.extend<AppOptions & { app: App }>({
   },
 })
 
+/** Clipboard access for copy and paste flows. WebKit grants reading only; writing needs no grant there. */
+export const clipboardAccess = {
+  permissions: async ({ browserName }: { browserName: string }, use: (permissions: string[]) => Promise<void>) =>
+    use(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']),
+}
+
 export { expect }
