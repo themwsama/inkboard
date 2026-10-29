@@ -322,6 +322,12 @@ fn build_tools() -> Vec<Tool> {
         Tool::new("add_shape", "Add an ellipse, rectangle, diamond, or triangle.", schema::<AddShape>()),
         Tool::new("add_arrow", "Add an arrow bound to two existing shapes.", schema::<AddArrow>()),
         Tool::new(
+            "add_drawing",
+            "Draw freehand with the pen: each stroke is a line through [x, y] points (canvas units from the \
+             drawing's top left). Strokes keep their relative positions and are placed together as one undo step.",
+            schema::<AddDrawing>(),
+        ),
+        Tool::new(
             "add_diagram",
             format!("Lay out and draw a whole diagram as one undo step.\n{GUIDE}"),
             schema::<AddDiagram>(),

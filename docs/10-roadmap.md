@@ -73,7 +73,7 @@ Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` wi
 **Status: built.** Integration test 2 is `src-tauri/tests/mcp_end_to_end.rs`; the UI handlers are tested in `src/mcp/handlers.test.ts` and the acceptance flow in `e2e/mcp.spec.ts`.
 
 1. rmcp server, auth middleware, config files for both agents, relay to the UI.
-2. Tools: `list_tabs`, `read_tab`, `create_tab`, `add_sheet`, `append_to_sheet`, `add_text`, `add_shape`, `add_arrow`, `update_shape` (resize rules for every item type), `delete_shape`, `place_image` (generated images inside the inkboard, referenced in place), `search`. Missing files reported in `read_tab` and `list_tabs`. Tool registration per feature flag.
+2. Tools: `list_tabs`, `read_tab`, `create_tab`, `add_sheet`, `append_to_sheet`, `add_text`, `add_shape`, `add_arrow`, `add_drawing` (pen strokes), `update_shape` (resize rules for every item type), `delete_shape`, `place_image` (generated images inside the inkboard, referenced in place), `search`. Missing files reported in `read_tab` and `list_tabs`. Tool registration per feature flag.
 3. `add_diagram` with elkjs layouts, placement, preview PNG.
 4. Diagram guidance in the server instructions, tool descriptions, and `AGENTS.md`.
 

@@ -98,7 +98,10 @@ test('a preview failure reports the saved diagram without inviting a duplicate',
   await expect.poll(() => app.shapeCount('geo')).toBe(0)
 })
 
-test('sheet, text, shape, arrow, update, delete and image calls save with one undo each', async ({ app, page }) => {
+test('sheet, text, shape, arrow, pen, update, delete and image calls save with one undo each', async ({
+  app,
+  page,
+}) => {
   await app.open()
   const workspaceId = await app.fake((fake) => fake.workspaceByName('Welcome')!.manifest.id)
   const tabId = (await app.activeTab().getAttribute('data-tab-id'))!
@@ -144,6 +147,29 @@ test('sheet, text, shape, arrow, update, delete and image calls save with one un
   ).toBe(2)
   await page.keyboard.press('Meta+z')
   await expect.poll(() => app.shapeCount('arrow')).toBe(0)
+
+  const pen = await call('add_drawing', {
+    color: 'green',
+    strokes: [
+      {
+        points: [
+          [0, 0],
+          [40, 30],
+          [80, 0],
+        ],
+      },
+      {
+        points: [
+          [0, 60],
+          [80, 60],
+        ],
+      },
+    ],
+  })
+  expect(pen.ids).toHaveLength(2)
+  expect(await app.shapeCount('draw')).toBe(2)
+  await page.keyboard.press('Meta+z')
+  await expect.poll(() => app.shapeCount('draw')).toBe(0)
 
   const updated = await call('update_shape', { id: first.id, label: 'Changed', w: 10 })
   expect(updated.w as number).toBeGreaterThanOrEqual(24)

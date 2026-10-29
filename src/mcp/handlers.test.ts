@@ -1,6 +1,6 @@
 // Every canvas tool against a headless editor (09 §1 `mcpBridge/handlers`): shapes, bindings, and one
 // history mark per call. update_shape sizes follow each item type's resize policy.
-import { createShapeId, type Editor, type TLShapeId } from 'tldraw'
+import { b64Vecs, createShapeId, type Editor, type TLShapeId } from 'tldraw'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { DEFAULT_GEO_H, DEFAULT_GEO_W, MIN_GEO, MIN_SHEET_W, PAGE_W } from '../app/constants'
 import { registerChainSideEffects } from '../shapes/sheet/chain'
@@ -32,6 +32,56 @@ describe('tools', () => {
     const shape = editor.getShape(id as TLShapeId) as { props: Record<string, unknown> } | undefined
     expect(shape?.props).toMatchObject({ geo: 'diamond', color: 'red', fill: 'semi', w: DEFAULT_GEO_W })
     editor.undo()
+    expect(shapes()).toHaveLength(0)
+  })
+
+  test('add_drawing makes one pen stroke per line, keeps their layout, and one undo removes them', () => {
+    const square: [number, number][] = [
+      [10, 10],
+      [110, 10],
+      [110, 110],
+      [10, 110],
+    ]
+    const { ids } = call('add_drawing', {
+      tab: 't',
+      color: 'blue',
+      size: 'l',
+      strokes: [
+        { points: square, closed: true },
+        {
+          points: [
+            [60, 130],
+            [60, 200],
+          ],
+        },
+      ],
+    }) as { ids: TLShapeId[] }
+    expect(shapes('draw')).toHaveLength(2)
+    const [box, tail] = ids.map((id) => editor.getShape(id)!) as unknown as {
+      x: number
+      y: number
+      props: { color: string; size: string; isClosed: boolean; isPen: boolean; segments: { path: string }[] }
+    }[]
+    expect(box.props).toMatchObject({ color: 'blue', size: 'l', isClosed: true, isPen: false })
+    expect(tail.props.isClosed).toBe(false)
+    // The square starts 50 left of and 120 above the tail's first point, wherever the drawing lands.
+    expect([tail.x - box.x, tail.y - box.y]).toEqual([50, 120])
+    const stored = b64Vecs.decodePoints(box.props.segments[0].path, 2).map(({ x, y }) => [x, y])
+    expect(stored).toEqual([
+      [0, 0],
+      [100, 0],
+      [100, 100],
+      [0, 100],
+    ])
+    editor.undo()
+    expect(shapes('draw')).toHaveLength(0)
+  })
+
+  test('add_drawing rejects missing points, a bad point, size or ink, leaving nothing behind', () => {
+    expect(() => call('add_drawing', { strokes: [] })).toThrow('strokes are required')
+    expect(() => call('add_drawing', { strokes: [{ points: [[0, 'a']] }] })).toThrow('[x, y] points')
+    expect(() => call('add_drawing', { strokes: [{ points: [[0, 0]] }], size: 'huge' })).toThrow('Unknown pen size')
+    expect(() => call('add_drawing', { strokes: [{ points: [[0, 0]] }], color: 'pink' })).toThrow('Unknown ink color')
     expect(shapes()).toHaveLength(0)
   })
 

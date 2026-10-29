@@ -1,6 +1,7 @@
 // Shapes, arrows, images and ELK diagrams created by MCP calls.
 import {
   AssetRecordType,
+  b64Vecs,
   createBindingId,
   createShapeId,
   toRichText,
@@ -21,6 +22,7 @@ import { layoutDiagram, type DiagramEdge, type DiagramInput, type DiagramNode } 
 
 const INKS = new Set(['black', 'red', 'blue', 'green', 'orange'])
 const FILLS = new Set(['none', 'semi', 'solid'])
+const PEN_SIZES = new Set(['s', 'm', 'l', 'xl'])
 
 export function string(args: Record<string, unknown>, key: string): string {
   const value = args[key]
@@ -266,4 +268,60 @@ export async function renderDiagramPreview(editor: Editor, all: TLShapeId[]): Pr
   let binary = ''
   for (const byte of bytes) binary += String.fromCharCode(byte)
   return btoa(binary)
+}
+
+interface Stroke {
+  points: [number, number][]
+  closed: boolean
+}
+
+function strokes(args: Record<string, unknown>): Stroke[] {
+  const list = args.strokes
+  if (!Array.isArray(list) || list.length === 0) throw new Error('strokes are required')
+  return list.map((stroke) => {
+    const points = (stroke as { points?: unknown })?.points
+    const valid =
+      Array.isArray(points) &&
+      points.length > 0 &&
+      points.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === 'number' && isFinite(v)))
+    if (!valid) throw new Error('Each stroke needs [x, y] points')
+    return { points: points as [number, number][], closed: (stroke as { closed?: unknown }).closed === true }
+  })
+}
+
+/**
+ * `add_drawing`: one pen (`draw`) shape per stroke, as the pen tool makes. The strokes keep their
+ * positions relative to each other; their shared top left lands where `near` places the drawing.
+ */
+export function addDrawing(editor: Editor, args: Record<string, unknown>): TLShapeId[] {
+  const lines = strokes(args)
+  const size = optional(args, 'size') ?? 'm'
+  if (!PEN_SIZES.has(size)) throw new Error('Unknown pen size')
+  const color = ink(args)
+  const all = lines.flatMap((s) => s.points)
+  const minX = Math.min(...all.map(([x]) => x))
+  const minY = Math.min(...all.map(([, y]) => y))
+  const w = Math.max(...all.map(([x]) => x)) - minX
+  const h = Math.max(...all.map(([, y]) => y)) - minY
+  const at = freePoint(editor, optional(args, 'near'), Math.max(w, 1), Math.max(h, 1))
+  return lines.map((stroke) => {
+    const id = createShapeId()
+    const start = stroke.points[0]
+    const local = stroke.points.map(([x, y]) => ({ x: x - start[0], y: y - start[1] }))
+    editor.createShape({
+      id,
+      type: 'draw',
+      x: at.x + start[0] - minX,
+      y: at.y + start[1] - minY,
+      props: {
+        color: color as 'black',
+        size: size as 'm',
+        segments: [{ type: 'free', path: b64Vecs.encodePoints(local, 2), dim: 2 }],
+        isComplete: true,
+        isClosed: stroke.closed,
+        isPen: false,
+      },
+    })
+    return id
+  })
 }
