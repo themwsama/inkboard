@@ -115,6 +115,47 @@ describe('tools', () => {
     expect(line).toMatchObject({ fill: 'none', color: 'red', size: 'm' })
   })
 
+  test('add_drawing continues at a returned x, y however the view moved since', () => {
+    const first = call('add_drawing', {
+      strokes: [
+        {
+          points: [
+            [10, 20],
+            [50, 20],
+          ],
+        },
+      ],
+    }) as {
+      ids: TLShapeId[]
+      x: number
+      y: number
+    }
+    const start = editor.getShapePageBounds(first.ids[0])!
+    expect(start.x).toBeCloseTo(first.x + 10, 0)
+    editor.setCamera({ x: -5000, y: -3000, z: 1 })
+    const second = call('add_drawing', {
+      x: first.x,
+      y: first.y,
+      strokes: [
+        {
+          points: [
+            [10, 60],
+            [50, 60],
+          ],
+        },
+      ],
+    }) as {
+      ids: TLShapeId[]
+      x: number
+      y: number
+    }
+    expect(second).toMatchObject({ x: first.x, y: first.y })
+    const next = editor.getShapePageBounds(second.ids[0])!
+    expect(next.x).toBeCloseTo(start.x, 0)
+    expect(next.y - start.y).toBeCloseTo(40, 0)
+    expect(() => call('add_drawing', { x: 5, strokes: [{ points: [[0, 0]] }] })).toThrow('both x and y')
+  })
+
   test('add_shape rejects an unknown kind, ink or fill without leaving anything behind', () => {
     expect(() => call('add_shape', { kind: 'star' })).toThrow('Unknown shape kind')
     expect(() => call('add_shape', { kind: 'ellipse', color: 'pink' })).toThrow('Unknown ink color')
