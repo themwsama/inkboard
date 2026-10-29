@@ -94,6 +94,28 @@ describe('chat store', () => {
     expect(useChat.getState().conversations[key].pending?.text).toBe('early')
   })
 
+  test('a new chat clears the conversation to one note, and keeps it while a reply runs', async () => {
+    await useChat.getState().open(ws().id, 'claude')
+    await useChat.getState().send(ws().id, 'claude', 'What is here?', context())
+    await vi.runAllTimersAsync()
+    await useChat.getState().newChat(ws().id, 'claude')
+    expect(conversation().entries).toEqual([
+      {
+        kind: 'system',
+        id: expect.any(String),
+        text: 'New chat with Claude Code. The earlier conversation is kept in the inkboard folder.',
+      },
+    ])
+    expect(await fake.agentHistory(ws().id, 'claude')).toEqual([])
+
+    void useChat.getState().send(ws().id, 'claude', 'FAKE_SLOW', context())
+    await vi.advanceTimersByTimeAsync(fake.agents.stepMs)
+    await useChat.getState().newChat(ws().id, 'claude')
+    expect(conversation().entries.some((e) => e.kind === 'message' && e.message.text === 'FAKE_SLOW')).toBe(true)
+    useChat.getState().stop(ws().id, 'claude')
+    await vi.runAllTimersAsync()
+  })
+
   test('notes are added as system lines', () => {
     useChat.getState().note('w', 'codex', 'Switched to Codex. Same inkboard, separate conversation.')
     expect(useChat.getState().conversations[conversationKey('w', 'codex')].entries).toEqual([

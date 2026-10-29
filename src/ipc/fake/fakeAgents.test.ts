@@ -53,6 +53,19 @@ describe('fake agents', () => {
     expect(core.agents.running).toBe(0)
   })
 
+  test('a new chat sets the conversation aside, and waits for a running reply', async () => {
+    const { core, ws, context } = setup()
+    await core.agentSend(ws.id, 'claude', 'hi', context)
+    await vi.runAllTimersAsync()
+    const { runId } = await core.agentSend(ws.id, 'claude', 'FAKE_SLOW', context)
+    await expect(core.agentNewChat(ws.id, 'claude')).rejects.toMatchObject({ code: 'conflict' })
+    await core.agentStop(runId)
+    await core.agentNewChat(ws.id, 'claude')
+    expect(await core.agentHistory(ws.id, 'claude')).toEqual([])
+    expect(core.agents.archived).toHaveLength(1)
+    expect(core.agents.archived[0].map((m) => m.text)).toContain('hi')
+  })
+
   test('a logged-out agent ends with the login command', async () => {
     const { core, ws, deltas, context } = setup()
     const { runId } = await core.agentSend(ws.id, 'codex', 'FAKE_AUTH', context)

@@ -81,6 +81,30 @@ pub fn append(folder: &Path, agent: AgentId, messages: &[ChatMessage]) -> AppRes
     file.write_all(lines.as_bytes()).map_err(|e| AppError::io("save the chat", &e))
 }
 
+/// New chat (01 §10): the conversation file moves aside to `chat/<agent>-<stamp>.jsonl`, kept on
+/// disk, and the stored session is dropped, so the next message starts a fresh session. `stamp` is
+/// an ISO time; only its digits name the file.
+pub fn start_new(folder: &Path, agent: AgentId, stamp: &str) -> AppResult<()> {
+    let current = chat_file(folder, agent);
+    if current.is_file() {
+        let digits: String = stamp.chars().filter(char::is_ascii_digit).take(14).collect();
+        let archived = (0..)
+            .map(|n| match n {
+                0 => format!("{}-{digits}.jsonl", agent.key()),
+                n => format!("{}-{digits}-{n}.jsonl", agent.key()),
+            })
+            .map(|name| current.with_file_name(name))
+            .find(|path| !path.exists())
+            .expect("an unused archive name");
+        std::fs::rename(&current, &archived).map_err(|e| AppError::io("start a new chat", &e))?;
+    }
+    let mut sessions = read_sessions(folder);
+    if sessions.remove(agent.key()).is_some() {
+        atomic::write_json(&folder.join(SESSIONS_FILE), &sessions)?;
+    }
+    Ok(())
+}
+
 fn read_sessions(folder: &Path) -> BTreeMap<String, String> {
     std::fs::read(folder.join(SESSIONS_FILE))
         .ok()
@@ -171,6 +195,29 @@ mod tests {
         assert_eq!(session(dir.path(), AgentId::Claude).as_deref(), Some("00000000-0000-4000-8000-000000000001"));
         assert_eq!(session(dir.path(), AgentId::Codex).as_deref(), Some("thread_2"));
         assert!(save_session(dir.path(), AgentId::Codex, "--help me").is_err());
+    }
+
+    #[test]
+    fn a_new_chat_archives_the_history_and_forgets_only_that_session() {
+        let dir = tempfile::tempdir().unwrap();
+        start_new(dir.path(), AgentId::Claude, "2026-10-29T04:03:44Z").unwrap();
+        append(dir.path(), AgentId::Claude, &[message(1, Role::User)]).unwrap();
+        append(dir.path(), AgentId::Codex, &[message(2, Role::User)]).unwrap();
+        save_session(dir.path(), AgentId::Claude, "s-claude").unwrap();
+        save_session(dir.path(), AgentId::Codex, "s-codex").unwrap();
+
+        start_new(dir.path(), AgentId::Claude, "2026-10-29T04:03:44.120Z").unwrap();
+        assert!(load(dir.path(), AgentId::Claude).unwrap().is_empty());
+        assert_eq!(session(dir.path(), AgentId::Claude), None);
+        assert_eq!(load(dir.path(), AgentId::Codex).unwrap().len(), 1, "the other agent keeps its chat");
+        assert_eq!(session(dir.path(), AgentId::Codex).as_deref(), Some("s-codex"));
+        let chat = dir.path().join(".inkboard/chat");
+        let kept = std::fs::read_to_string(chat.join("claude-20261029040344.jsonl")).unwrap();
+        assert!(kept.contains("\"m_1\""));
+
+        append(dir.path(), AgentId::Claude, &[message(3, Role::User)]).unwrap();
+        start_new(dir.path(), AgentId::Claude, "2026-10-29T04:03:44Z").unwrap();
+        assert!(chat.join("claude-20261029040344-1.jsonl").is_file(), "a second archive in the same second");
     }
 
     #[test]

@@ -37,6 +37,8 @@ let nextRun = 1
 let nextMessage = 1
 const messageId = () => `m_fake${nextMessage++}`
 
+const busy = (): AppError => ({ code: 'conflict', message: 'Wait for the current reply to finish, or stop it.' })
+
 export class FakeAgents {
   /** Test controls: what `agent_check` reports, and whether a send can start. */
   status: Record<AgentId, AgentStatus> = {
@@ -46,6 +48,8 @@ export class FakeAgents {
   /** Every message that started a run, for assertions. */
   readonly sent: { workspaceId: string; agent: AgentId; text: string; context: ChatContext }[] = []
   stepMs = STEP_MS
+  /** Conversations a New chat set aside, oldest first. */
+  readonly archived: ChatMessage[][] = []
   private history = new Map<string, ChatMessage[]>()
   private runs = new Map<string, Run>()
 
@@ -71,15 +75,23 @@ export class FakeAgents {
     return structuredClone(this.history.get(`${workspaceId}/${agent}`) ?? []).slice(-HISTORY_LIMIT)
   }
 
+  /** As the core: the old conversation is kept aside, here in `archived`. */
+  async newChat(workspaceId: string, agent: AgentId): Promise<void> {
+    this.gate()
+    this.host.workspace(workspaceId)
+    if ([...this.runs.values()].some((r) => r.workspaceId === workspaceId)) throw busy()
+    const key = `${workspaceId}/${agent}`
+    this.archived.push(this.history.get(key) ?? [])
+    this.history.delete(key)
+  }
+
   async send(workspaceId: string, agent: AgentId, raw: string, context: ChatContext): Promise<{ runId: string }> {
     this.gate()
     const text = raw.trim()
     if (!text) throw invalid('Type a message first')
     if (text.length > MAX_MESSAGE_CHARS) throw invalid('That message is too long')
     const ws = this.host.workspace(workspaceId)
-    if ([...this.runs.values()].some((r) => r.workspaceId === workspaceId)) {
-      throw { code: 'conflict', message: 'Wait for the current reply to finish, or stop it.' } satisfies AppError
-    }
+    if ([...this.runs.values()].some((r) => r.workspaceId === workspaceId)) throw busy()
     if (!this.status[agent].installed) throw { code: 'agent_missing', message: AGENT_MISSING[agent] } satisfies AppError
     const runId = `r_fake${nextRun++}`
     const user: ChatMessage = {

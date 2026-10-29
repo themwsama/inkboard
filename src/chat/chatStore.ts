@@ -15,7 +15,7 @@ import {
   type ChatEntry,
   type Conversation,
 } from './chatModel'
-import { AGENT_LOGIN, AGENT_MISSING } from './copy'
+import { AGENT_LOGIN, AGENT_MISSING, newChatLine } from './copy'
 
 /** Events that arrive before `agent_send` returned its run id are held, up to this many. */
 const EARLY_EVENT_LIMIT = 500
@@ -29,6 +29,8 @@ interface ChatState {
   open(workspaceId: string, agent: AgentId): Promise<void>
   send(workspaceId: string, agent: AgentId, text: string, context: ChatContext): Promise<void>
   stop(workspaceId: string, agent: AgentId): void
+  /** Starts the conversation over: the agent no longer remembers the earlier messages. */
+  newChat(workspaceId: string, agent: AgentId): Promise<void>
   apply(delta: ChatDeltaEvent): void
   note(workspaceId: string, agent: AgentId, text: string): void
 }
@@ -114,6 +116,18 @@ export const useChat = create<ChatState>((set, get) => {
       if (!pending) return
       if (pending.runId) core.agentStop(pending.runId).catch((e) => logError('stop agent', e))
       else stopAsked.add(key)
+    },
+
+    async newChat(workspaceId, agent) {
+      const key = conversationKey(workspaceId, agent)
+      if (get().conversations[key]?.pending) return
+      try {
+        await core.agentNewChat(workspaceId, agent)
+        update(key, () => withEntry({ ...EMPTY_CONVERSATION, loaded: true }, systemEntry(newChatLine(agent))))
+      } catch (e) {
+        logError('start a new chat', e)
+        notice(key, errorMessage(e))
+      }
     },
 
     apply(delta) {
