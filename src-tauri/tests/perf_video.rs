@@ -98,7 +98,8 @@ fn a_finished_import_leaves_no_heap_and_no_process() {
     import(&core, &workspace, "noCaption01");
     let after = dhat::HeapStats::get();
     let retained = after.curr_bytes.saturating_sub(before.curr_bytes);
-    println!("video import: peak {} KB, retained {} KB", after.max_bytes / 1024, retained / 1024);
+    let blocks = after.total_blocks - before.total_blocks;
+    println!("video import: peak {} KB, retained {} KB, {blocks} allocations", after.max_bytes / 1024, retained / 1024);
     dhat::assert!(retained <= RETAINED_LIMIT, "retained heap {retained} B over {RETAINED_LIMIT} B");
     dhat::assert_eq!(child_count(), 0);
     let dir = root.join("Perf/videos/noCaption01");

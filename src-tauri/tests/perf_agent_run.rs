@@ -22,7 +22,8 @@ const RUNS: usize = 5;
 const PEAK_LIMIT: usize = 4 * 1024 * KB;
 /// After the runs only bookkeeping may stay (logging, thread-local buffers).
 const RETAINED_LIMIT: usize = 256 * KB;
-const RUN_DEADLINE: Duration = Duration::from_secs(10);
+/// A hang detector, not a budget: a loaded CI runner can take several seconds for one fake run.
+const RUN_DEADLINE: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 struct EndCounter(AtomicUsize);

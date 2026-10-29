@@ -2,3 +2,13 @@
 # it run into the fast tier's 8 min hard cap.
 [profile.default]
 slow-timeout = { period = "30s", terminate-after = 4 }
+
+# Tests that spawn process trees, mount a disk image, or profile the heap run one at a time. On a
+# 3-core macOS runner, overlapping them stalled each other for ~45 s (hdiutil and the dhat profiler
+# against the fake agent and sidecar runs) and pushed timed steps past their deadlines.
+[test-groups]
+system = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = 'binary(=file_links) | binary(=fake_agents) | binary(=video_import) | binary(/^perf_/)'
+test-group = 'system'
