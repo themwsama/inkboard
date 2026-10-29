@@ -74,7 +74,7 @@ SOAK=1 pnpm exec playwright test --project=webkit                # E2E in WebKit
       is the `com.apple.WebKit.WebContent` that appeared after launch). The same bounds hold.
 - [x] Idle, 60 s after launch on Welcome with chat closed: core `phys_footprint` ≤ 60 MB, WebContent
       ≤ 250 MB, no sidecar running.
-- [ ] Visual regression baselines are approved for this design (`pnpm test:visual --update-snapshots`
+- [x] Visual regression baselines are approved for this design (`pnpm test:visual --update-snapshots`
       after checking the diffs by eye).
 
 ## Full manual checklist
