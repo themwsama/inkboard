@@ -21,6 +21,8 @@ const visualProjects = process.env.VISUAL
  */
 export default defineConfig({
   testDir: '.',
+  // Agent worktrees under .claude/ hold a second copy of the specs and of @playwright/test.
+  testIgnore: ['**/node_modules/**', '**/.claude/**'],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
