@@ -493,6 +493,10 @@ export class FakeCore implements CoreApi, CoreEventsApi {
     return this.agents.load(workspaceId, agent)
   }
 
+  async agentNewChat(workspaceId: string, agent: AgentId) {
+    return this.agents.newChat(workspaceId, agent)
+  }
+
   async agentCheck(agent: AgentId) {
     return this.agents.check(agent)
   }

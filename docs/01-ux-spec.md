@@ -230,7 +230,8 @@ Single-key tool shortcuts are **disabled while typing**.
 
 Present only when the `chat` feature is on ([09 §4](09-testing.md)).
 
-- **Header:** "Chat", the agent picker (`Claude Code` / `Codex`), and a hide control.
+- **Header:** "Chat", the agent picker (`Claude Code` / `Codex`), **New chat** (＋), and a hide control.
+- **New chat** starts the conversation over for the current agent: the panel clears to the note "New chat with Claude Code. The earlier conversation is kept in the inkboard folder." and the next message starts a fresh agent session. It is disabled while a reply streams.
 - **Messages:**
   - The user's messages and the agent's messages are visually distinct *(placeholder: user right-aligned, agent left-aligned)*.
   - Agent messages carry the label `Claude Code · in <Inkboard name>`.

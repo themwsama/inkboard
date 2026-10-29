@@ -266,6 +266,19 @@ impl Core {
         history::load(&folder, agent)
     }
 
+    /// New chat (01 §10): refused while a reply runs in this inkboard, so the run cannot save its
+    /// session into the conversation just left.
+    pub fn agent_new_chat(&self, workspace_id: &str, agent: &str) -> AppResult<()> {
+        self.features.require(Feature::Chat)?;
+        let agent = AgentId::parse(agent)?;
+        let (folder, _) = self.folder_of(workspace_id)?;
+        let runs = self.agents.runs.lock().map_err(|_| state_error())?;
+        if runs.values().any(|r| r.workspace_id == workspace_id) {
+            return Err(AppError::conflict("Wait for the current reply to finish, or stop it."));
+        }
+        history::start_new(&folder, agent, &now())
+    }
+
     pub fn agent_stop(&self, run_id: &str) -> AppResult<()> {
         self.features.require(Feature::Chat)?;
         if let Some(run) = self.agents.runs.lock().map_err(|_| state_error())?.get_mut(run_id) {

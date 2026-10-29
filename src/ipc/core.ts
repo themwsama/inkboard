@@ -61,6 +61,8 @@ export interface CoreApi {
   agentSend(workspaceId: string, agent: AgentId, text: string, context: ChatContext): Promise<{ runId: string }>
   agentStop(runId: string): Promise<void>
   agentHistory(workspaceId: string, agent: AgentId): Promise<ChatMessage[]>
+  /** Keeps the conversation file aside and forgets the session; refused while a reply runs. */
+  agentNewChat(workspaceId: string, agent: AgentId): Promise<void>
   agentCheck(agent: AgentId): Promise<AgentStatus>
   /** Opens Terminal on the CLI's own login (`claude auth login`, `codex login`). */
   agentLogin(agent: AgentId): Promise<void>

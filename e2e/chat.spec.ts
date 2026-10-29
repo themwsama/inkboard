@@ -135,3 +135,19 @@ test('switching inkboard adds a note and keeps each inkboard’s conversation', 
   await page.getByTestId('switcher-item').filter({ hasText: 'Welcome' }).click()
   await expect(replies(page)).toHaveCount(1)
 })
+
+test('New chat starts over and is off while a reply streams', async ({ app, page }) => {
+  const newChat = panel(page).getByRole('button', { name: 'New chat' })
+  await ask(page, 'hello')
+  await expect(replies(page)).toHaveCount(1)
+  await ask(page, 'FAKE_SLOW explain everything')
+  await expect(newChat).toBeDisabled()
+  await panel(page).getByRole('button', { name: 'Stop' }).click()
+  await expect(newChat).toBeEnabled()
+  await newChat.click()
+  await expect(panel(page).locator('.ib-sysline')).toHaveText(
+    'New chat with Claude Code. The earlier conversation is kept in the inkboard folder.',
+  )
+  await expect(replies(page)).toHaveCount(0)
+  expect(await app.fake((f) => f.agents.archived.length)).toBe(1)
+})

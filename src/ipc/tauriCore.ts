@@ -49,6 +49,7 @@ export const tauriCore: CoreApi = {
   agentSend: (workspaceId, agent, text, context) => invoke('agent_send', { workspaceId, agent, text, context }),
   agentStop: (runId) => invoke('agent_stop', { runId }),
   agentHistory: (workspaceId, agent) => invoke('agent_history', { workspaceId, agent }),
+  agentNewChat: (workspaceId, agent) => invoke('agent_new_chat', { workspaceId, agent }),
   agentCheck: (agent) => invoke('agent_check', { agent }),
   agentLogin: (agent) => invoke('agent_login', { agent }),
   mcpReply: (id, value) => invoke('mcp_reply', { id, value }),

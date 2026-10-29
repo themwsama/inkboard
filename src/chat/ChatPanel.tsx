@@ -106,6 +106,13 @@ export function ChatPanel() {
       <header className="ib-chat-head" {...(open ? { 'data-tour': 'chat' } : {})}>
         <span className="ib-chat-title">Chat</span>
         <AgentPicker value={agent} disabled={!!pending} onChange={switchAgent} />
+        <IconButton
+          icon="plus"
+          label="New chat"
+          size={16}
+          disabled={!!pending || !workspaceId}
+          onClick={() => workspaceId && void useChat.getState().newChat(workspaceId, agent)}
+        />
         <IconButton icon="close" label="Hide chat (⌘J)" size={16} onClick={() => useUi.getState().setChatOpen(false)} />
       </header>
       <div className="ib-chat-body" ref={body} aria-live="polite">

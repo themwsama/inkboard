@@ -36,6 +36,9 @@ export const agentSwitchedLine = (agent: AgentId) =>
 
 export const inkboardSwitchedLine = (name: string) => `Switched to ${name}. I only see this inkboard's files.`
 
+export const newChatLine = (agent: AgentId) =>
+  `New chat with ${AGENT_LABEL[agent]}. The earlier conversation is kept in the inkboard folder.`
+
 export const thinkingLine = (agent: AgentId) => `${AGENT_LABEL[agent]} is thinking…`
 
 export const whoLine = (agent: AgentId, inkboard: string) => `${AGENT_LABEL[agent]} · in ${inkboard}`

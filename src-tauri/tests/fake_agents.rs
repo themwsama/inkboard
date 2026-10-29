@@ -449,3 +449,22 @@ fn a_new_inkboard_chats_with_the_default_agent() {
     let id = fx.core.workspace_create("Chemistry").unwrap().id;
     assert_eq!(fx.core.workspace_open(&id).unwrap().agent, "codex");
 }
+
+#[test]
+fn a_new_chat_starts_a_fresh_session_and_is_refused_mid_reply() {
+    let f = Fixture::new(FeatureSet::all_on());
+    let first = f.send("claude", "hi");
+    assert_eq!(f.end(&first)["kind"], "done");
+    let slow = f.send("claude", "FAKE_SLOW");
+    f.agent_pid();
+    assert_eq!(f.core.agent_new_chat(&f.ws, "claude").unwrap_err().code, "conflict");
+    f.core.agent_stop(&slow).unwrap();
+    f.end(&slow);
+
+    f.core.agent_new_chat(&f.ws, "claude").unwrap();
+    assert!(f.core.agent_history(&f.ws, "claude").unwrap().is_empty());
+    let fresh = f.send("claude", "Hello again");
+    assert_eq!(f.end(&fresh)["kind"], "done");
+    assert!(!f.file(".inkboard/fake-argv.txt").contains("--resume"), "the new chat resumed the old session");
+    assert_eq!(f.core.agent_history(&f.ws, "claude").unwrap().len(), 2);
+}

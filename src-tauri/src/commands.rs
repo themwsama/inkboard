@@ -308,6 +308,11 @@ pub fn agent_stop(core: State<'_, Arc<Core>>, run_id: String) -> AppResult<()> {
 }
 
 #[tauri::command(async)]
+pub fn agent_new_chat(core: State<'_, Arc<Core>>, workspace_id: String, agent: String) -> AppResult<()> {
+    core.agent_new_chat(&workspace_id, &agent)
+}
+
+#[tauri::command(async)]
 pub fn agent_history(core: State<'_, Arc<Core>>, workspace_id: String, agent: String) -> AppResult<Vec<ChatMessage>> {
     core.agent_history(&workspace_id, &agent)
 }
