@@ -144,8 +144,9 @@ impl Core {
     pub fn export_write(&self, path: &Path, bytes: &[u8]) -> AppResult<()> {
         self.features.require(Feature::Export)?;
         let ext = path.extension().and_then(|e| e.to_str()).map(str::to_lowercase);
-        if !matches!(ext.as_deref(), Some("png") | Some("pdf")) || !path.is_absolute() {
-            return Err(AppError::invalid("Exports are saved as .png or .pdf"));
+        // Board exports are PNG or PDF; Export as Word writes a sheet chain as .docx (07 §7).
+        if !matches!(ext.as_deref(), Some("png" | "pdf" | "docx")) || !path.is_absolute() {
+            return Err(AppError::invalid("Exports are saved as .png, .pdf or .docx"));
         }
         atomic::write_atomic(path, bytes).map(|_| ())
     }

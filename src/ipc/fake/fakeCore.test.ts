@@ -62,6 +62,16 @@ describe('FakeCore', () => {
     expect(on.exports).toHaveLength(1)
   })
 
+  test('export writes .png, .pdf and .docx to an absolute path, as the core does', async () => {
+    const core = new FakeCore({ features: DEFAULT_FEATURES })
+    for (const path of ['/a.png', '/b.PDF', '/Notes/Lecture notes.docx'])
+      await core.exportWrite(path, new Uint8Array([1]))
+    expect(core.exports.map((e) => e.path)).toEqual(['/a.png', '/b.PDF', '/Notes/Lecture notes.docx'])
+    for (const path of ['/notes.txt', 'relative.docx']) {
+      await expect(core.exportWrite(path, new Uint8Array([1]))).rejects.toMatchObject({ code: 'invalid_input' })
+    }
+  })
+
   test('a corrupt tab fails to load and its backup restores it', async () => {
     const core = new FakeCore()
     const ws = core.workspaceByName('Welcome')!

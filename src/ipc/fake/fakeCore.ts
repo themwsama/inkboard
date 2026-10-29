@@ -422,6 +422,9 @@ export class FakeCore implements CoreApi, CoreEventsApi {
 
   async exportWrite(path: string, bytes: Uint8Array) {
     if (!this.features.export) throw { code: 'feature_disabled', message: 'Export is turned off' } satisfies AppError
+    // The same check as the core's export_write.
+    if (!/\.(png|pdf|docx)$/i.test(path) || !path.startsWith('/'))
+      throw invalid('Exports are saved as .png, .pdf or .docx')
     this.exports.push({ path, size: bytes.byteLength, head: Array.from(bytes.slice(0, 8)) })
     this.lastExport = bytes.slice()
   }
