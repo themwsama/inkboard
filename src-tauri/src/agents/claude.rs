@@ -1,7 +1,7 @@
 //! The Claude Code driver (05 §2): `claude -p` with `stream-json` output, checked in spike A1.
 use serde_json::Value;
 
-use super::{relative_to, AgentDriver, AgentId, RunRequest, StreamEvent};
+use super::{edit_guard, relative_to, AgentDriver, AgentId, RunRequest, StreamEvent};
 
 /// Tools Claude may use without asking; the inkboard MCP tools and Bash are added when allowed.
 const BASE_TOOLS: [&str; 5] = ["Read", "Glob", "Grep", "Edit", "Write"];
@@ -12,6 +12,23 @@ const TOOL_SEARCH: &str = "ToolSearch";
 const MAX_COMMAND_CHARS: usize = 60;
 
 pub struct ClaudeDriver;
+
+/// `acceptEdits` refuses every edit under a folder whose name ends in a dot, such as the home
+/// folder `/Users/name./`, so runs bypass Claude's prompts instead. The app binary's edit guard
+/// then keeps file changes inside the inkboard, and `--tools` keeps the built-in tools to the ones
+/// `acceptEdits` allowed. Without its own path the app cannot run the guard, so it stays on `acceptEdits`.
+fn permission_args(workspace: &std::path::Path, allow_shell: bool) -> Vec<String> {
+    let Ok(binary) = std::env::current_exe() else {
+        return vec!["--permission-mode".into(), "acceptEdits".into()];
+    };
+    let mut args: Vec<String> = vec!["--permission-mode".into(), "bypassPermissions".into(), "--tools".into()];
+    args.extend(BASE_TOOLS.iter().chain([&TOOL_SEARCH]).map(|t| t.to_string()));
+    if allow_shell {
+        args.push("Bash".into());
+    }
+    args.extend(["--settings".into(), edit_guard::settings(&binary, workspace)]);
+    args
+}
 
 impl AgentDriver for ClaudeDriver {
     fn id(&self) -> AgentId {
@@ -32,7 +49,7 @@ impl AgentDriver for ClaudeDriver {
                 "--strict-mcp-config".into(),
             ]);
         }
-        args.extend(["--permission-mode".into(), "acceptEdits".into()]);
+        args.extend(permission_args(&run.workspace, run.allow_shell));
         // The user's own hooks and settings stay out of agent runs (A1).
         args.extend(["--setting-sources".into(), "project,local".into()]);
         args.push("--allowedTools".into());
@@ -150,7 +167,7 @@ fn result_events(value: &Value) -> Vec<StreamEvent> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use super::*;
     use crate::agents::McpEndpoint;
@@ -180,6 +197,7 @@ mod tests {
     #[test]
     fn first_run_argv_matches_a1() {
         let args = ClaudeDriver.args(&request(None, false, true));
+        let guard = edit_guard::settings(&std::env::current_exe().unwrap(), Path::new("/Users/me/Notes/Physics"));
         let expected = [
             "-p",
             "[context]\nactive_tab: Lecture 1\n[/context]\nhi",
@@ -191,7 +209,16 @@ mod tests {
             "/run/mcp-claude.json",
             "--strict-mcp-config",
             "--permission-mode",
-            "acceptEdits",
+            "bypassPermissions",
+            "--tools",
+            "Read",
+            "Glob",
+            "Grep",
+            "Edit",
+            "Write",
+            "ToolSearch",
+            "--settings",
+            &guard,
             "--setting-sources",
             "project,local",
             "--allowedTools",
@@ -226,6 +253,13 @@ mod tests {
         let at = denied.iter().position(|a| a == "--disallowedTools").unwrap();
         assert_eq!(denied[at + 1], "Bash");
         assert_eq!(denied.iter().filter(|a| *a == "Bash").count(), 1);
+        // Bash is a built-in only when allowed: the `--tools` list stops at the guard's `--settings`.
+        let tools = |args: &[String]| {
+            let at = args.iter().position(|a| a == "--tools").unwrap();
+            args[at + 1..].iter().take_while(|a| *a != "--settings").cloned().collect::<Vec<_>>()
+        };
+        assert!(tools(&allowed).contains(&"Bash".to_string()));
+        assert!(!tools(&denied).contains(&"Bash".to_string()));
     }
 
     #[test]

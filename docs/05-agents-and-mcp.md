@@ -60,13 +60,17 @@ claude -p "<prompt>"
   --output-format stream-json --verbose --include-partial-messages
   --resume <session_id>                       # omitted on first message
   --mcp-config <app-data>/run/mcp-claude.json --strict-mcp-config
-  --permission-mode acceptEdits
+  --permission-mode bypassPermissions
+  --tools "Read" "Glob" "Grep" "Edit" "Write" "ToolSearch" ["Bash"]   # the only built-in tools
+  --settings '<edit guard hook>'              # see below
   --setting-sources project,local             # keep the user's global hooks and settings out
   --allowedTools "Read" "Glob" "Grep" "Edit" "Write" "mcp__inkboard__*"
   [--allowedTools "Bash"]                     # only if Settings → allow agent shell
   [--disallowedTools "Bash"]                  # otherwise; a deny beats an allow in the folder's .claude/settings.json
   --append-system-prompt-file <app-data>/run/system-claude.md
 ```
+
+**Edit guard:** `acceptEdits` refuses every edit under a folder whose name ends in a dot, such as the home folder `/Users/name./`, as a "suspicious Windows path pattern". No allow rule, `--add-dir` or allowing hook overrides that check, so runs use `bypassPermissions` instead. `--tools` limits the built-in tools to the ones `acceptEdits` allowed, and `--disallowedTools "Bash"` still applies. The `--settings` JSON adds a `PreToolUse` hook for `Edit|Write|MultiEdit|NotebookEdit` that runs the app binary as `inkboard --agent-edit-guard <workspace>`. The hook denies any change whose path, after `..` and symlinks are resolved, is outside the workspace (`agents/edit_guard.rs`). If the app cannot find its own binary, the run falls back to `acceptEdits`.
 
 The child is spawned with its working directory set to the workspace and stdin set to null. With stdin open, the CLI waits 3 s for piped input first. Without `--model`, the CLI uses the user's default model.
 
@@ -293,6 +297,7 @@ Use the `inkboard` MCP tools — never write files to change the board.
 - **Context chips** read from editor state: the active tab and the selected shape count and type.
 - **Suggestions:** two static prompts per context. Prompts that need drawing are hidden when `mcpCanvasTools` is off, and video prompts when `youtubeImport` is off. With a selection: "Explain this", "Make a diagram from this". With video context: "Summarize the video", "What did the video say about …". Otherwise: "Make a mind map of my notes", "Turn this tab into a study sheet".
 - **History** loads the last 200 messages from JSONL when the inkboard opens.
+- **New chat** (`agent_new_chat`) sets the conversation file aside and forgets the session ([03 §8](03-data-model.md)); the store then shows only the new-chat note.
 - **Selection context:** each selected shape is sent with its id, type and text (a sheet's text from its document, others from tldraw's `getText`). The prompt clips each text to 300 characters and lists at most 20 items.
 - **Drawing prompts** show when `mcpCanvasTools` is on (`MCP_SERVER_AVAILABLE` in `ChatPanel.tsx` marks that the server exists since Phase 4).
 - **Errors** (CLI missing, not logged in, timeout, crash) end the run with an agent message whose text is the fix; the last 20 stderr lines sit under it in a closed "Details".
