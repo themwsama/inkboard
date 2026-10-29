@@ -322,6 +322,15 @@ pub fn agent_check(core: State<'_, Arc<Core>>, agent: String) -> AppResult<Agent
     core.agent_check(&agent)
 }
 
+/// Opens Terminal on the agent CLI's own login, so the account is connected outside Inkboard.
+#[tauri::command(async)]
+pub fn agent_login(app: AppHandle, core: State<'_, Arc<Core>>, agent: String) -> AppResult<()> {
+    let script = core.agent_login_script(&agent)?;
+    app.opener()
+        .open_path(script.to_string_lossy(), Some("Terminal"))
+        .map_err(|e| AppError::new("open", "Could not open Terminal").with_detail(e.to_string()))
+}
+
 #[tauri::command(async)]
 pub fn video_import(
     core: State<'_, Arc<Core>>,

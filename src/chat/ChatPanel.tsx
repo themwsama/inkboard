@@ -19,7 +19,8 @@ import {
   TypingIndicator,
 } from './ChatParts'
 import { Composer } from './Composer'
-import { agentSwitchedLine, inkboardSwitchedLine } from './copy'
+import { AGENT_LOGIN, agentSwitchedLine, inkboardSwitchedLine } from './copy'
+import { ReconnectActions } from './ReconnectActions'
 import { selectionItems, useActiveEditor, useSelectionKinds } from './selection'
 
 /** The MCP server gives agents canvas tools when the feature is enabled. */
@@ -94,6 +95,10 @@ export function ChatPanel() {
     useWorkspace.getState().setAgent(next)
     useChat.getState().note(workspaceId, next, agentSwitchedLine(next))
   }
+  // Only the newest reply that failed on login offers the way back.
+  const loginFailure = conversation.entries.findLastIndex(
+    (e) => e.kind === 'message' && e.message.error === AGENT_LOGIN[agent],
+  )
   const isEmpty = conversation.loaded && conversation.entries.length === 0 && !pending
 
   return (
@@ -121,7 +126,7 @@ export function ChatPanel() {
             </div>
           </div>
         )}
-        {conversation.entries.map((entry) =>
+        {conversation.entries.map((entry, i) =>
           entry.kind === 'system' ? (
             <SystemLine key={entry.id} text={entry.text} />
           ) : (
@@ -131,6 +136,11 @@ export function ChatPanel() {
               agent={agent}
               inkboard={inkboard}
               detail={entry.detail}
+              actions={
+                i === loginFailure && workspaceId ? (
+                  <ReconnectActions workspaceId={workspaceId} agent={agent} />
+                ) : undefined
+              }
             />
           ),
         )}

@@ -3,15 +3,33 @@ import type { AgentId } from '../ipc/types'
 
 export const AGENT_LABEL: Record<AgentId, string> = { claude: 'Claude Code', codex: 'Codex' }
 
+export const AGENT_INSTALL: Record<AgentId, string> = {
+  claude: 'npm i -g @anthropic-ai/claude-code',
+  codex: 'npm i -g @openai/codex',
+}
+
 export const AGENT_MISSING: Record<AgentId, string> = {
-  claude: "Claude Code isn't installed. Install: `npm i -g @anthropic-ai/claude-code`",
-  codex: "Codex isn't installed. Install: `npm i -g @openai/codex`",
+  claude: `Claude Code isn't installed. Install: \`${AGENT_INSTALL.claude}\``,
+  codex: `Codex isn't installed. Install: \`${AGENT_INSTALL.codex}\``,
 }
 
 export const AGENT_LOGIN: Record<AgentId, string> = {
   claude: "Claude Code isn't logged in. Open Terminal, run `claude` and log in.",
   codex: "Codex isn't logged in. Open Terminal and run `codex login`.",
 }
+
+/** What Settings → Agents shows for each connection state. */
+export const AGENT_STATE_LABEL = {
+  connected: 'Connected',
+  loggedOut: 'Not logged in',
+  missing: 'Not installed',
+  unknown: "Couldn't check",
+  checking: 'Checking…',
+} as const
+
+export const reconnectedLine = (agent: AgentId) => `${AGENT_LABEL[agent]} is connected. Send your message again.`
+
+export const stillLoggedOutLine = (agent: AgentId) => `${AGENT_LABEL[agent]} still isn't logged in.`
 
 export const agentSwitchedLine = (agent: AgentId) =>
   `Switched to ${AGENT_LABEL[agent]}. Same inkboard, separate conversation.`

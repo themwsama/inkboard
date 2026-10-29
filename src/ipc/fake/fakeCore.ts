@@ -501,6 +501,10 @@ export class FakeCore implements CoreApi, CoreEventsApi {
     return this.agents.check(agent)
   }
 
+  async agentLogin(agent: AgentId) {
+    return this.agents.login(agent)
+  }
+
   async search(workspaceId: string | null, query: string) {
     if (!this.features.search) throw { code: 'feature_disabled', message: 'Search is turned off' } satisfies AppError
     const id = workspaceId ?? this.openWorkspaceId

@@ -51,6 +51,7 @@ export const tauriCore: CoreApi = {
   agentHistory: (workspaceId, agent) => invoke('agent_history', { workspaceId, agent }),
   agentNewChat: (workspaceId, agent) => invoke('agent_new_chat', { workspaceId, agent }),
   agentCheck: (agent) => invoke('agent_check', { agent }),
+  agentLogin: (agent) => invoke('agent_login', { agent }),
   mcpReply: (id, value) => invoke('mcp_reply', { id, value }),
   videoImport: (workspaceId, request) => invoke('video_import', { workspaceId, request }),
   videoRetry: (jobId) => invoke('video_retry', { jobId }),

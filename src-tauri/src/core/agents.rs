@@ -1,6 +1,7 @@
 //! Chat with Claude Code and Codex (05): `agent_send`, `agent_stop`, `agent_history`, `agent_check`.
 //! Everything here needs the `chat` feature; with it off no agent process is ever started.
 use std::collections::HashMap;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -9,7 +10,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use super::Core;
-use crate::agents::discovery::{probe, AgentEnv};
+use crate::agents::discovery::{probe, probe_output, AgentEnv};
 use crate::agents::history::{self, ChatMessage, Role};
 use crate::agents::prompt::{self, ChatContext, TabRef};
 use crate::agents::run::{self, Delta, Outcome, RunConfig, RunHandle, RunResult};
@@ -21,6 +22,8 @@ use crate::workspace::manifest::{slug_of, WorkspaceManifest};
 use crate::workspace::templates;
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
+/// Owner-only and runnable: Terminal opens a `.command` file by running it.
+const LOGIN_SCRIPT_MODE: u32 = 0o700;
 /// How long quitting waits between SIGINT and SIGKILL for a run still going.
 const QUIT_GRACE: Duration = Duration::from_millis(300);
 /// How long quitting then waits for killed runs to save their messages.
@@ -221,7 +224,7 @@ impl Core {
         let agent = AgentId::parse(agent)?;
         let env = self.agents.env();
         let Some(binary) = env.find(agent.binary()) else {
-            return Ok(AgentStatus { installed: false, version: None, logged_in: None });
+            return Ok(AgentStatus { installed: false, version: None, logged_in: None, account: None });
         };
         let command = |args: Vec<String>| {
             let mut command = run::agent_command(&binary, env);
@@ -232,9 +235,28 @@ impl Core {
             .and_then(|(ok, out)| ok.then(|| out.lines().next().unwrap_or_default().trim().to_string()))
             .filter(|v| !v.is_empty());
         let driver = driver(agent);
-        let logged_in =
-            probe(command(driver.login_args()), CHECK_TIMEOUT).and_then(|(ok, out)| driver.logged_in(ok, &out));
-        Ok(AgentStatus { installed: true, version, logged_in })
+        let login = probe_output(command(driver.login_args()), CHECK_TIMEOUT, true);
+        let logged_in = login.as_ref().and_then(|(ok, out, _)| driver.logged_in(*ok, out));
+        let account =
+            login.as_ref().filter(|_| logged_in == Some(true)).and_then(|(_, out, err)| driver.account(out, err));
+        Ok(AgentStatus { installed: true, version, logged_in, account })
+    }
+
+    /// Writes a Terminal script that runs the CLI's own login (`claude auth login`, `codex login`)
+    /// and returns its path for the shell to open. Inkboard never sees the credentials.
+    pub fn agent_login_script(&self, agent: &str) -> AppResult<PathBuf> {
+        self.features.require(Feature::Chat)?;
+        let agent = AgentId::parse(agent)?;
+        let env = self.agents.env();
+        let binary = env.find(agent.binary()).ok_or_else(|| AppError::new("agent_missing", agent.missing_message()))?;
+        let dir = &self.agents.run_dir;
+        std::fs::create_dir_all(dir).map_err(|e| AppError::io("create the run folder", &e))?;
+        let path = dir.join(format!("login-{}.command", agent.key()));
+        std::fs::write(&path, login_script(agent, &binary, &env.child_path(&binary), &driver(agent).sign_in_args()))
+            .map_err(|e| AppError::io("write the login script", &e))?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(LOGIN_SCRIPT_MODE))
+            .map_err(|e| AppError::io("mark the login script runnable", &e))?;
+        Ok(path)
     }
 
     pub fn agent_history(&self, workspace_id: &str, agent: &str) -> AppResult<Vec<ChatMessage>> {
@@ -398,4 +420,37 @@ fn user_message(text: &str, context: &ChatContext) -> ChatMessage {
 
 fn state_error() -> AppError {
     AppError::new("state", "Chat state is unavailable")
+}
+
+/// A zsh script that runs `binary args…` on the agent's `PATH`, every word single-quoted so no
+/// path is parsed.
+fn login_script(agent: AgentId, binary: &Path, path: &str, args: &[String]) -> String {
+    let words: Vec<String> = std::iter::once(binary.to_string_lossy().into_owned())
+        .chain(args.iter().cloned())
+        .map(|w| quoted(&w))
+        .collect();
+    format!(
+        "#!/bin/zsh\n# Written by Inkboard to log in to {label}.\nclear\nexport PATH={}\n{}\necho\necho {}\n",
+        quoted(path),
+        words.join(" "),
+        quoted("When you're done, go back to Inkboard. It checks again by itself."),
+        label = agent.label(),
+    )
+}
+
+fn quoted(word: &str) -> String {
+    format!("'{}'", word.replace('\'', r"'\''"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_login_script_quotes_every_word() {
+        let script = login_script(AgentId::Codex, Path::new("/Users/o'neil/bin/codex"), "/a b:/c", &["login".into()]);
+        assert!(script.starts_with("#!/bin/zsh\n"));
+        assert!(script.contains("export PATH='/a b:/c'\n"), "{script}");
+        assert!(script.contains(r"'/Users/o'\''neil/bin/codex' 'login'"), "{script}");
+    }
 }

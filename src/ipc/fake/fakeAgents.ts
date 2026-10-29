@@ -42,9 +42,11 @@ const busy = (): AppError => ({ code: 'conflict', message: 'Wait for the current
 export class FakeAgents {
   /** Test controls: what `agent_check` reports, and whether a send can start. */
   status: Record<AgentId, AgentStatus> = {
-    claude: { installed: true, version: '2.1.308 (Claude Code)', loggedIn: true },
-    codex: { installed: true, version: 'codex-cli 0.163.0', loggedIn: true },
+    claude: { installed: true, version: '2.1.308 (Claude Code)', loggedIn: true, account: 'you@example.com · Pro' },
+    codex: { installed: true, version: 'codex-cli 0.163.0', loggedIn: true, account: 'ChatGPT' },
   }
+  /** Agents whose login was opened in Terminal, for assertions. */
+  readonly logins: AgentId[] = []
   /** Every message that started a run, for assertions. */
   readonly sent: { workspaceId: string; agent: AgentId; text: string; context: ChatContext }[] = []
   stepMs = STEP_MS
@@ -67,6 +69,12 @@ export class FakeAgents {
   async check(agent: AgentId): Promise<AgentStatus> {
     this.gate()
     return { ...this.status[agent] }
+  }
+
+  async login(agent: AgentId): Promise<void> {
+    this.gate()
+    if (!this.status[agent].installed) throw { code: 'agent_missing', message: AGENT_MISSING[agent] } satisfies AppError
+    this.logins.push(agent)
   }
 
   async load(workspaceId: string, agent: AgentId): Promise<ChatMessage[]> {

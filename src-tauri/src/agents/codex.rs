@@ -79,6 +79,20 @@ impl AgentDriver for CodexDriver {
     fn logged_in(&self, success: bool, _stdout: &str) -> Option<bool> {
         Some(success)
     }
+
+    /// `Logged in using ChatGPT` names the login method; Codex reports no email.
+    fn account(&self, stdout: &str, stderr: &str) -> Option<String> {
+        stdout
+            .lines()
+            .chain(stderr.lines())
+            .find_map(|line| line.trim().strip_prefix("Logged in using "))
+            .map(|method| method.trim().to_string())
+            .filter(|method| !method.is_empty())
+    }
+
+    fn sign_in_args(&self) -> Vec<String> {
+        vec!["login".into()]
+    }
 }
 
 fn error(message: &Value) -> StreamEvent {
@@ -253,5 +267,12 @@ mod tests {
     fn login_state_is_the_exit_status() {
         assert_eq!(CodexDriver.logged_in(true, ""), Some(true));
         assert_eq!(CodexDriver.logged_in(false, "Not logged in"), Some(false));
+    }
+
+    #[test]
+    fn the_account_is_the_login_method_from_either_stream() {
+        assert_eq!(CodexDriver.account("", "Logged in using ChatGPT\n").as_deref(), Some("ChatGPT"));
+        assert_eq!(CodexDriver.account("Logged in using an API key", "").as_deref(), Some("an API key"));
+        assert_eq!(CodexDriver.account("", "Not logged in"), None);
     }
 }

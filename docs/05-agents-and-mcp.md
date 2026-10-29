@@ -17,6 +17,8 @@ pub trait AgentDriver: Send + Sync {
     fn parse_line(&self, line: &str, workspace: &str) -> Vec<StreamEvent>;  // JSONL -> events
     fn login_args(&self) -> Vec<String>;                        // prints the login state
     fn logged_in(&self, success: bool, stdout: &str) -> Option<bool>;
+    fn account(&self, stdout: &str, stderr: &str) -> Option<String>;  // shown in Settings → Agents
+    fn sign_in_args(&self) -> Vec<String>;                      // the CLI's interactive login
 }
 
 pub enum StreamEvent {
@@ -50,7 +52,8 @@ The runner (`agents/run.rs`) is plain threads: one reads stdout, one keeps the s
 
 - Look up `claude` and `codex` on the cached login `PATH`, then in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and the npm global prefix.
 - `check()` runs `claude --version` and `codex --version`.
-- **Login state:** Claude is detected by a cheap call; a failure with an auth error means "not logged in". Codex runs `codex login status`.
+- **Login state:** Claude runs `claude auth status --json` and reads `loggedIn`, plus `email` and `subscriptionType` for the account. Codex runs `codex login status` (exit 0 when logged in); its "Logged in using ChatGPT" line, which it prints to stderr, names the login method. A run that fails with an auth error also means "not logged in".
+- **Login:** `agent_login` writes `run/login-<agent>.command` (mode 0700: `PATH` set to the agent's, then `claude auth login` or `codex login`, every word quoted) and opens it in Terminal. The CLI's own flow connects the account; nothing passes through Inkboard.
 - Missing or unauthenticated CLIs produce the bubbles defined in [01 §15](01-ux-spec.md).
 
 ## 2. Claude Code driver (`agents/claude.rs`)

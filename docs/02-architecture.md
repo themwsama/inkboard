@@ -190,7 +190,8 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | `agent_stop` | `{ runId }` | `()` |
 | `agent_history` | `{ workspaceId, agent }` | `ChatMessage[]` |
 | `agent_new_chat` | `{ workspaceId, agent }` | `()`; `conflict` while a reply runs in the inkboard |
-| `agent_check` | `{ agent }` | `{ installed, version, loggedIn? }` |
+| `agent_check` | `{ agent }` | `{ installed, version, loggedIn?, account? }` |
+| `agent_login` | `{ agent }` | — (opens Terminal on the CLI's own login) |
 | `video_import` | `{ workspaceId, request: { url, writeNotes, keepContext, agent? } }` | `{ jobId, videoId }` |
 | `video_retry` | `{ jobId }` | `{ jobId, videoId }` (runs a failed or cancelled job again; finished steps are skipped) |
 | `video_cancel` | `{ jobId }` | `()` |

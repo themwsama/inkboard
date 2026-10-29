@@ -119,6 +119,7 @@ pub fn run() {
             commands::agent_history,
             commands::agent_new_chat,
             commands::agent_check,
+            commands::agent_login,
             commands::mcp_reply,
             commands::video_import,
             commands::video_retry,
