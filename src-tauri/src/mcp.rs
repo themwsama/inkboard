@@ -334,7 +334,9 @@ fn build_tools() -> Vec<Tool> {
             "add_drawing",
             "Draw freehand with the pen: each stroke is a line through [x, y] points (canvas units from the \
              drawing's top left), smooth unless smooth: false. Closed strokes can be filled. Strokes keep \
-             their relative positions and are placed as one undo step. Returns a preview PNG to check.",
+             their relative positions and are placed as one undo step. Returns the canvas x, y of point \
+             [0, 0]: pass them to later calls so a drawing in several parts stays together. Returns a \
+             preview PNG to check.",
             schema::<AddDrawing>(),
         ),
         Tool::new(

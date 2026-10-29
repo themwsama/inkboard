@@ -250,6 +250,10 @@ pub(super) struct AddDrawing {
     /// Each stroke is one pen line through `[x, y]` points, in canvas units from the drawing's top left.
     pub(super) strokes: Vec<Stroke>,
     pub(super) near: Option<String>,
+    /// The canvas position of point [0, 0], from an earlier add_drawing reply, so a drawing made in
+    /// several calls stays together however the view moves. Give both or neither; replaces `near`.
+    pub(super) x: Option<f64>,
+    pub(super) y: Option<f64>,
     pub(super) color: Option<String>,
     /// Pen width: s, m, l or xl.
     pub(super) size: Option<String>,
@@ -283,6 +287,12 @@ impl AddDrawing {
         let points = self.strokes.iter().flat_map(|s| s.points.iter().flatten());
         if points.clone().any(|v| !v.is_finite() || v.abs() > MAX_DRAWING_EXTENT) {
             return Err(AppError::invalid(format!("Drawing points must be numbers within ±{MAX_DRAWING_EXTENT}")));
+        }
+        if self.x.is_some() != self.y.is_some() {
+            return Err(AppError::invalid("Give both x and y, or neither"));
+        }
+        if self.x.is_some() && self.near.is_some() {
+            return Err(AppError::invalid("Give x and y or near, not both"));
         }
         let sizes = std::iter::once(&self.size).chain(self.strokes.iter().map(|s| &s.size));
         if sizes.flatten().any(|s| !["s", "m", "l", "xl"].contains(&s.as_str())) {

@@ -81,19 +81,40 @@ export function resample(points: Point[], smooth: boolean, closed: boolean): Poi
   return out
 }
 
+interface DrawingResult {
+  ids: TLShapeId[]
+  /** The canvas position of the agent's point [0, 0], for later calls that continue the drawing. */
+  x: number
+  y: number
+}
+
 /**
- * One pen (`draw`) shape per stroke, as the pen tool makes. The strokes keep their positions
- * relative to each other; their shared top left lands where `near` places the drawing.
+ * Where the agent's point [0, 0] goes: the given `x`, `y` (a drawing continued from an earlier call
+ * stays put however the view moved since), else wherever `near` places the drawing's top left.
  */
-export function addDrawing(editor: Editor, args: Record<string, unknown>): TLShapeId[] {
-  const lines = strokes(args)
+function drawingOrigin(editor: Editor, args: Record<string, unknown>, lines: Stroke[]): { x: number; y: number } {
+  const hasX = typeof args.x === 'number' && Number.isFinite(args.x)
+  const hasY = typeof args.y === 'number' && Number.isFinite(args.y)
+  if (hasX !== hasY || ('x' in args && !hasX) || ('y' in args && !hasY))
+    throw new Error('Give both x and y, or neither')
+  if (hasX) return { x: args.x as number, y: args.y as number }
   const all = lines.flatMap((s) => s.points)
   const minX = Math.min(...all.map(([x]) => x))
   const minY = Math.min(...all.map(([, y]) => y))
   const w = Math.max(...all.map(([x]) => x)) - minX
   const h = Math.max(...all.map(([, y]) => y)) - minY
   const at = freePoint(editor, optional(args, 'near'), Math.max(w, 1), Math.max(h, 1))
-  return lines.map((stroke) => {
+  return { x: at.x - minX, y: at.y - minY }
+}
+
+/**
+ * One pen (`draw`) shape per stroke, as the pen tool makes. The strokes keep their positions
+ * relative to each other; their shared top left lands where `near` places the drawing.
+ */
+export function addDrawing(editor: Editor, args: Record<string, unknown>): DrawingResult {
+  const lines = strokes(args)
+  const origin = drawingOrigin(editor, args, lines)
+  const ids = lines.map((stroke) => {
     const id = createShapeId()
     const start = stroke.points[0]
     const local = resample(stroke.points, stroke.smooth, stroke.closed).map(([x, y]) => ({
@@ -103,8 +124,8 @@ export function addDrawing(editor: Editor, args: Record<string, unknown>): TLSha
     editor.createShape({
       id,
       type: 'draw',
-      x: at.x + start[0] - minX,
-      y: at.y + start[1] - minY,
+      x: origin.x + start[0],
+      y: origin.y + start[1],
       props: {
         color: stroke.color as 'black',
         size: stroke.size as 'm',
@@ -117,4 +138,5 @@ export function addDrawing(editor: Editor, args: Record<string, unknown>): TLSha
     })
     return id
   })
+  return { ids, x: origin.x, y: origin.y }
 }

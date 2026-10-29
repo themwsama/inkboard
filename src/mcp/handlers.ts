@@ -112,7 +112,7 @@ export function execute(editor: Editor, tool: string, args: Record<string, unkno
         ),
       }
     case 'add_drawing':
-      return { ids: addDrawing(editor, args) }
+      return { ...addDrawing(editor, args) }
     case 'update_shape':
       return updateShape(editor, args)
     case 'delete_shape': {

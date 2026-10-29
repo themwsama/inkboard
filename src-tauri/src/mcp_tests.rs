@@ -265,6 +265,8 @@ async fn every_tool_rejects_invalid_input_before_reaching_the_canvas() {
         ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0]], "fill": "solid"}]})),
         ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0]], "closed": true, "fill": "dots"}]})),
         ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0]], "size": "huge"}]})),
+        ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0]]}], "x": 10})),
+        ("add_drawing", json!({"tab": tab, "strokes": [{"points": [[0, 0]]}], "x": 1, "y": 2, "near": "viewport"})),
         ("add_drawing", json!({"tab": tab, "strokes": vec![json!({"points": [[0, 0]]}); 301]})),
         ("add_drawing", json!({"tab": tab, "strokes": [{"points": vec![[0, 0]; 1001]}]})),
         ("update_shape", json!({"tab": tab})),
