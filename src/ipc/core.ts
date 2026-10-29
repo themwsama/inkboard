@@ -62,6 +62,8 @@ export interface CoreApi {
   agentStop(runId: string): Promise<void>
   agentHistory(workspaceId: string, agent: AgentId): Promise<ChatMessage[]>
   agentCheck(agent: AgentId): Promise<AgentStatus>
+  /** Opens Terminal on the CLI's own login (`claude auth login`, `codex login`). */
+  agentLogin(agent: AgentId): Promise<void>
   mcpReply(id: string, value: Record<string, unknown>): Promise<void>
   videoImport(workspaceId: string, request: VideoRequest): Promise<VideoStarted>
   videoRetry(jobId: string): Promise<VideoStarted>

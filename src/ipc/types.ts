@@ -282,6 +282,8 @@ export interface AgentStatus {
   version?: string
   /** Absent when the CLI could not tell. */
   loggedIn?: boolean
+  /** The account the CLI names when logged in: an email and plan, or a login method. */
+  account?: string
 }
 
 /** A selected canvas item as the prompt names it. */

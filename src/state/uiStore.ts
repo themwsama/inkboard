@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { TOAST_MS } from '../app/constants'
 
-export type SettingsSection = 'general' | 'board' | 'keyboard'
+export type SettingsSection = 'general' | 'agents' | 'board' | 'keyboard'
 
 export interface Toast {
   id: number

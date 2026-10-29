@@ -38,6 +38,7 @@ test('@flags Settings shows each feature as the state sets it', async ({ app, pa
   for (const f of FEATURES) {
     await expect(page.getByTestId(`feature-${f}`)).toHaveAttribute('aria-checked', String(features[f]))
   }
+  await expect(page.getByTestId('settings-agents')).toHaveCount(features.chat ? 1 : 0)
 })
 
 test('@flags export runs only when its flag is on, and the core refuses it otherwise', async ({ app, flagState }) => {

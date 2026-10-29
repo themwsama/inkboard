@@ -1,5 +1,5 @@
 // The chat's presentational pieces, after design-system/components (Bubble, AgentPicker, …).
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { AGENTS, type AgentId, type ChatMessage } from '../ipc/types'
 import { cx } from '../ui/cx'
 import { Icon } from '../ui/Icon'
@@ -58,10 +58,21 @@ interface AgentBubbleProps {
   error?: string
   detail?: string
   stopped?: boolean
+  /** Buttons under the error, e.g. to log in again. */
+  actions?: ReactNode
 }
 
 /** A reply; errors show as the agent's own message, with the fix command (01 §10). */
-export function AgentBubble({ agent, inkboard, text, activity = [], error, detail, stopped }: AgentBubbleProps) {
+export function AgentBubble({
+  agent,
+  inkboard,
+  text,
+  activity = [],
+  error,
+  detail,
+  stopped,
+  actions,
+}: AgentBubbleProps) {
   return (
     <div className="ib-msg ib-msg-agent" data-testid="agent-message">
       <div className="ib-msg-who">{whoLine(agent, inkboard)}</div>
@@ -75,6 +86,7 @@ export function AgentBubble({ agent, inkboard, text, activity = [], error, detai
           <Markdown text={error} />
         </div>
       )}
+      {error && actions}
       {detail && (
         <details className="ib-msg-note">
           <summary>Details</summary>
@@ -92,11 +104,13 @@ export function MessageView({
   agent,
   inkboard,
   detail,
+  actions,
 }: {
   message: ChatMessage
   agent: AgentId
   inkboard: string
   detail?: string
+  actions?: ReactNode
 }) {
   if (message.role === 'user') return <UserBubble text={message.text} />
   return (
@@ -108,6 +122,7 @@ export function MessageView({
       error={message.error}
       detail={detail}
       stopped={message.stopped}
+      actions={actions}
     />
   )
 }

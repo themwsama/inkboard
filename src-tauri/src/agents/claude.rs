@@ -75,6 +75,28 @@ impl AgentDriver for ClaudeDriver {
     fn logged_in(&self, _success: bool, stdout: &str) -> Option<bool> {
         serde_json::from_str::<Value>(stdout).ok()?.get("loggedIn")?.as_bool()
     }
+
+    /// The email and plan, e.g. `a@b.c · Pro`, when logged in.
+    fn account(&self, stdout: &str, _stderr: &str) -> Option<String> {
+        let value = serde_json::from_str::<Value>(stdout).ok()?;
+        if value["loggedIn"] != true {
+            return None;
+        }
+        let email = value["email"].as_str().filter(|e| !e.is_empty())?;
+        Some(match value["subscriptionType"].as_str().filter(|p| !p.is_empty()) {
+            Some(plan) => format!("{email} · {}", capitalized(plan)),
+            None => email.to_string(),
+        })
+    }
+
+    fn sign_in_args(&self) -> Vec<String> {
+        vec!["auth".into(), "login".into()]
+    }
+}
+
+fn capitalized(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
 fn session(value: &Value) -> Option<StreamEvent> {
@@ -317,5 +339,14 @@ mod tests {
         assert_eq!(ClaudeDriver.logged_in(true, r#"{"loggedIn":true,"email":"x"}"#), Some(true));
         assert_eq!(ClaudeDriver.logged_in(false, r#"{"loggedIn":false}"#), Some(false));
         assert_eq!(ClaudeDriver.logged_in(false, "garbage"), None);
+    }
+
+    #[test]
+    fn the_account_is_the_email_and_plan() {
+        let status = r#"{"loggedIn":true,"email":"a@b.c","subscriptionType":"pro"}"#;
+        assert_eq!(ClaudeDriver.account(status, "").as_deref(), Some("a@b.c · Pro"));
+        assert_eq!(ClaudeDriver.account(r#"{"loggedIn":true,"email":"a@b.c"}"#, "").as_deref(), Some("a@b.c"));
+        assert_eq!(ClaudeDriver.account(r#"{"loggedIn":false,"email":"a@b.c"}"#, ""), None);
+        assert_eq!(ClaudeDriver.account(r#"{"loggedIn":true,"authMethod":"apiKey"}"#, ""), None);
     }
 }

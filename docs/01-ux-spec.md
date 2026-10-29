@@ -303,7 +303,7 @@ When a file an item depends on is gone (a linked original was deleted, moved whe
 
 ## 13. Settings (⚙ in the sidebar footer, or ⌘,)
 
-A modal with three sections: General, Board, Keyboard.
+A modal with four sections: General, Agents (shown only when `chat` is on), Board, Keyboard.
 
 1. **General**
    - Root folder (text field plus a Choose… folder picker).
@@ -311,11 +311,16 @@ A modal with three sections: General, Board, Keyboard.
    - Default agent (shown only when `chat` is on).
    - Agent permissions toggle "Allow agents to run shell commands" (off by default, shown only when `chat` is on; see [05](05-agents-and-mcp.md)).
    - **Features:** one toggle per feature flag ([09 §4](09-testing.md)): Chat with agents, Agents draw on the canvas, YouTube import, Speech-to-text fallback, File import, Search, Export. A changed toggle shows "Restart Inkboard to apply". Dependent toggles are disabled while their parent is off.
-2. **Board**
+2. **Agents**
+   - Inkboard has no accounts of its own. Chat uses the Claude Code and Codex CLIs on the Mac, with whatever account each is logged into; a hint under the "Accounts" label says so and that Inkboard never sees the password.
+   - One row per agent: its name and a status — **Connected**, **Not logged in**, **Not installed**, **Couldn't check**, or **Checking…** — then the account the CLI names (Claude: email and plan, e.g. "you@example.com · Pro"; Codex: the login method, e.g. "ChatGPT") and the CLI version. A missing CLI shows its install command instead.
+   - **Log in…** (when installed but not connected) opens Terminal on the CLI's own login: `claude auth login` or `codex login`. The account is connected there, in the CLI's browser flow; Inkboard never reads or stores a credential.
+   - **Check again** asks the CLI now. The pane also checks when it opens and each time the window gets focus back, so returning from Terminal updates the row.
+3. **Board**
    - Background color: 5 presets from the design system.
    - Pattern: Dots, Grid, or Plain.
    - Applies to every tab in the inkboard and is stored in `workspace.json`.
-3. **Keyboard**
+4. **Keyboard**
    - One row per remappable tool (Select, Pen, Eraser, Text, Shape, Arrow, Lined sheet). Click the key, then press a new letter A–Z. A clash swaps the two keys. Esc cancels.
    - "Reset to defaults".
    - A read-only list of fixed shortcuts (undo/redo, clipboard, zoom, pan, panels, tab switching, ink colors 1–5).
@@ -352,7 +357,7 @@ Present only when the `search` feature is on.
 | Tab file corrupt | Open a read-only placeholder: "This tab couldn't be read. A backup from \<time\> is available. Restore?" (backups from `.inkboard/history/`) |
 | Linked or generated file missing | The item becomes a missing-file placeholder with Locate… and Remove (§12.2) |
 | Agent CLI missing | Message: "Claude Code isn't installed. Install: `npm i -g @anthropic-ai/claude-code`" (Codex: `npm i -g @openai/codex`) |
-| Agent not logged in | Message with `claude` or `codex login` instructions |
+| Agent not logged in | Message with `claude` or `codex login` instructions, under it **Log in…** (Terminal, as in §13), **Check again**, and **Agent settings**. Only the newest such message has the buttons. A run that fails on login also marks the agent "Not logged in" in Settings → Agents. Check again adds the line "Claude Code is connected. Send your message again." or "Claude Code still isn't logged in." |
 | Video import fails | The dialog step shows as failed with a short reason and **Retry**. Already-finished steps are kept |
 | Offline | Import is disabled with the tooltip "Needs internet". Chat shows the agent's own network error |
 | Feature turned off | Its entry points are absent (toolbar, menus, shortcuts, panels). Items it created earlier still open and render ([09 §4](09-testing.md)) |

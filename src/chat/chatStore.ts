@@ -15,7 +15,7 @@ import {
   type ChatEntry,
   type Conversation,
 } from './chatModel'
-import { AGENT_LOGIN, AGENT_MISSING } from './copy'
+import { AGENT_LOGIN, AGENT_MISSING, reconnectedLine, stillLoggedOutLine } from './copy'
 
 /** Events that arrive before `agent_send` returned its run id are held, up to this many. */
 const EARLY_EVENT_LIMIT = 500
@@ -27,6 +27,12 @@ interface ChatState {
   statuses: Partial<Record<AgentId, AgentStatus>>
   /** Loads history once and checks the CLI is installed and logged in. */
   open(workspaceId: string, agent: AgentId): Promise<void>
+  /** Asks the CLI again whether it is installed and logged in (Settings → Agents, focus, Check again). */
+  recheck(agent: AgentId): Promise<AgentStatus | undefined>
+  /** Opens the CLI's login in Terminal, then checks again when the window gets focus back. */
+  login(agent: AgentId): Promise<void>
+  /** Check again from a failed reply: says in the conversation whether the agent is back. */
+  reconnect(workspaceId: string, agent: AgentId): Promise<void>
   send(workspaceId: string, agent: AgentId, text: string, context: ChatContext): Promise<void>
   stop(workspaceId: string, agent: AgentId): void
   apply(delta: ChatDeltaEvent): void
@@ -35,7 +41,8 @@ interface ChatState {
 
 let early: ChatDeltaEvent[] = []
 const loading = new Set<string>()
-const checking = new Set<AgentId>()
+/** Checks in flight, so overlapping asks share one CLI run. */
+const checking = new Map<AgentId, Promise<AgentStatus | undefined>>()
 /** Conversations whose Stop came before the core named the run; it is stopped once named. */
 const stopAsked = new Set<string>()
 
@@ -46,19 +53,28 @@ export const useChat = create<ChatState>((set, get) => {
   const notice = (key: string, error: string) =>
     add(key, { kind: 'message', message: localMessage('assistant', '', error) })
 
-  async function check(agent: AgentId, key: string) {
-    const known = get().statuses[agent]
-    if (known === undefined && !checking.has(agent)) {
-      checking.add(agent)
-      try {
-        set({ statuses: { ...get().statuses, [agent]: await core.agentCheck(agent) } })
-      } catch (e) {
+  const setStatus = (agent: AgentId, status: AgentStatus) => set({ statuses: { ...get().statuses, [agent]: status } })
+
+  function fetchStatus(agent: AgentId): Promise<AgentStatus | undefined> {
+    const running = checking.get(agent)
+    if (running) return running
+    const asked = core
+      .agentCheck(agent)
+      .then((status) => {
+        setStatus(agent, status)
+        return status
+      })
+      .catch((e) => {
         logError(`check ${agent}`, e)
-      } finally {
-        checking.delete(agent)
-      }
-    }
-    const status = get().statuses[agent]
+        return undefined
+      })
+      .finally(() => checking.delete(agent))
+    checking.set(agent, asked)
+    return asked
+  }
+
+  async function check(agent: AgentId, key: string) {
+    const status = get().statuses[agent] ?? (await fetchStatus(agent))
     if (!status) return
     if (!status.installed) notice(key, AGENT_MISSING[agent])
     else if (status.loggedIn === false) notice(key, AGENT_LOGIN[agent])
@@ -68,6 +84,22 @@ export const useChat = create<ChatState>((set, get) => {
     conversations: {},
     runs: {},
     statuses: {},
+
+    recheck: fetchStatus,
+
+    async login(agent) {
+      await core.agentLogin(agent)
+      window.addEventListener('focus', () => void fetchStatus(agent), { once: true })
+    },
+
+    async reconnect(workspaceId, agent) {
+      const key = conversationKey(workspaceId, agent)
+      const status = await fetchStatus(agent)
+      if (!status) return
+      if (!status.installed) notice(key, AGENT_MISSING[agent])
+      else if (status.loggedIn === false) add(key, systemEntry(stillLoggedOutLine(agent)))
+      else add(key, systemEntry(reconnectedLine(agent)))
+    },
 
     async open(workspaceId, agent) {
       const key = conversationKey(workspaceId, agent)
@@ -123,6 +155,11 @@ export const useChat = create<ChatState>((set, get) => {
         return
       }
       update(key, (c) => applyDelta(c, delta))
+      // A run that failed on login means the account is no longer connected (Settings → Agents).
+      if (delta.kind === 'error' && delta.message.error === AGENT_LOGIN[delta.agent]) {
+        const { account: _gone, ...known } = get().statuses[delta.agent] ?? { installed: true }
+        setStatus(delta.agent, { ...known, installed: true, loggedIn: false })
+      }
       if (delta.kind === 'done' || delta.kind === 'error') {
         const { [delta.runId]: _ended, ...runs } = get().runs
         set({ runs })

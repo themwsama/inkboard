@@ -74,6 +74,9 @@ pub struct AgentStatus {
     pub version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logged_in: Option<bool>,
+    /// The account the CLI is logged into, as it names it (an email and plan, or a login method).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
 }
 
 /// Inkboard's local MCP server, given to the agent only when `mcpCanvasTools` is on (05 §5).
@@ -143,6 +146,10 @@ pub trait AgentDriver: Send + Sync {
     /// Argv that prints the login state, and how to read its output and exit status.
     fn login_args(&self) -> Vec<String>;
     fn logged_in(&self, success: bool, stdout: &str) -> Option<bool>;
+    /// The account named in the login-state output, for Settings (01 §13). Stderr is read too.
+    fn account(&self, stdout: &str, stderr: &str) -> Option<String>;
+    /// Argv that starts the CLI's own interactive login, run in Terminal.
+    fn sign_in_args(&self) -> Vec<String>;
 }
 
 pub fn driver(agent: AgentId) -> Box<dyn AgentDriver> {
