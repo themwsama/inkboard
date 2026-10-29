@@ -55,3 +55,19 @@ test('asks for a notes folder when the root is missing', async ({ app, page }) =
   await app.ready()
   await expect(page.getByTestId('switcher')).toContainText('Welcome')
 })
+
+test('the switcher opens whole, past the sidebar edge, without shifting the sidebar', async ({ page }) => {
+  await page.getByTestId('switcher').click()
+  await expect(page.getByPlaceholder('Search inkboards')).toBeFocused()
+  const layout = await page.getByRole('dialog', { name: 'Inkboards' }).evaluate((pop) => {
+    const sidebar = document.querySelector('[data-testid="sidebar"]') as HTMLElement
+    const r = pop.getBoundingClientRect()
+    const hit = document.elementFromPoint(r.right - 4, r.top + r.height / 2)
+    return {
+      pastEdge: r.right > sidebar.getBoundingClientRect().right,
+      shifted: sidebar.scrollLeft + (sidebar.parentElement?.scrollLeft ?? 0),
+      rightEdgeShows: !!hit && pop.contains(hit),
+    }
+  })
+  expect(layout).toEqual({ pastEdge: true, shifted: 0, rightEdgeShows: true })
+})

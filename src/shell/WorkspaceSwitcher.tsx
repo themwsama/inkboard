@@ -23,7 +23,7 @@ export function WorkspaceSwitcher() {
   useEffect(() => {
     if (!open) return setQuery('')
     void useWorkspace.getState().refreshList()
-    searchRef.current?.focus()
+    searchRef.current?.focus({ preventScroll: true })
     const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
     window.addEventListener('pointerdown', onDown)
     return () => window.removeEventListener('pointerdown', onDown)
