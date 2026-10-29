@@ -46,7 +46,7 @@ test('Settings', async ({ app, page }) => {
 
 test('the first tour step', async ({ app, page }) => {
   await app.open({ tour: true })
-  await expect(page.getByTestId('tour')).toContainText('1 of 5')
+  await expect(page.getByTestId('tour')).toContainText('1 of 6')
   await shot(page, 'tour')
 })
 
