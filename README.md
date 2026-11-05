@@ -41,3 +41,4 @@ Read the documents in order. Each one is self-contained enough to implement its 
 | 09 | [Testing](docs/09-testing.md) | Unit, integration, end-to-end, feature-flag matrix, memory and speed tests, test tiers, code review, release checklist |
 | 10 | [Roadmap](docs/10-roadmap.md) | Phases, task breakdown, acceptance criteria |
 | 11 | [Risks and open questions](docs/11-risks-and-open-questions.md) | Known risks, mitigations, and items to verify in Phase 0 |
+| 12 | [v1 hardening and polish](docs/12-v1-hardening.md) | The post-Phase 6 review: audit findings, work packages, owner actions |
