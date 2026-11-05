@@ -2,6 +2,18 @@
 
 The self-review run after Phase 6 (branch `fm/inkboard-v1`). Five read-only audits (Rust core, UI, spec conformance, CI/CD, security) produced the findings below; each was checked against the code before it was planned. Work runs in packages that do not share files, each in its own worktree, and every package passes the full gate before it is merged.
 
+## Status
+
+Every package below is merged into `fm/inkboard-v1` ([PR #13](https://github.com/themwsama/inkboard/pull/13)). A final cross-package review (lock order, error paths that used to be silent, focus handling, the CI workflows) found two defects, both fixed with tests: the tab on screen could be evicted from the board cache after a failed save recovered, and a release dry run on a branch named its zip with a slash. Overlapping tab-order writes from a held ⌥⌘↓ were serialized too. Wave 3 then closed the remaining audit items:
+
+- `links.json` parsed once and cached for read-only callers (`inklink://`, the mirror).
+- Backup listing ignores names that aren't backup stamps (no panic on odd file names).
+- Text color, highlight and size marks accept only design-token values.
+- Unique keys in the ⌘⇧F results.
+- A chat reply the core never ends is closed after the run timeout.
+- A weekly `cargo audit` and `pnpm audit` workflow.
+- The Mac-only checks for this work in [RELEASE-CHECK-LOCAL](RELEASE-CHECK-LOCAL.md).
+
 ## Gate (every package)
 
 - `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test:unit` (coverage ≥ 80 %)
