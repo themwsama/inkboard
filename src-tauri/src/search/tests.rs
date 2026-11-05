@@ -79,6 +79,55 @@ fn sync_reads_only_what_changed_and_drops_what_is_gone() {
 }
 
 #[test]
+fn a_manifest_write_that_changes_no_title_reindexes_nothing() {
+    let mut s = setup();
+    s.index.sync(&s.manifest.id, &s.folder, &s.manifest).unwrap();
+    let newest =
+        |s: &Setup| -> i64 { s.index.conn.query_row("SELECT max(rowid) FROM entries", [], |r| r.get(0)).unwrap() };
+    let before = newest(&s);
+    // What a tab switch does: the manifest is rewritten with another last_tab_id.
+    let mut switched = s.manifest.clone();
+    switched.last_tab_id = Some("t_other".into());
+    crate::workspace::manifest::write(&s.folder, &switched).unwrap();
+    s.index.sync(&s.manifest.id, &s.folder, &switched).unwrap();
+    assert_eq!(newest(&s), before, "no row was written again");
+    // A title change still is.
+    let tab = s.manifest.tabs[0].clone();
+    let renamed = crate::workspace::tabs::rename(&s.folder, &switched, &tab.id, "Heat").unwrap().0;
+    s.index.sync(&s.manifest.id, &s.folder, &renamed).unwrap();
+    let by_title = s.index.query(&s.manifest.id, "heat").unwrap();
+    assert!(by_title.iter().any(|hit| hit.kind == "tab" && hit.title == "Heat"));
+}
+
+#[test]
+fn changed_linked_text_is_indexed_again() {
+    let mut s = setup();
+    let tab = s.manifest.tabs[0].clone();
+    std::fs::create_dir_all(s.folder.join("assets/text")).unwrap();
+    std::fs::write(s.folder.join("assets/text/l_3f2a.txt"), "Carnot efficiency").unwrap();
+    std::fs::write(
+        s.folder.join("links.json"),
+        json!({"version":1,"links":{"l_3f2a":{"name":"slides.pdf","kind":"pdf","path":"/x/slides.pdf","status":"ok",
+            "derived":{"text":"assets/text/l_3f2a.txt"}}}})
+        .to_string(),
+    )
+    .unwrap();
+    write_board(
+        &s.folder,
+        &tab.file,
+        &tab.id,
+        json!({"shape:c": {"typeName":"shape","id":"shape:c","type":"document","x":0,"y":0,
+            "props":{"name":"slides.pdf","ref":{"type":"link","linkId":"l_3f2a"}}}}),
+    );
+    s.index.sync(&s.manifest.id, &s.folder, &s.manifest).unwrap();
+    assert_eq!(s.index.query(&s.manifest.id, "carnot").unwrap().len(), 1);
+    crate::workspace::atomic::write_atomic(&s.folder.join("assets/text/l_3f2a.txt"), b"Boltzmann entropy").unwrap();
+    s.index.sync(&s.manifest.id, &s.folder, &s.manifest).unwrap();
+    assert!(s.index.query(&s.manifest.id, "carnot").unwrap().is_empty());
+    assert_eq!(s.index.query(&s.manifest.id, "boltzmann").unwrap().len(), 1);
+}
+
+#[test]
 fn videos_are_found_on_their_notes_tab() {
     let mut s = setup();
     let dir = s.folder.join("videos/dQw4w9WgXcQ");
