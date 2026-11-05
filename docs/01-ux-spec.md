@@ -339,6 +339,8 @@ A modal with four sections: General, Agents (shown only when `chat` is on), Boar
 | Window | Standard macOS items |
 | Help | Show tour, Reveal Logs |
 
+**Export Tab as PDF… / PNG…** asks where to save first, then renders. On a tab with no items it shows the toast "Nothing to export" and no dialog. While one export runs, pressing the shortcut again does nothing, and an export is dropped quietly if its tab closes while it renders.
+
 Menu items of a feature that is off are removed, and their shortcuts do nothing: Import Video (`youtubeImport`), Export (`export`), Find and Find in Inkboard (`search`), Toggle Chat (`chat`).
 
 ### 14.1 Find

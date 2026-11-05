@@ -16,6 +16,9 @@ async function png(editor: Editor, ids: TLShapeId[], background: boolean): Promi
 
 export const safeName = (title: string) => title.replace(/[/\\:*?"<>|]/g, '-').trim() || 'Untitled'
 
+/** False for a tab with no items; there is nothing to write. */
+export const hasContent = (editor: Editor) => editor.getCurrentPageShapeIds().size > 0
+
 /** Returns the saved path, or null when the user cancelled or there is nothing to export. */
 export async function exportPng(editor: Editor, title: string): Promise<string | null> {
   const ids = [...editor.getCurrentPageShapeIds()]
@@ -58,11 +61,22 @@ export async function buildPdf(editor: Editor): Promise<Uint8Array | null> {
   return pdf.save()
 }
 
+/**
+ * Asks where to save first, so a cancelled dialog costs no rendering. Returns null when the user
+ * cancelled, there is nothing to export, or the editor was disposed (the tab closed) mid-render.
+ */
 export async function exportPdf(editor: Editor, title: string): Promise<string | null> {
-  const bytes = await buildPdf(editor)
-  if (!bytes) return null
+  if (!hasContent(editor)) return null
   const path = await core.pickSavePath(`${safeName(title)}.pdf`, 'pdf')
-  if (!path) return null
+  if (!path || editor.isDisposed) return null
+  let bytes: Uint8Array | null
+  try {
+    bytes = await buildPdf(editor)
+  } catch (e) {
+    if (editor.isDisposed) return null
+    throw e
+  }
+  if (!bytes || editor.isDisposed) return null
   await core.exportWrite(path, bytes)
   return path
 }
