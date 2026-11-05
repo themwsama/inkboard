@@ -141,6 +141,13 @@ export class FakeAgents {
     const mirror = tab ? tab.file.replace(/\.board\.json$/, '.md') : 'workspace.json'
     const steps: Step[] = [() => ({ tool: `read ${mirror}` })]
     if (text.includes('FAKE_SLOW')) return [...steps, () => ({ text: 'Let me look' }), () => ({ wait: true as const })]
+    if (text.includes('FAKE_CITE')) {
+      // Cites the last tab (and the selected item, if any), an unknown tab, and a time in a video.
+      const last = ws.tabs[ws.tabs.length - 1]
+      const item = context.selection[0]?.id
+      const reply = `See [${last.title}](inkboard:tab/${last.id}${item ? `#${item}` : ''}) and [Ghost](inkboard:tab/t_gone). The proof starts at [1:23] and ends at [1:02:05]. Source: https://www.youtube.com/watch?v=capCapCap01`
+      return [...steps, ...reply.split(/(?<= )/).map((w) => () => ({ text: w }))]
+    }
     const where = tab ? `**${tab.title}**` : `**${ws.name}**`
     const words = `${AGENT_LABEL[agent]} here. On ${where} I see:\n\n- your notes\n- one sheet`.split(/(?<= )/)
     return [...steps, ...words.map((w) => () => ({ text: w }))]

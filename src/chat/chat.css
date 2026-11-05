@@ -170,10 +170,23 @@
   padding: 0;
   background: transparent;
 }
-.ib-md a {
+.ib-md a,
+.ib-md .ib-cite {
   color: var(--ink);
   text-decoration: underline;
   text-decoration-color: var(--marker);
+}
+.ib-md .ib-cite {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.ib-md .ib-cite:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  border-radius: var(--radius-xs);
 }
 
 .ib-sysline {
