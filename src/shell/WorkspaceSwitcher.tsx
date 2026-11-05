@@ -19,6 +19,7 @@ export function WorkspaceSwitcher() {
   const [query, setQuery] = useState('')
   const ref = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!open) return setQuery('')
@@ -32,6 +33,7 @@ export function WorkspaceSwitcher() {
   const shown = workspaces.filter((w) => w.name.toLowerCase().includes(query.trim().toLowerCase()))
   const choose = (id: string) => {
     setOpen(false)
+    buttonRef.current?.focus()
     if (id !== manifest?.id)
       useWorkspace
         .getState()
@@ -42,6 +44,7 @@ export function WorkspaceSwitcher() {
   return (
     <div className="ib-switcher" ref={ref} data-tour="switcher">
       <button
+        ref={buttonRef}
         type="button"
         className={cx('ib-switcher-btn', open && 'is-open')}
         aria-haspopup="dialog"
@@ -61,6 +64,7 @@ export function WorkspaceSwitcher() {
           if (e.key === 'Escape') {
             e.stopPropagation()
             setOpen(false)
+            buttonRef.current?.focus()
           }
         }}
       >
@@ -97,7 +101,10 @@ export function WorkspaceSwitcher() {
           tabIndex={open ? 0 : -1}
           className="ib-menu-item ib-menu-new"
           data-testid="new-inkboard"
-          onClick={() => setNewOpen(true)}
+          onClick={() => {
+            buttonRef.current?.focus() // the dialog returns focus here, not into the closing popover
+            setNewOpen(true)
+          }}
         >
           <Icon name="plus" size={15} />
           <span>New inkboard</span>

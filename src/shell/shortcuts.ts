@@ -55,6 +55,12 @@ function onKeyDown(e: KeyboardEvent) {
     useWorkspace.getState().stepTab(e.shiftKey ? -1 : 1)
     return
   }
+  if (e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    if (isTextTarget(e.target) || isModalOpen()) return
+    e.preventDefault()
+    runCommand(e.key === 'ArrowUp' ? 'move-tab-up' : 'move-tab-down')
+    return
+  }
   if (e.metaKey && !e.ctrlKey && !e.altKey) return onModKey(e)
   if (e.metaKey || e.ctrlKey || e.altKey || isTextTarget(e.target) || isModalOpen()) return
   const ink = INKS[Number(e.key) - 1]

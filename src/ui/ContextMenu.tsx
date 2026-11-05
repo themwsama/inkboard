@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from './cx'
 import { Icon } from './Icon'
@@ -27,6 +27,17 @@ interface ContextMenuProps {
 export function ContextMenu({ x, y, items, label, onClose }: ContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x, y })
+  const trigger = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null)
+
+  // Focus goes back to what had it, unless a choice already moved it somewhere on purpose (a rename field, a dialog).
+  useEffect(() => {
+    const from = trigger.current
+    const menu = ref.current
+    return () => {
+      const at = document.activeElement
+      if (from?.isConnected && (!at || at === document.body || menu?.contains(at))) from.focus?.()
+    }
+  }, [])
 
   useLayoutEffect(() => {
     const el = ref.current

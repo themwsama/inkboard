@@ -48,9 +48,32 @@ async function runExport(kind: 'pdf' | 'png') {
   if (path) useUi.getState().toast(`Exported ${path.split('/').pop()}`)
 }
 
+/** Moves the active tab one place up or down the list; focus stays on the tab if it was there. */
+function moveActiveTab(delta: -1 | 1) {
+  const { manifest, activeTabId } = useWorkspace.getState()
+  const from = manifest?.tabs.findIndex((t) => t.id === activeTabId) ?? -1
+  const to = from + delta
+  if (!manifest || from < 0 || to < 0 || to >= manifest.tabs.length) return
+  const hadFocus = !!document.activeElement?.closest('[role="tab"]')
+  useWorkspace
+    .getState()
+    .moveTab(manifest.tabs[from].id, to)
+    .catch(fail('move tab'))
+    .finally(() => {
+      // Moving the row in the DOM drops its focus.
+      if (hadFocus && activeTabId)
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body)
+            document.querySelector<HTMLElement>(`[role="tab"][data-tab-id="${activeTabId}"]`)?.focus()
+        })
+    })
+}
+
 const COMMANDS: Record<string, () => void> = {
   settings: () => useUi.getState().openSettings(),
   'new-inkboard': () => useUi.getState().setNewInkboardOpen(true),
+  'move-tab-up': () => moveActiveTab(-1),
+  'move-tab-down': () => moveActiveTab(1),
   'new-tab': () => void useWorkspace.getState().createTab().catch(fail('new tab')),
   'open-inkboard': () => useUi.getState().setSwitcherOpen(true),
   reveal: () => {
