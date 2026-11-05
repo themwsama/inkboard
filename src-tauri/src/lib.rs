@@ -14,6 +14,7 @@ mod menu;
 pub mod mirror;
 mod pasteboard;
 pub mod paths;
+mod recent;
 pub mod search;
 pub mod settings;
 pub mod trash;
@@ -74,7 +75,7 @@ pub fn run() {
                 tracing::error!(%error, "canvas tools are unavailable; Inkboard will still open");
             }
             allow_asset_root(app.handle(), &core.root());
-            app.set_menu(menu::build(app.handle(), core.features())?)?;
+            app.set_menu(menu::build(app.handle(), core.features(), &core.recent_workspaces())?)?;
             app.manage(core);
             Ok(())
         })

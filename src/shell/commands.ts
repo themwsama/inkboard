@@ -115,6 +115,14 @@ const COMMANDS: Record<string, () => void> = {
   delete: () => withEditor(deleteSelection),
 }
 
+/** File → Open Recent entries arrive as `recent:<inkboard id>`; they open like a pick in the switcher. */
+const RECENT_PREFIX = 'recent:'
+
+function openRecent(id: string) {
+  if (id === useWorkspace.getState().manifest?.id) return
+  void useWorkspace.getState().open(id).catch(fail('open recent inkboard'))
+}
+
 function withEditor(run: (editor: NonNullable<ReturnType<typeof activeEditor>>) => void) {
   const editor = activeEditor()
   if (editor) run(editor)
@@ -128,6 +136,10 @@ export function runCommand(id: string, from: 'key' | 'menu' = 'key'): boolean {
   const now = performance.now()
   if (from === 'menu' && now - (handledAt.get(id) ?? -Infinity) < MENU_DEDUPE_MS) return true
   if (from === 'key') handledAt.set(id, now)
+  if (id.startsWith(RECENT_PREFIX)) {
+    openRecent(id.slice(RECENT_PREFIX.length))
+    return true
+  }
   const format = FORMAT[id]
   if (format) {
     const tt = richText()

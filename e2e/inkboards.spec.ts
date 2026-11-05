@@ -105,3 +105,25 @@ test('an inkboard that fails to open is reported', async ({ app, page }) => {
   await expect(page.getByRole('status').filter({ hasText: 'History is on a disk that is not connected' })).toBeVisible()
   await expect(page.getByTestId('switcher')).toContainText('Welcome')
 })
+
+test('File → Open Recent lists opened inkboards newest first and opens one from a menu action', async ({
+  app,
+  page,
+}) => {
+  const history = await app.fake((f) => f.workspaceCreate('History'))
+  const welcome = await app.fake((f) => f.workspaceByName('Welcome')!.manifest.id)
+  await page.keyboard.press('Meta+o')
+  await page.getByTestId('switcher-item').filter({ hasText: 'History' }).click()
+  await expect(page.getByTestId('window-title')).toHaveText('History — Tab 1')
+  await app.ready()
+  const recent = () => app.fake(async (f) => (await f.settingsGet()).recentWorkspaces)
+  expect(await recent()).toEqual([history.id, welcome])
+
+  await app.menu(`recent:${welcome}`)
+  await expect(page.getByTestId('window-title')).toHaveText('Welcome — Getting started')
+  await expect.poll(recent).toEqual([welcome, history.id])
+
+  await app.menu('recent:w_gone')
+  await expect(page.locator('.ib-toast')).toBeVisible()
+  expect(await recent()).toEqual([welcome, history.id])
+})

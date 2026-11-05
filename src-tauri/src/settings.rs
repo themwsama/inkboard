@@ -65,6 +65,8 @@ pub struct Settings {
     pub root_folder: PathBuf,
     pub open_last_workspace: bool,
     pub last_workspace: Option<String>,
+    /// Ids of the inkboards opened last, newest first (File → Open Recent); the core's, like `last_workspace`.
+    pub recent_workspaces: Vec<String>,
     pub default_agent: String,
     pub allow_agent_shell: bool,
     pub keymap: Keymap,
@@ -81,6 +83,7 @@ impl Default for Settings {
             root_folder: paths::default_root(),
             open_last_workspace: true,
             last_workspace: None,
+            recent_workspaces: Vec::new(),
             default_agent: "claude".into(),
             allow_agent_shell: false,
             keymap: Keymap::default(),
@@ -136,6 +139,7 @@ fn from_value(value: Value) -> Settings {
         root_folder: pick(&map, "rootFolder").unwrap_or(defaults.root_folder.clone()),
         open_last_workspace: pick(&map, "openLastWorkspace").unwrap_or(defaults.open_last_workspace),
         last_workspace: pick(&map, "lastWorkspace").unwrap_or(None),
+        recent_workspaces: crate::recent::sanitize(pick(&map, "recentWorkspaces").unwrap_or_default()),
         default_agent: pick(&map, "defaultAgent")
             .filter(|a: &String| a == "claude" || a == "codex")
             .unwrap_or(defaults.default_agent.clone()),

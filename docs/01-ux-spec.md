@@ -335,7 +335,8 @@ A modal with four sections: General, Agents (shown only when `chat` is on), Boar
 | Menu | Items |
 |---|---|
 | Inkboard | About, Settings… (⌘,), Quit |
-| File | New Inkboard (⌘⇧N), New Tab (⌘T), Open Inkboard… (⌘O), Import Video… (⌘⇧I), Reveal in Finder (⌘⇧R), Export Tab as PDF… / PNG… |
+| File | New Inkboard (⌘⇧N), New Tab (⌘T), Open Inkboard… (⌘O), Open Recent ▸, Import Video… (⌘⇧I), Reveal in Finder (⌘⇧R), Export Tab as PDF… / PNG… |
+| File → Open Recent | The last 8 inkboards opened, newest first, by name (the open one included); choosing one opens it like a pick in the switcher, and a toast explains if it was deleted meanwhile. Then a separator and Clear Menu. With none: a disabled "No Recent Inkboards" and a disabled Clear Menu. Rebuilt after open, create, rename and a root change. |
 | Edit | Undo, Redo, Cut, Copy, Paste, Duplicate, Delete, Select All, Find (⌘F), Find in Inkboard (⌘⇧F) |
 | Format | Bold, Italic, Underline, Strikethrough, Highlight, Bigger (⌘⇧.), Smaller (⌘⇧,), Bullets, Numbers, Checklist |
 | View | Toggle Sidebar (⌘\), Toggle Chat (⌘J), Zoom In, Zoom Out, Actual Size |

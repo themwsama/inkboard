@@ -27,6 +27,8 @@ import { searchBoards } from './fakeSearch'
 import { words } from '../../search/text'
 import { invalid, slugify, uniqueSlug, validateName, validateTabTitle } from './names'
 
+/** How many inkboards File → Open Recent keeps (matches the core). */
+const RECENT_MAX = 8
 const ROOT = '/Users/you/Notes'
 const KEYMAP_DEFAULTS = { select: 'v', pen: 'p', eraser: 'e', text: 't', shape: 's', arrow: 'a', sheet: 'l' }
 
@@ -146,6 +148,7 @@ export class FakeCore implements CoreApi, CoreEventsApi {
       rootFolder: ROOT,
       openLastWorkspace: true,
       lastWorkspace: null,
+      recentWorkspaces: [],
       defaultAgent: 'claude',
       allowAgentShell: false,
       keymap: { ...KEYMAP_DEFAULTS },
@@ -186,7 +189,18 @@ export class FakeCore implements CoreApi, CoreEventsApi {
 
   // ---- settings ----
   private view(): SettingsView {
-    return { ...clone(this.settings), effectiveFeatures: { ...this.features }, rootOk: this.rootOk }
+    // Inkboards that are gone drop out of the list, as the core does when listing.
+    const recentWorkspaces = this.settings.recentWorkspaces.filter((id) => this.workspaces.has(id))
+    return {
+      ...clone({ ...this.settings, recentWorkspaces }),
+      effectiveFeatures: { ...this.features },
+      rootOk: this.rootOk,
+    }
+  }
+
+  /** The menu's Clear Menu (native in the app, so not part of the core API). */
+  clearRecent() {
+    this.settings = { ...this.settings, recentWorkspaces: [] }
   }
 
   async settingsGet() {
@@ -200,7 +214,11 @@ export class FakeCore implements CoreApi, CoreEventsApi {
     }
     const { effectiveFeatures: _e, rootOk: _r, ...plain } = next as Settings & Partial<SettingsView>
     const rootChanged = plain.rootFolder !== this.settings.rootFolder
-    this.settings = { ...clone(plain), lastWorkspace: this.settings.lastWorkspace }
+    this.settings = {
+      ...clone(plain),
+      lastWorkspace: this.settings.lastWorkspace,
+      recentWorkspaces: this.settings.recentWorkspaces,
+    }
     // Choosing a folder in the fake always picks a writable one.
     if (rootChanged || !this.rootOk) {
       if (rootChanged) this.workspaces.clear()
@@ -283,7 +301,8 @@ export class FakeCore implements CoreApi, CoreEventsApi {
   async workspaceOpen(id: string) {
     const ws = this.ws(id)
     this.openWorkspaceId = id
-    this.settings = { ...this.settings, lastWorkspace: ws.manifest.name }
+    const recent = [id, ...this.settings.recentWorkspaces.filter((r) => r !== id)].slice(0, RECENT_MAX)
+    this.settings = { ...this.settings, lastWorkspace: ws.manifest.name, recentWorkspaces: recent }
     return clone(ws.manifest)
   }
 
