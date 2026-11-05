@@ -188,7 +188,7 @@ impl Core {
         self.sink.emit("link-status-changed", payload);
     }
 
-    fn links_guard(&self) -> AppResult<std::sync::MutexGuard<'_, ()>> {
+    pub(super) fn links_guard(&self) -> AppResult<std::sync::MutexGuard<'_, ()>> {
         self.links_lock.lock().map_err(|_| AppError::new("state", "Link state is unavailable"))
     }
 }

@@ -2,6 +2,7 @@
 import { DEFAULT_FEATURES, effectiveFeatures, flagState } from '../../features/flags'
 import type { CoreApi, CoreEventsApi, Unlisten } from '../core'
 import type {
+  CleanupScan,
   AgentId,
   AppError,
   BackupInfo,
@@ -64,6 +65,7 @@ export class FakeCore implements CoreApi, CoreEventsApi {
   readonly links = new FakeLinks(
     () => this.features.fileImport,
     (workspaceId, status) => this.emit('link-status-changed', { workspaceId, ...status }),
+    (workspaceId) => [...(this.workspaces.get(workspaceId)?.boards.values() ?? [])].map((b) => b.tldraw),
   )
   /** The pretend Claude Code and Codex. */
   readonly agents = new FakeAgents({
@@ -481,6 +483,16 @@ export class FakeCore implements CoreApi, CoreEventsApi {
 
   async linkRecords(workspaceId: string, linkIds: string[]) {
     return this.links.linkRecords(workspaceId, linkIds)
+  }
+
+  async assetsCleanupScan(workspaceId: string) {
+    this.ws(workspaceId)
+    return this.links.cleanupScan(workspaceId)
+  }
+
+  async assetsCleanupApply(workspaceId: string, expected: CleanupScan) {
+    this.ws(workspaceId)
+    return this.links.cleanupApply(workspaceId, expected)
   }
 
   async assetSave(workspaceId: string, bytes: Uint8Array, name: string) {
