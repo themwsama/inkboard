@@ -3,7 +3,7 @@ import { core } from '../ipc/commands'
 import { useSearch } from './searchStore'
 
 beforeEach(() =>
-  useSearch.setState({ findOpen: false, panelOpen: false, panelQuery: '', hits: [], hitsFor: '', error: null }),
+  useSearch.setState({ findOpen: false, panelOpen: false, panelQuery: '', hits: [], hitsFor: '', forWorkspace: null, error: null }),
 )
 
 test('find and the panel exclude each other, and stepping wraps around', () => {
@@ -40,4 +40,23 @@ test('a late answer to an older query is dropped, and errors show', async () => 
   expect(useSearch.getState()).toMatchObject({ hits: [], error: 'The search index failed' })
   await useSearch.getState().setPanelQuery('w', '  ')
   expect(useSearch.getState()).toMatchObject({ hits: [], error: null })
+})
+
+test('the query and hits are cleared when another inkboard opens, and a late answer from the old one is dropped', async () => {
+  const hit = { kind: 'tab' as const, path: 'tabs/a.board.json', tabId: 't', shapeId: null, title: 'A', snippet: 'A' }
+  const spy = vi.spyOn(core, 'search')
+  spy.mockResolvedValueOnce([hit])
+  await useSearch.getState().setPanelQuery('w1', 'entropy')
+  useSearch.getState().syncWorkspace('w1')
+  expect(useSearch.getState()).toMatchObject({ panelQuery: 'entropy', hits: [hit] })
+  useSearch.getState().syncWorkspace('w2')
+  expect(useSearch.getState()).toMatchObject({ panelQuery: '', hits: [], hitsFor: '', forWorkspace: 'w2' })
+
+  let late!: (v: (typeof hit)[]) => void
+  spy.mockReturnValueOnce(new Promise((r) => (late = r)))
+  const pending = useSearch.getState().setPanelQuery('w2', 'entropy')
+  useSearch.getState().syncWorkspace('w3')
+  late([hit])
+  await pending
+  expect(useSearch.getState().hits).toEqual([])
 })
