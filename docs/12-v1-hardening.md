@@ -44,4 +44,5 @@ The self-review run after Phase 6 (branch `fm/inkboard-v1`). Five read-only audi
 
 - **tldraw license key.** [R20](11-risks-and-open-questions.md) says the evaluation key expired on 2026-11-04. Put the hobby or commercial key in `.env.local` (or the vault) and rebuild, or production builds will hide the canvas.
 - **License.** No `LICENSE` file until the owner picks one; the README says so.
+- **Codex project config.** Check on the Mac whether `codex exec --ignore-user-config` loads an inkboard's `.codex/config.toml` (for example a planted `mcp_servers` entry that would start a process). If it does, Codex runs need the same treatment as Claude's `--setting-sources ""`. The Codex CLI could not be installed in the cloud session to check.
 - Mac-only checks in [RELEASE-CHECK-LOCAL.md](RELEASE-CHECK-LOCAL.md).
