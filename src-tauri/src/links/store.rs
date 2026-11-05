@@ -1,7 +1,9 @@
 //! Reads and writes `links.json`. It is ordinary workspace content that agents and Finder can edit,
 //! so it is parsed as untrusted input: a bad entry is kept aside, a bad file is set aside (03 §10).
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::SystemTime;
 
 use serde_json::{json, Map, Value};
 
@@ -20,6 +22,38 @@ pub fn load(folder: &Path) -> LinksFile {
     })
 }
 
+/// A parsed `links.json` with the (mtime, length) it was read at.
+type Cached = (SystemTime, u64, Arc<LinksFile>);
+
+fn cache() -> &'static Mutex<HashMap<PathBuf, Cached>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, Cached>>> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+#[cfg(test)]
+pub static PARSES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The links of an inkboard, for hot read-only paths (`inklink://`, mirror rendering), which ask
+/// once per linked item. The parse is reused while `links.json` keeps its mtime and length, and
+/// `save` drops it. Mutators must use `try_load`, which always reads fresh.
+pub fn load_cached(folder: &Path) -> Arc<LinksFile> {
+    let path = folder.join(LINKS_FILE);
+    let stamp = std::fs::metadata(&path).and_then(|m| Ok((m.modified()?, m.len()))).ok();
+    let Some((mtime, len)) = stamp else {
+        return Arc::new(load(folder));
+    };
+    if let Some((m, l, file)) = cache().lock().ok().and_then(|c| c.get(&path).cloned()) {
+        if m == mtime && l == len {
+            return file;
+        }
+    }
+    let file = Arc::new(load(folder));
+    if let Ok(mut c) = cache().lock() {
+        c.insert(path, (mtime, len, file.clone()));
+    }
+    file
+}
+
 /// The links of an inkboard, for code that will save them back. A missing file is empty. A file
 /// that is not valid JSON is renamed `links.corrupt-<ts>.json` first, so saving never destroys it.
 /// A file that cannot be read at all (permissions, IO) is an error, so nothing is written over it.
@@ -31,7 +65,11 @@ pub fn try_load(folder: &Path) -> AppResult<LinksFile> {
         Err(err) => return Err(AppError::io("read links.json", &err)),
     };
     match serde_json::from_slice::<Value>(&bytes) {
-        Ok(value) => Ok(parse(&value)),
+        Ok(value) => {
+            #[cfg(test)]
+            PARSES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(parse(&value))
+        }
         Err(err) => {
             tracing::error!(error = %err, "links.json could not be read; setting it aside");
             let aside = folder.join(format!("links.corrupt-{}.json", chrono::Utc::now().format("%Y%m%dT%H%M%S")));
@@ -65,7 +103,11 @@ pub fn save(folder: &Path, file: &LinksFile) -> AppResult<()> {
     for (id, entry) in &file.links {
         links.insert(id.clone(), serde_json::to_value(entry)?);
     }
-    atomic::write_json(&folder.join(LINKS_FILE), &json!({ "version": VERSION, "links": links }))?;
+    let path = folder.join(LINKS_FILE);
+    atomic::write_json(&path, &json!({ "version": VERSION, "links": links }))?;
+    if let Ok(mut c) = cache().lock() {
+        c.remove(&path);
+    }
     Ok(())
 }
 
@@ -149,5 +191,27 @@ mod tests {
         let aside: Vec<_> = std::fs::read_dir(dir.path()).unwrap().filter_map(|e| e.ok()).collect();
         assert_eq!(aside.len(), 1);
         assert_eq!(std::fs::read(aside[0].path()).unwrap(), b"{nope");
+    }
+
+    #[test]
+    fn cached_reads_reuse_the_parse_until_the_file_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut file = LinksFile::default();
+        file.links.insert("l_3f2a".into(), entry("/Users/me/a.pdf"));
+        save(dir.path(), &file).unwrap();
+        let before = PARSES.load(std::sync::atomic::Ordering::SeqCst);
+        for _ in 0..5 {
+            assert_eq!(load_cached(dir.path()).links.len(), 1);
+        }
+        assert_eq!(PARSES.load(std::sync::atomic::Ordering::SeqCst) - before, 1);
+        // An external edit (different length) is seen.
+        let mut edited = file.clone();
+        edited.links.insert("l_4f2b".into(), entry("/Users/me/b.pdf"));
+        let json = serde_json::to_vec(&json!({ "version": 1, "links": edited.links })).unwrap();
+        std::fs::write(dir.path().join(LINKS_FILE), json).unwrap();
+        assert_eq!(load_cached(dir.path()).links.len(), 2);
+        // A save through the store is seen too.
+        save(dir.path(), &file).unwrap();
+        assert_eq!(load_cached(dir.path()).links.len(), 1);
     }
 }

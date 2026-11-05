@@ -1,5 +1,6 @@
 // Conversations per inkboard and agent, the streaming reply, and agent install/login checks (05 §9).
 import { create } from 'zustand'
+import { CHAT_RUN_TIMEOUT_MIN, CHAT_STALL_MARGIN_MS } from '../app/constants'
 import { core } from '../ipc/commands'
 import { errorMessage, logError } from '../ipc/errors'
 import type { AgentId, AgentStatus, ChatContext, ChatDeltaEvent } from '../ipc/types'
@@ -15,7 +16,7 @@ import {
   type ChatEntry,
   type Conversation,
 } from './chatModel'
-import { AGENT_LOGIN, AGENT_MISSING, newChatLine, reconnectedLine, stillLoggedOutLine } from './copy'
+import { AGENT_LOGIN, AGENT_MISSING, newChatLine, reconnectedLine, runTimeoutLine, stillLoggedOutLine } from './copy'
 
 /** Events that arrive before `agent_send` returned its run id are held, up to this many. */
 const EARLY_EVENT_LIMIT = 500
@@ -48,12 +49,37 @@ const checking = new Map<AgentId, Promise<AgentStatus | undefined>>()
 /** Conversations whose Stop came before the core named the run; it is stopped once named. */
 const stopAsked = new Set<string>()
 
+/** Per conversation: ends a reply the core never finished (restarted, or its last event was lost). */
+const watchdogs = new Map<string, ReturnType<typeof setTimeout>>()
+const STALL_MS = CHAT_RUN_TIMEOUT_MIN * 60_000 + CHAT_STALL_MARGIN_MS
+
 export const useChat = create<ChatState>((set, get) => {
   const update = (key: string, change: (c: Conversation) => Conversation) =>
     set({ conversations: { ...get().conversations, [key]: change(get().conversations[key] ?? EMPTY_CONVERSATION) } })
   const add = (key: string, entry: ChatEntry) => update(key, (c) => withEntry(c, entry))
   const notice = (key: string, error: string) =>
     add(key, { kind: 'message', message: localMessage('assistant', '', error) })
+
+  const disarm = (key: string) => {
+    clearTimeout(watchdogs.get(key))
+    watchdogs.delete(key)
+  }
+  /** (Re)starts the silence timer; every event from the run restarts it. */
+  const arm = (key: string, agent: AgentId) => {
+    disarm(key)
+    watchdogs.set(
+      key,
+      setTimeout(() => {
+        watchdogs.delete(key)
+        const pending = get().conversations[key]?.pending
+        if (!pending) return
+        // If the run is somehow alive, its late end event finds no pending reply and only frees the run id.
+        if (pending.runId) core.agentStop(pending.runId).catch((e) => logError('stop agent', e))
+        update(key, (c) => ({ ...c, pending: null }))
+        notice(key, runTimeoutLine(agent, CHAT_RUN_TIMEOUT_MIN))
+      }, STALL_MS),
+    )
+  }
 
   const setStatus = (agent: AgentId, status: AgentStatus) => set({ statuses: { ...get().statuses, [agent]: status } })
 
@@ -126,6 +152,7 @@ export const useChat = create<ChatState>((set, get) => {
       // Busy from the click: a reply with no run id yet blocks a second send until the core answers.
       update(key, (c) => startReply(c, ''))
       stopAsked.delete(key)
+      arm(key, agent)
       try {
         const { runId } = await core.agentSend(workspaceId, agent, text, context)
         set({ runs: { ...get().runs, [runId]: key } })
@@ -137,6 +164,7 @@ export const useChat = create<ChatState>((set, get) => {
       } catch (e) {
         logError('send to agent', e)
         stopAsked.delete(key)
+        disarm(key)
         update(key, (c) => ({ ...c, pending: null }))
         notice(key, errorMessage(e))
       }
@@ -169,6 +197,8 @@ export const useChat = create<ChatState>((set, get) => {
         return
       }
       update(key, (c) => applyDelta(c, delta))
+      if (delta.kind === 'done' || delta.kind === 'error') disarm(key)
+      else if (get().conversations[key]?.pending) arm(key, delta.agent)
       // A run that failed on login means the account is no longer connected (Settings → Agents).
       if (delta.kind === 'error' && delta.message.error === AGENT_LOGIN[delta.agent]) {
         const { account: _gone, ...known } = get().statuses[delta.agent] ?? { installed: true }

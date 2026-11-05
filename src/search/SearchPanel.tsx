@@ -80,7 +80,7 @@ export function SearchPanel() {
       )}
       <ul className="ib-results" aria-label="Results">
         {shown.map((hit, i) => (
-          <li key={`${hit.kind}/${hit.path}/${hit.shapeId ?? ''}`}>
+          <li key={`${hit.kind}/${hit.path}/${hit.shapeId ?? ''}/${i}`}>
             <button
               type="button"
               className={cx('ib-result', i === active && 'is-active')}

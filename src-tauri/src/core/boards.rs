@@ -156,7 +156,7 @@ impl Core {
 }
 
 fn write_mirror_file(folder: &Path, mirror_path: &Path, title: &str, board: &BoardFile) {
-    let links = crate::links::store::load(folder);
+    let links = crate::links::store::load_cached(folder);
     let files = mirror::FileContext { folder, links: &links };
     let text = mirror::render(&board.tab_id, title, board.rev, &board.tldraw, &files);
     if let Err(err) = atomic::write_atomic(mirror_path, text.as_bytes()) {

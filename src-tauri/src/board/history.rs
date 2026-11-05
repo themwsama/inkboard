@@ -60,17 +60,33 @@ fn sorted_ids(dir: &Path) -> AppResult<Vec<String>> {
     let mut ids: Vec<String> = entries
         .filter_map(|e| e.ok())
         .map(|e| e.file_name().to_string_lossy().to_string())
-        .filter(|name| name.ends_with(SUFFIX))
+        .filter(|name| is_backup_name(name))
         .collect();
     ids.sort_by_key(|id| sort_key(id));
     Ok(ids)
 }
 
-/// Orders `stamp.board.json` before `stamp-2.board.json` before `stamp-10.board.json`.
+/// A name this module wrote: `YYYY-MM-DDTHH-MM-SS` (ASCII), optionally `-N`, then the suffix.
+/// Anything else in the folder (Finder files, odd names) is not a backup and is left alone.
+fn is_backup_name(name: &str) -> bool {
+    const SHAPE: &[u8; 19] = b"dddd-dd-ddTdd-dd-dd";
+    let Some(base) = name.strip_suffix(SUFFIX) else { return false };
+    let bytes = base.as_bytes();
+    if bytes.len() < SHAPE.len() {
+        return false;
+    }
+    let stamp_ok =
+        bytes.iter().zip(SHAPE).all(|(b, shape)| if *shape == b'd' { b.is_ascii_digit() } else { b == shape });
+    let rest = &bytes[SHAPE.len()..];
+    stamp_ok && (rest.is_empty() || (rest[0] == b'-' && rest.len() > 1 && rest[1..].iter().all(u8::is_ascii_digit)))
+}
+
+/// Orders `stamp.board.json` before `stamp-2.board.json` before `stamp-10.board.json`. Never
+/// panics: a name that is not a backup name sorts by what it has.
 fn sort_key(id: &str) -> (String, u32) {
-    let base = id.trim_end_matches(SUFFIX);
-    let stamp_len = "2026-10-21T10-00-00".len().min(base.len());
-    let (stamp, rest) = base.split_at(stamp_len);
+    let base = id.strip_suffix(SUFFIX).unwrap_or(id);
+    let stamp_len = if base.is_char_boundary(19) { 19 } else { base.len() };
+    let (stamp, rest) = base.split_at(stamp_len.min(base.len()));
     let n = rest.trim_start_matches('-').parse().unwrap_or(1);
     (stamp.to_string(), n)
 }
@@ -139,5 +155,30 @@ mod tests {
     fn path_like_ids_are_refused() {
         let dir = tempfile::tempdir().unwrap();
         assert!(read(dir.path(), "a", "../x.board.json").is_err());
+    }
+
+    #[test]
+    fn odd_names_in_the_folder_are_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..22 {
+            backup_bytes(dir.path(), "a", format!("{i}").as_bytes()).unwrap();
+        }
+        let folder = dir.path().join(".inkboard/history/a");
+        for odd in
+            ["é日本語日本語日本語日本語日本語.board.json", "short.board.json", "ééééééééééé.board.json", "x.board.json"]
+        {
+            fs::write(folder.join(odd), b"odd").unwrap();
+        }
+        backup_bytes(dir.path(), "a", b"new").unwrap();
+        let backups = list(dir.path(), "a").unwrap();
+        assert_eq!(backups.len(), KEEP_BACKUPS);
+        assert!(backups.iter().all(|b| b.id.is_ascii()));
+        assert!(folder.join("short.board.json").exists());
+    }
+
+    #[test]
+    fn sort_key_never_panics_on_a_char_boundary() {
+        let _ = sort_key("ééééééééééé.board.json");
+        let _ = sort_key("日本語日本語日本語日本語日本語日本語.board.json");
     }
 }

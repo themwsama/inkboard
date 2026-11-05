@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { CHAT_RUN_TIMEOUT_MIN, CHAT_STALL_MARGIN_MS } from '../app/constants'
 import { events } from '../ipc/commands'
 import type { FakeCore } from '../ipc/fake/fakeCore'
 import { conversationKey } from './chatModel'
@@ -154,6 +155,21 @@ describe('chat store', () => {
     expect(conversation().entries.some((e) => e.kind === 'message' && e.message.text === 'FAKE_SLOW')).toBe(true)
     useChat.getState().stop(ws().id, 'claude')
     await vi.runAllTimersAsync()
+  })
+
+  test('a run the core never ends is closed with the timeout sentence', async () => {
+    await useChat.getState().send(ws().id, 'claude', 'FAKE_SLOW', context())
+    await vi.advanceTimersByTimeAsync(CHAT_RUN_TIMEOUT_MIN * 60_000)
+    expect(conversation().pending).not.toBeNull()
+    await vi.advanceTimersByTimeAsync(CHAT_STALL_MARGIN_MS + fake.agents.stepMs * 10)
+    expect(conversation().pending).toBeNull()
+    expect(
+      conversation().entries.some(
+        (e) =>
+          e.kind === 'message' &&
+          e.message.error === "Claude Code didn't finish within 15 minutes, so Inkboard stopped it.",
+      ),
+    ).toBe(true)
   })
 
   test('notes are added as system lines', () => {

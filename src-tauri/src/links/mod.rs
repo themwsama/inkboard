@@ -164,7 +164,7 @@ pub fn servable_image(folder: &Path, id: &str) -> Option<(PathBuf, &'static str)
     if !model::is_link_id(id) {
         return None;
     }
-    let entry = store::load(folder).links.remove(id)?;
+    let entry = store::load_cached(folder).links.get(id)?.clone();
     if entry.kind != LinkKind::Image {
         return None;
     }
@@ -182,7 +182,7 @@ pub fn servable_document(folder: &Path, id: &str) -> Option<PathBuf> {
     if !model::is_link_id(id) {
         return None;
     }
-    let entry = store::load(folder).links.remove(id)?;
+    let entry = store::load_cached(folder).links.get(id)?.clone();
     let path = match entry.kind {
         LinkKind::Pdf => PathBuf::from(&entry.path),
         LinkKind::Docx => folder.join(entry.derived.pages.as_ref()?),
