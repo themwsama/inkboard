@@ -4,7 +4,15 @@ use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Runtime};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::core::Core;
 use crate::features::{Feature, FeatureSet};
+use crate::workspace::WorkspaceSummary;
+use std::sync::Arc;
+use tauri::Manager;
+
+/// Menu id of an Open Recent entry is `recent:<inkboard id>`; the UI opens it like the switcher does.
+pub const RECENT_PREFIX: &str = "recent:";
+const CLEAR_RECENT: &str = "clear-recent";
 
 type Item<'a> = (&'a str, &'a str, Option<&'a str>);
 
@@ -19,7 +27,11 @@ fn submenu<R: Runtime>(app: &AppHandle<R>, title: &str, list: &[Item]) -> tauri:
     Submenu::with_items(app, title, true, &refs)
 }
 
-pub fn build<R: Runtime>(app: &AppHandle<R>, features: FeatureSet) -> tauri::Result<Menu<R>> {
+pub fn build<R: Runtime>(
+    app: &AppHandle<R>,
+    features: FeatureSet,
+    recent: &[WorkspaceSummary],
+) -> tauri::Result<Menu<R>> {
     let about = PredefinedMenuItem::about(app, Some("About Inkboard"), Some(AboutMetadata::default()))?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
     let app_menu = Submenu::with_items(
@@ -38,20 +50,30 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, features: FeatureSet) -> tauri::Res
             &PredefinedMenuItem::quit(app, None)?,
         ],
     )?;
-    let mut file_items: Vec<Item> = vec![
-        ("new-inkboard", "New Inkboard", Some("CmdOrCtrl+Shift+N")),
-        ("new-tab", "New Tab", Some("CmdOrCtrl+T")),
-        ("open-inkboard", "Open Inkboard…", Some("CmdOrCtrl+O")),
-    ];
+    let first = items(
+        app,
+        &[
+            ("new-inkboard", "New Inkboard", Some("CmdOrCtrl+Shift+N")),
+            ("new-tab", "New Tab", Some("CmdOrCtrl+T")),
+            ("open-inkboard", "Open Inkboard…", Some("CmdOrCtrl+O")),
+        ],
+    )?;
+    let open_recent = recent_menu(app, recent)?;
+    let mut later: Vec<Item> = vec![];
     if features.is_on(Feature::YoutubeImport) {
-        file_items.push(("import-video", "Import Video…", Some("CmdOrCtrl+Shift+I")));
+        later.push(("import-video", "Import Video…", Some("CmdOrCtrl+Shift+I")));
     }
-    file_items.push(("reveal", "Reveal in Finder", Some("CmdOrCtrl+Shift+R")));
+    later.push(("reveal", "Reveal in Finder", Some("CmdOrCtrl+Shift+R")));
     if features.is_on(Feature::Export) {
-        file_items.push(("export-pdf", "Export Tab as PDF…", None));
-        file_items.push(("export-png", "Export Tab as PNG…", None));
+        later.push(("export-pdf", "Export Tab as PDF…", None));
+        later.push(("export-png", "Export Tab as PNG…", None));
     }
-    let file = submenu(app, "File", &file_items)?;
+    let later = items(app, &later)?;
+    let mut file_list: Vec<&dyn tauri::menu::IsMenuItem<R>> =
+        first.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<R>).collect();
+    file_list.push(&open_recent);
+    file_list.extend(later.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<R>));
+    let file = Submenu::with_items(app, "File", true, &file_list)?;
     let edit = edit_menu(app, features)?;
     let format = submenu(
         app,
@@ -95,6 +117,38 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, features: FeatureSet) -> tauri::Res
     Menu::with_items(app, &[&app_menu, &file, &edit, &format, &view, &window, &help])
 }
 
+/// File → Open Recent: the names newest first, then Clear Menu. Empty, both are disabled (01 §14).
+fn recent_menu<R: Runtime>(app: &AppHandle<R>, recent: &[WorkspaceSummary]) -> tauri::Result<Submenu<R>> {
+    let mut entries: Vec<MenuItem<R>> = recent
+        .iter()
+        .map(|w| MenuItem::with_id(app, format!("{RECENT_PREFIX}{}", w.id), &w.name, true, None::<&str>))
+        .collect::<tauri::Result<_>>()?;
+    if entries.is_empty() {
+        entries.push(MenuItem::with_id(app, "no-recent", "No Recent Inkboards", false, None::<&str>)?);
+    }
+    let separator = PredefinedMenuItem::separator(app)?;
+    let clear = MenuItem::with_id(app, CLEAR_RECENT, "Clear Menu", !recent.is_empty(), None::<&str>)?;
+    let mut list: Vec<&dyn tauri::menu::IsMenuItem<R>> =
+        entries.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<R>).collect();
+    list.extend([&separator as &dyn tauri::menu::IsMenuItem<R>, &clear]);
+    Submenu::with_items(app, "Open Recent", true, &list)
+}
+
+/// Rebuilds the menu bar so Open Recent follows the core's list (after open, create, rename, root change).
+pub fn refresh<R: Runtime>(app: &AppHandle<R>) {
+    let handle = app.clone();
+    let result = app.run_on_main_thread(move || {
+        let core = handle.state::<Arc<Core>>();
+        let menu = build(&handle, core.features(), &core.recent_workspaces());
+        if let Err(err) = menu.and_then(|m| handle.set_menu(m).map(|_| ())) {
+            tracing::error!(error = %err, "could not rebuild the menu");
+        }
+    });
+    if let Err(err) = result {
+        tracing::error!(error = %err, "could not rebuild the menu");
+    }
+}
+
 fn edit_menu<R: Runtime>(app: &AppHandle<R>, features: FeatureSet) -> tauri::Result<Submenu<R>> {
     let history = items(app, &[("undo", "Undo", Some("CmdOrCtrl+Z")), ("redo", "Redo", Some("CmdOrCtrl+Shift+Z"))])?;
     let actions = items(app, &[("duplicate", "Duplicate", Some("CmdOrCtrl+D")), ("delete", "Delete", None)])?;
@@ -123,6 +177,13 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) {
     if id == "reveal-logs" {
         if let Err(err) = app.opener().open_path(crate::logging::log_dir().to_string_lossy(), None::<&str>) {
             tracing::error!(error = %err, "could not open the log folder");
+        }
+        return;
+    }
+    if id == CLEAR_RECENT {
+        match app.state::<Arc<Core>>().recent_clear() {
+            Ok(()) => refresh(app),
+            Err(err) => tracing::error!(error = %err, "could not clear the recent inkboards"),
         }
         return;
     }

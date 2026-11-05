@@ -22,6 +22,8 @@ export interface Settings {
   rootFolder: string
   openLastWorkspace: boolean
   lastWorkspace: string | null
+  /** Ids of the inkboards opened last, newest first, at most 8 (File → Open Recent); the core's. */
+  recentWorkspaces: string[]
   defaultAgent: 'claude' | 'codex'
   allowAgentShell: boolean
   keymap: Keymap

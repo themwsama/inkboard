@@ -28,6 +28,7 @@ pub fn settings_get(core: State<'_, Arc<Core>>) -> SettingsView {
 pub fn settings_set(app: AppHandle, core: State<'_, Arc<Core>>, settings: Settings) -> AppResult<SettingsView> {
     let view = core.settings_set(settings)?;
     crate::allow_asset_root(&app, &core.root());
+    crate::menu::refresh(&app);
     Ok(view)
 }
 
@@ -37,13 +38,17 @@ pub fn workspace_list(core: State<'_, Arc<Core>>) -> AppResult<Vec<WorkspaceSumm
 }
 
 #[tauri::command(async)]
-pub fn workspace_create(core: State<'_, Arc<Core>>, name: String) -> AppResult<WorkspaceSummary> {
-    core.workspace_create(&name)
+pub fn workspace_create(app: AppHandle, core: State<'_, Arc<Core>>, name: String) -> AppResult<WorkspaceSummary> {
+    let created = core.workspace_create(&name)?;
+    crate::menu::refresh(&app);
+    Ok(created)
 }
 
 #[tauri::command(async)]
-pub fn workspace_open(core: State<'_, Arc<Core>>, id: String) -> AppResult<WorkspaceManifest> {
-    core.workspace_open(&id)
+pub fn workspace_open(app: AppHandle, core: State<'_, Arc<Core>>, id: String) -> AppResult<WorkspaceManifest> {
+    let manifest = core.workspace_open(&id)?;
+    crate::menu::refresh(&app);
+    Ok(manifest)
 }
 
 #[tauri::command(async)]
@@ -52,8 +57,17 @@ pub fn workspace_snapshot(core: State<'_, Arc<Core>>, id: String) -> AppResult<W
 }
 
 #[tauri::command(async)]
-pub fn workspace_update(core: State<'_, Arc<Core>>, id: String, patch: WorkspacePatch) -> AppResult<WorkspaceManifest> {
-    core.workspace_update(&id, &patch)
+pub fn workspace_update(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    id: String,
+    patch: WorkspacePatch,
+) -> AppResult<WorkspaceManifest> {
+    let manifest = core.workspace_update(&id, &patch)?;
+    if patch.name.is_some() {
+        crate::menu::refresh(&app);
+    }
+    Ok(manifest)
 }
 
 #[tauri::command(async)]

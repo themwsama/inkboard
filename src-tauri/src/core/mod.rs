@@ -141,6 +141,12 @@ impl Core {
         let settings = self.settings_snapshot();
         let root_ok = crate::paths::check_writable_dir(&settings.root_folder).is_ok();
         self.root_reported_ok.store(root_ok, Ordering::Relaxed);
+        let settings = if root_ok {
+            let ids = self.recent_workspaces().into_iter().map(|w| w.id).collect();
+            Settings { recent_workspaces: ids, ..settings }
+        } else {
+            settings
+        };
         SettingsView { settings, effective_features: self.features, root_ok }
     }
 
@@ -148,7 +154,9 @@ impl Core {
     /// open inkboard; the UI then rescans.
     pub fn settings_set(&self, next: Settings) -> AppResult<SettingsView> {
         settings::validate(&next)?;
-        let next = Settings { last_workspace: self.settings_snapshot().last_workspace, ..next };
+        let current = self.settings_snapshot();
+        let next =
+            Settings { last_workspace: current.last_workspace, recent_workspaces: current.recent_workspaces, ..next };
         let previous_root = self.root();
         let previous_ok = self.root_reported_ok.load(Ordering::Relaxed);
         settings::save(&self.settings_file, &next)?;
@@ -178,6 +186,18 @@ impl Core {
         let root = self.root();
         crate::paths::check_writable_dir(&root)?;
         Ok(root)
+    }
+
+    /// The recently opened inkboards, newest first. Ones gone from the notes root are left out.
+    pub fn recent_workspaces(&self) -> Vec<WorkspaceSummary> {
+        let settings = self.settings_snapshot();
+        let Ok(found) = workspace::list(&settings.root_folder) else { return Vec::new() };
+        let summaries: Vec<WorkspaceSummary> = found.iter().map(|(_, m)| workspace::summary(m)).collect();
+        crate::recent::resolve(&settings.recent_workspaces, summaries)
+    }
+
+    pub fn recent_clear(&self) -> AppResult<()> {
+        self.update_settings(|s| Settings { recent_workspaces: Vec::new(), ..s })
     }
 
     pub fn workspace_list(&self) -> AppResult<Vec<WorkspaceSummary>> {
@@ -226,7 +246,11 @@ impl Core {
         self.mcp_state.set_workspace(Some((id.to_string(), folder)));
         self.search_warm(id);
         let name = manifest.name.clone();
-        self.update_settings(|s| Settings { last_workspace: Some(name), ..s })?;
+        self.update_settings(|s| Settings {
+            recent_workspaces: crate::recent::push(&s.recent_workspaces, id),
+            last_workspace: Some(name),
+            ..s
+        })?;
         Ok(manifest)
     }
 

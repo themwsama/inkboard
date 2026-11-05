@@ -63,6 +63,7 @@ Inkboard names may contain any characters except `/` and `:` (an inkboard is a f
   "rootFolder": "/Users/me/Notes",
   "openLastWorkspace": true,
   "lastWorkspace": "Physics 101",
+  "recentWorkspaces": ["w_3f9a1c20", "w_81b2d4e7"],
   "defaultAgent": "claude",
   "allowAgentShell": false,
   "keymap": { "select": "v", "pen": "p", "eraser": "e", "text": "t", "shape": "s", "arrow": "a", "sheet": "l" },
@@ -73,6 +74,7 @@ Inkboard names may contain any characters except `/` and `:` (an inkboard is a f
 ```
 
 - `lastWorkspace` belongs to the core, which sets it when an inkboard opens. `settings_set` keeps the core's value and ignores the one the UI sends.
+- `recentWorkspaces` (File → Open Recent) is the core's too: inkboard ids, newest first, at most 8, no duplicates. Every successful `workspace_open` moves its id to the front. `settings_get` and the menu leave out ids no longer in the notes root; Clear Menu empties the list. `settings_set` keeps the core's value.
 - `features` holds only overrides. The effective set is the build-time defaults in `config/features.json`, then these overrides, then the dependency rules ([09 §4](09-testing.md)). Keys: `chat`, `mcpCanvasTools`, `youtubeImport`, `whisperFallback`, `fileImport`, `search`, `export`. Changes apply on the next launch.
 - Ink, highlight, and background colors are not stored as hex values anywhere. Documents store color names (`black`, `red`, …) and preset ids, and the design system maps them to values.
 
