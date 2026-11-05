@@ -28,9 +28,10 @@ use crate::board::load;
 use crate::error::{AppError, AppResult};
 use crate::events::EventSink;
 use crate::features::FeatureSet;
-use crate::links::model::Status;
+use crate::links::model::{LinksFile, Status};
 use crate::links::store;
 use crate::mirror::{self, FileContext};
+use crate::watcher::KnownHashes;
 use crate::workspace::manifest::{self, slug_of, TabMeta, WorkspaceManifest};
 use crate::workspace::tabs;
 
@@ -81,6 +82,10 @@ pub struct McpState {
     video_host: std::sync::OnceLock<VideoHost>,
     /// Searches the open inkboard through the core's index: `(workspace id, query)`.
     search_host: std::sync::OnceLock<SearchHost>,
+    /// Serializes read-modify-write of `workspace.json` with the core's tab and inkboard edits.
+    manifest_lock: Arc<Mutex<()>>,
+    /// The core's record of its own writes, so the watcher ignores a manifest written here.
+    known: Arc<KnownHashes>,
 }
 
 pub type SearchHost = Box<dyn Fn(&str, &str) -> AppResult<Value> + Send + Sync>;
@@ -89,6 +94,16 @@ pub type VideoHost = Box<dyn Fn(&str, &str, bool) -> AppResult<Value> + Send + S
 
 impl McpState {
     pub fn new(sink: Arc<dyn EventSink>, features: FeatureSet) -> Self {
+        Self::shared(sink, features, Arc::new(Mutex::new(())), Arc::new(KnownHashes::default()))
+    }
+
+    /// A server that shares the core's manifest lock and write record.
+    pub fn shared(
+        sink: Arc<dyn EventSink>,
+        features: FeatureSet,
+        manifest_lock: Arc<Mutex<()>>,
+        known: Arc<KnownHashes>,
+    ) -> Self {
         Self {
             sink,
             features,
@@ -96,6 +111,8 @@ impl McpState {
             pending: Mutex::new(HashMap::new()),
             video_host: std::sync::OnceLock::new(),
             search_host: std::sync::OnceLock::new(),
+            manifest_lock,
+            known,
         }
     }
 

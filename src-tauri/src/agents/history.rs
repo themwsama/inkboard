@@ -68,7 +68,8 @@ pub fn load(folder: &Path, agent: AgentId) -> AppResult<Vec<ChatMessage>> {
 /// Appends messages, one JSON object per line.
 pub fn append(folder: &Path, agent: AgentId, messages: &[ChatMessage]) -> AppResult<()> {
     let path = chat_file(folder, agent);
-    if let Some(dir) = path.parent() {
+    // Only the chat subfolder: if the inkboard folder is gone or renamed, saving must not recreate it.
+    if let Some(dir) = path.parent().filter(|_| folder.is_dir()) {
         std::fs::create_dir_all(dir).map_err(|e| AppError::io("create the chat folder", &e))?;
     }
     let mut lines = String::new();
@@ -151,6 +152,19 @@ mod tests {
             stopped: false,
             at: "2026-10-22T10:00:00Z".into(),
         }
+    }
+
+    #[test]
+    fn append_does_not_recreate_a_missing_inkboard_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let gone = root.path().join("OldName");
+        let err = append(&gone, AgentId::Claude, &[message(1, Role::User)]).unwrap_err();
+        assert_eq!(err.code, "io");
+        assert!(!gone.exists(), "a renamed inkboard's old folder came back");
+        // An existing inkboard folder still gets its chat subfolder.
+        std::fs::create_dir(&gone).unwrap();
+        append(&gone, AgentId::Claude, &[message(1, Role::User)]).unwrap();
+        assert_eq!(load(&gone, AgentId::Claude).unwrap().len(), 1);
     }
 
     #[test]

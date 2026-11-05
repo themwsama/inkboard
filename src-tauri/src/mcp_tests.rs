@@ -327,3 +327,42 @@ async fn video_tools_start_an_import_and_read_its_context() {
     let gone = handler.call("get_video_context", json!({"video":"dQw4w9WgXcQ"})).await.unwrap_err();
     assert_eq!(gone.message, "Video context deleted or moved");
 }
+
+#[tokio::test]
+async fn list_tabs_reports_a_corrupt_tab_without_failing_the_call() {
+    let root = tempfile::tempdir().unwrap();
+    let (folder, manifest) = crate::workspace::create(root.path(), "Notes").unwrap();
+    let broken = crate::workspace::tabs::create(&folder, &manifest, Some("Broken")).unwrap().1;
+    std::fs::write(folder.join(&broken.file), b"{ not a board").unwrap();
+    let (tx, _) = mpsc::unbounded_channel();
+    let state = Arc::new(McpState::new(Arc::new(Sink(tx)), crate::features::FeatureSet::all_on()));
+    state.set_workspace(Some((manifest.id.clone(), folder.clone())));
+    let listed = Handler { state }.call("list_tabs", json!({})).await.unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 2);
+    assert!(listed[0].get("error").is_none(), "{listed}");
+    assert_eq!(listed[0]["items"], 0);
+    assert_eq!(listed[1]["id"], broken.id.as_str());
+    assert!(listed[1]["error"].as_str().is_some_and(|e| !e.is_empty()), "{listed}");
+}
+
+#[test]
+fn concurrent_create_tab_calls_keep_every_tab_in_the_manifest() {
+    let root = tempfile::tempdir().unwrap();
+    let (folder, manifest) = crate::workspace::create(root.path(), "Notes").unwrap();
+    let (tx, _) = mpsc::unbounded_channel();
+    let state = Arc::new(McpState::new(Arc::new(Sink(tx)), crate::features::FeatureSet::all_on()));
+    state.set_workspace(Some((manifest.id.clone(), folder.clone())));
+    std::thread::scope(|scope| {
+        for t in 0..6 {
+            let state = &state;
+            scope.spawn(move || {
+                for i in 0..5 {
+                    create_tab(state, &json!({"title": format!("Tab {t}-{i}")})).unwrap();
+                }
+            });
+        }
+    });
+    let after = manifest::read(&folder).unwrap();
+    assert_eq!(after.tabs.len(), 1 + 30);
+    assert_eq!(std::fs::read_dir(folder.join("tabs")).unwrap().count(), after.tabs.len());
+}
