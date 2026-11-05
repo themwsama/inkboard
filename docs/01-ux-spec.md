@@ -79,11 +79,13 @@ Every inkboard has one or more tabs. Each tab is one endless canvas stored as on
 - Each row shows the name and its `⌘N` shortcut (for the first 9 tabs). The active tab is visibly marked.
 - **Click** a tab to switch. The canvas transitions to the new tab.
 - **Double-click** a tab name to rename it inline. Enter saves, Esc cancels, and clicking away saves. An empty name is rejected.
-- **Right-click** a tab for a menu: Rename · Duplicate tab · Delete tab.
+- **Right-click** a tab for a menu: Rename · Duplicate tab · Move up · Move down · Delete tab.
 - **Delete** asks "Delete tab "X"? Its file moves to the Trash." It moves the tab file and its mirror to the macOS Trash. Deleting the last tab creates a blank "Untitled" tab, so an inkboard never has zero tabs.
 - `＋ New tab` adds "Untitled" at the end and opens it.
-- **Drag to reorder** (v1.1, nice to have). The order is stored in `workspace.json`.
-- ⌘1–9 jumps to a tab. ⌃Tab and ⌃⇧Tab go to the next and previous tab.
+- **Drag to reorder.** Press on a tab and drag up or down; a line marks where it will land, and Esc cancels. The order is stored in `workspace.json`. If it can't be saved, the old order returns and a toast says why. Nothing animates while tabs move.
+- **Keyboard.** The tab list is one tab stop. ↑ and ↓ move focus between tabs, Home and End jump to the first and last. Enter or Space switches to the focused tab, F2 renames it (so does Enter on the active tab). ⌥⌘↑ and ⌥⌘↓ move the active tab up or down, as do **Move up** and **Move down** in the tab menu.
+- Closing a menu or dialog puts focus back where it was. Tab and Shift+Tab stay inside an open dialog.
+- ⌘1–9 jumps to a tab. ⌃Tab and ⌃⇧Tab go to the next and previous tab. ⌥⌘↑ and ⌥⌘↓ reorder (handled in the UI; the native menu has no entry for them).
 
 ## 5. Toolbar (floating over the canvas)
 

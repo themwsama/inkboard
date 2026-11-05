@@ -4,6 +4,7 @@ import { core } from '../ipc/commands'
 import { errorMessage, logError } from '../ipc/errors'
 import { useUi } from './uiStore'
 import type { AgentId, BoardSettings, TabMeta, WorkspaceManifest, WorkspaceSummary } from '../ipc/types'
+import { moveId } from './tabOrder'
 
 export type SaveState = 'saved' | 'saving'
 
@@ -23,6 +24,8 @@ interface WorkspaceState {
   createTab(): Promise<void>
   renameTab(tabId: string, title: string): Promise<void>
   duplicateTab(tabId: string): Promise<void>
+  /** Moves a tab to `index`; updates at once and rolls back (and throws) if the core refuses. */
+  moveTab(tabId: string, index: number): Promise<void>
   deleteTab(tabId: string): Promise<void>
   setBoard(board: BoardSettings): Promise<void>
   /** The inkboard's chat agent; each agent keeps its own conversation (05 §9). */
@@ -120,6 +123,24 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     set({ manifest: withTab(get().manifest ?? manifest, tab, tabId) })
     get().switchTab(tab.id)
     void get().refreshList()
+  },
+
+  async moveTab(tabId, index) {
+    const manifest = get().manifest
+    if (!manifest) return
+    const from = manifest.tabs.findIndex((t) => t.id === tabId)
+    const ids = manifest.tabs.map((t) => t.id)
+    const order = moveId(ids, from, index)
+    if (from < 0 || order.every((id, i) => id === ids[i])) return
+    const byId = new Map(manifest.tabs.map((t) => [t.id, t]))
+    set({ manifest: { ...manifest, tabs: order.map((id) => byId.get(id)!) } })
+    try {
+      await core.workspaceUpdate(manifest.id, { tabOrder: order })
+    } catch (e) {
+      const latest = get().manifest
+      if (latest?.id === manifest.id) set({ manifest: { ...latest, tabs: manifest.tabs } })
+      throw e
+    }
   },
 
   async deleteTab(tabId) {
