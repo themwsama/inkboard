@@ -4,8 +4,8 @@ name: ci
 # specs drive Chromium against the in-memory fake core, so they need no Mac. The Rust core runs on
 # macOS: its file watcher, trash, hdiutil and Tauri shell are built for macOS, and clippy must see the
 # cfg(target_os = "macos") code. `ci-ok` is the single required check for branch protection.
-# Action majors: checkout v5, setup-node v5, cache v5 and upload-artifact v6 run on Node 24. pnpm/action-setup
-# stays at v4, the newest major we could confirm; bump it once a Node 24 release is verified.
+# Action majors run on Node 24: checkout v5, setup-node v5, cache v5, upload-artifact v6 and pnpm/action-setup v6
+# (which reads the pnpm version from package.json's packageManager). Dependabot keeps them current.
 on:
   pull_request:
   push:
@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -53,7 +53,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -87,7 +87,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
           node-version: 24
