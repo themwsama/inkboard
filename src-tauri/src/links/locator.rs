@@ -44,9 +44,12 @@ fn iso_time(time: Option<SystemTime>) -> String {
 pub use mac::MacLocator;
 
 /// Without bookmarks and volume ids a link is found by its path alone (rename tracking is macOS only).
+/// Built with `MacLocator::default()` on every platform, like the macOS one.
 #[cfg(not(target_os = "macos"))]
 #[derive(Default)]
-pub struct MacLocator;
+pub struct MacLocator {
+    _private: (),
+}
 
 #[cfg(not(target_os = "macos"))]
 impl Locator for MacLocator {
@@ -263,7 +266,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.txt");
         std::fs::write(&path, b"x").unwrap();
-        let locator = MacLocator;
+        let locator = MacLocator::default();
         let id = identity_of(&path, &locator).unwrap();
         let uuid = id.volume_uuid.clone().expect("a volume uuid");
         let Lookup::Found(found) = locator.find_by_id(&uuid, id.file_id) else { panic!("not found by id") };
