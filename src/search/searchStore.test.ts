@@ -3,7 +3,15 @@ import { core } from '../ipc/commands'
 import { useSearch } from './searchStore'
 
 beforeEach(() =>
-  useSearch.setState({ findOpen: false, panelOpen: false, panelQuery: '', hits: [], hitsFor: '', forWorkspace: null, error: null }),
+  useSearch.setState({
+    findOpen: false,
+    panelOpen: false,
+    panelQuery: '',
+    hits: [],
+    hitsFor: '',
+    forWorkspace: null,
+    error: null,
+  }),
 )
 
 test('find and the panel exclude each other, and stepping wraps around', () => {
