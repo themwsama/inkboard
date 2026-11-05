@@ -51,10 +51,21 @@ function evict(entry: CachedBoard) {
   void entry.persister.flush().finally(() => entry.persister.dispose())
 }
 
+/**
+ * Evicts the least recently used tabs beyond the cap. A tab with changes the core hasn't stored
+ * (a save that is failing, say) is kept past the cap until it is saved, so no edit is dropped.
+ */
+export function trimCache(keep?: CachedBoard) {
+  for (const entry of [...cache.values()]) {
+    if (cache.size <= STORE_CACHE_SIZE) return
+    if (entry !== keep && !entry.persister.isDirty) evict(entry)
+  }
+}
+
 function remember(entry: CachedBoard) {
   cache.delete(entry.key)
   cache.set(entry.key, entry)
-  while (cache.size > STORE_CACHE_SIZE) evict(cache.values().next().value!)
+  trimCache(entry)
 }
 
 export function cachedBoard(workspaceId: string, tabId: string): CachedBoard | undefined {
@@ -85,6 +96,7 @@ export function adoptBoard(workspaceId: string, tabId: string, board: BoardFile)
       onSaving: () => observer.onSaving(),
       onSaved: () => observer.onSaved(),
       onError: (m) => observer.onError(m),
+      onClean: () => trimCache(),
     }),
     template: board.tldraw ? null : (board.template ?? 'blank'),
     camera: null,
@@ -117,6 +129,15 @@ export function cachedBoardsOf(workspaceId: string): CachedBoard[] {
 
 export async function flushAll(): Promise<void> {
   await Promise.all([...cache.values()].map((e) => e.persister.flush()))
+}
+
+/** Saves every cached tab, then drops them all (the open inkboard is going away). */
+export async function disposeAllBoards(): Promise<void> {
+  await flushAll()
+  for (const entry of [...cache.values()]) {
+    cache.delete(entry.key)
+    entry.persister.dispose()
+  }
 }
 
 /**

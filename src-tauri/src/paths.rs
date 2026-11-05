@@ -136,9 +136,13 @@ pub fn check_writable_dir(path: &Path) -> AppResult<()> {
     if !path.is_dir() {
         return Err(AppError::new("root_invalid", "That folder doesn't exist"));
     }
-    let probe = path.join(format!(".inkboard-write-test-{}", std::process::id()));
+    // Unique per call: threads probing the same folder must not remove each other's file.
+    let probe = path.join(format!(".inkboard-write-test-{}", uuid::Uuid::new_v4().simple()));
     std::fs::write(&probe, b"")
-        .and_then(|_| std::fs::remove_file(&probe))
+        .and_then(|_| match std::fs::remove_file(&probe) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            other => other,
+        })
         .map_err(|e| AppError::new("root_invalid", "Inkboard can't write to that folder").with_detail(e.to_string()))
 }
 
@@ -216,5 +220,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert!(check_writable_dir(dir.path()).is_ok());
         assert_eq!(check_writable_dir(&dir.path().join("nope")).unwrap_err().code, "root_invalid");
+    }
+
+    #[test]
+    fn concurrent_probes_of_one_folder_all_pass_and_leave_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    for _ in 0..50 {
+                        check_writable_dir(dir.path()).unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 }

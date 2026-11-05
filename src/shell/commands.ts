@@ -2,7 +2,7 @@
 import type { Editor as TipTapEditor } from '@tiptap/core'
 import { activeEditor } from '../canvas/activeEditor'
 import { deleteSelection, duplicateSelection, zoomIn, zoomOut, zoomReset } from '../canvas/actions'
-import { exportPdf, exportPng } from '../canvas/export'
+import { exportPdf, exportPng, hasContent } from '../canvas/export'
 import { core } from '../ipc/commands'
 import { errorMessage, logError } from '../ipc/errors'
 import { stepFontPx } from '../richtext/fontSize'
@@ -40,12 +40,21 @@ const FORMAT: Record<string, (tt: TipTapEditor) => unknown> = {
   'format-checklist': (tt) => tt.chain().focus().toggleTaskList().run(),
 }
 
+/** An export is running (its save dialog or its render); a repeated shortcut waits for it. */
+let exporting = false
+
 async function runExport(kind: 'pdf' | 'png') {
   const editor = activeEditor()
   const title = activeTab(useWorkspace.getState())?.title ?? 'Untitled'
-  if (!editor || !useSettings.getState().features.export) return
-  const path = await (kind === 'pdf' ? exportPdf(editor, title) : exportPng(editor, title))
-  if (path) useUi.getState().toast(`Exported ${path.split('/').pop()}`)
+  if (!editor || !useSettings.getState().features.export || exporting) return
+  if (!hasContent(editor)) return useUi.getState().toast('Nothing to export', 'close')
+  exporting = true
+  try {
+    const path = await (kind === 'pdf' ? exportPdf(editor, title) : exportPng(editor, title))
+    if (path) useUi.getState().toast(`Exported ${path.split('/').pop()}`)
+  } finally {
+    exporting = false
+  }
 }
 
 /** Moves the active tab one place up or down the list; focus stays on the tab if it was there. */

@@ -298,3 +298,29 @@ fn a_deleted_word_document_has_no_source_but_keeps_its_pages() {
     std::fs::remove_file(&docx).unwrap();
     assert_eq!(word_source(&b.folder, &link.link_id).unwrap_err().code, "not_found");
 }
+
+#[test]
+fn an_unreadable_links_file_is_never_overwritten_by_a_mutator() {
+    let b = Board::new();
+    let pdf = b.file("slides.pdf", &minimal_pdf("x"));
+    // A directory where links.json should be: reading fails with something other than NotFound.
+    std::fs::create_dir(b.folder.join(store::LINKS_FILE)).unwrap();
+    assert!(add_path(&b.folder, &pdf, &locator()).is_err());
+    assert!(resolve_links(&b.folder, None, &locator()).is_err());
+    assert!(b.folder.join(store::LINKS_FILE).is_dir());
+}
+
+#[test]
+fn a_corrupt_links_file_is_kept_aside_when_a_mutator_runs() {
+    let b = Board::new();
+    let pdf = b.file("slides.pdf", &minimal_pdf("x"));
+    std::fs::write(b.folder.join(store::LINKS_FILE), b"{nope").unwrap();
+    add_path(&b.folder, &pdf, &locator()).unwrap();
+    let kept: Vec<_> = std::fs::read_dir(&b.folder)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().starts_with("links.corrupt-"))
+        .collect();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(std::fs::read(kept[0].path()).unwrap(), b"{nope");
+}

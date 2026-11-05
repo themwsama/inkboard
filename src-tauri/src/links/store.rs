@@ -6,26 +6,37 @@ use std::path::Path;
 use serde_json::{json, Map, Value};
 
 use super::model::{is_link_id, LinkEntry, LinksFile};
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::workspace::atomic;
 
 pub const LINKS_FILE: &str = "links.json";
 const VERSION: u64 = 1;
 
-/// The links of an inkboard. A missing file is empty; an unreadable one is renamed
-/// `links.corrupt-<ts>.json` and logged, and the inkboard starts with no links.
+/// The links of an inkboard, for readers. Anything `try_load` refuses reads as no links, and is logged.
 pub fn load(folder: &Path) -> LinksFile {
+    try_load(folder).unwrap_or_else(|err| {
+        tracing::error!(error = %err, "links.json could not be read; treating it as empty");
+        LinksFile::default()
+    })
+}
+
+/// The links of an inkboard, for code that will save them back. A missing file is empty. A file
+/// that is not valid JSON is renamed `links.corrupt-<ts>.json` first, so saving never destroys it.
+/// A file that cannot be read at all (permissions, IO) is an error, so nothing is written over it.
+pub fn try_load(folder: &Path) -> AppResult<LinksFile> {
     let path = folder.join(LINKS_FILE);
-    let Ok(bytes) = std::fs::read(&path) else { return LinksFile::default() };
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(LinksFile::default()),
+        Err(err) => return Err(AppError::io("read links.json", &err)),
+    };
     match serde_json::from_slice::<Value>(&bytes) {
-        Ok(value) => parse(&value),
+        Ok(value) => Ok(parse(&value)),
         Err(err) => {
             tracing::error!(error = %err, "links.json could not be read; setting it aside");
             let aside = folder.join(format!("links.corrupt-{}.json", chrono::Utc::now().format("%Y%m%dT%H%M%S")));
-            if let Err(err) = std::fs::rename(&path, &aside) {
-                tracing::error!(error = %err, "could not set links.json aside");
-            }
-            LinksFile::default()
+            std::fs::rename(&path, &aside).map_err(|e| AppError::io("set the unreadable links.json aside", &e))?;
+            Ok(LinksFile::default())
         }
     }
 }
@@ -118,5 +129,25 @@ mod tests {
         assert!(!dir.path().join(LINKS_FILE).exists());
         let aside = std::fs::read_dir(dir.path()).unwrap().filter_map(|e| e.ok()).count();
         assert_eq!(aside, 1);
+    }
+
+    #[test]
+    fn an_unreadable_file_is_an_error_and_stays_untouched() {
+        // A directory in its place fails with a non-NotFound error, even when run as root.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(LINKS_FILE)).unwrap();
+        assert!(try_load(dir.path()).is_err());
+        assert_eq!(load(dir.path()), LinksFile::default());
+        assert!(dir.path().join(LINKS_FILE).is_dir());
+    }
+
+    #[test]
+    fn a_corrupt_file_survives_as_a_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(LINKS_FILE), b"{nope").unwrap();
+        assert_eq!(try_load(dir.path()).unwrap(), LinksFile::default());
+        let aside: Vec<_> = std::fs::read_dir(dir.path()).unwrap().filter_map(|e| e.ok()).collect();
+        assert_eq!(aside.len(), 1);
+        assert_eq!(std::fs::read(aside[0].path()).unwrap(), b"{nope");
     }
 }

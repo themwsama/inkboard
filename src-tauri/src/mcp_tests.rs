@@ -327,3 +327,63 @@ async fn video_tools_start_an_import_and_read_its_context() {
     let gone = handler.call("get_video_context", json!({"video":"dQw4w9WgXcQ"})).await.unwrap_err();
     assert_eq!(gone.message, "Video context deleted or moved");
 }
+
+#[tokio::test]
+async fn list_tabs_reports_a_corrupt_tab_without_failing_the_call() {
+    let root = tempfile::tempdir().unwrap();
+    let (folder, manifest) = crate::workspace::create(root.path(), "Notes").unwrap();
+    let broken = crate::workspace::tabs::create(&folder, &manifest, Some("Broken")).unwrap().1;
+    std::fs::write(folder.join(&broken.file), b"{ not a board").unwrap();
+    let (tx, _) = mpsc::unbounded_channel();
+    let state = Arc::new(McpState::new(Arc::new(Sink(tx)), crate::features::FeatureSet::all_on()));
+    state.set_workspace(Some((manifest.id.clone(), folder.clone())));
+    let listed = Handler { state }.call("list_tabs", json!({})).await.unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 2);
+    assert!(listed[0].get("error").is_none(), "{listed}");
+    assert_eq!(listed[0]["items"], 0);
+    assert_eq!(listed[1]["id"], broken.id.as_str());
+    assert!(listed[1]["error"].as_str().is_some_and(|e| !e.is_empty()), "{listed}");
+}
+
+#[test]
+fn concurrent_create_tab_calls_keep_every_tab_in_the_manifest() {
+    let root = tempfile::tempdir().unwrap();
+    let (folder, manifest) = crate::workspace::create(root.path(), "Notes").unwrap();
+    let (tx, _) = mpsc::unbounded_channel();
+    let state = Arc::new(McpState::new(Arc::new(Sink(tx)), crate::features::FeatureSet::all_on()));
+    state.set_workspace(Some((manifest.id.clone(), folder.clone())));
+    std::thread::scope(|scope| {
+        for t in 0..6 {
+            let state = &state;
+            scope.spawn(move || {
+                for i in 0..5 {
+                    create_tab(state, &json!({"title": format!("Tab {t}-{i}")})).unwrap();
+                }
+            });
+        }
+    });
+    let after = manifest::read(&folder).unwrap();
+    assert_eq!(after.tabs.len(), 1 + 30);
+    assert_eq!(std::fs::read_dir(folder.join("tabs")).unwrap().count(), after.tabs.len());
+}
+
+#[test]
+fn only_the_newest_previews_are_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    for n in 0..25u64 {
+        let file = std::fs::File::create(dir.path().join(format!("{n:02}.png"))).unwrap();
+        file.set_modified(base + Duration::from_secs(n)).unwrap();
+    }
+    std::fs::write(dir.path().join("notes.txt"), b"x").unwrap();
+    prune_previews(dir.path(), KEEP_PREVIEWS);
+    let mut left: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".png"))
+        .collect();
+    left.sort();
+    assert_eq!(left.len(), KEEP_PREVIEWS);
+    assert_eq!(left[0], "05.png");
+    assert!(dir.path().join("notes.txt").exists());
+}

@@ -13,7 +13,8 @@ vi.mock('../ipc/commands', () => ({
   },
 }))
 
-const { adoptBoard, externalChange, forgetBoard } = await import('./storeCache')
+const { adoptBoard, cachedBoard, disposeAllBoards, externalChange, forgetBoard } = await import('./storeCache')
+const { STORE_CACHE_SIZE } = await import('../app/constants')
 
 const shape = createShapeId('a')
 
@@ -54,4 +55,41 @@ test('an unchanged file on disk merges nothing', async () => {
   adoptBoard('w', 't', board)
   boardLoad.mockResolvedValue(board)
   expect(await externalChange('w', 't')).toBe(false)
+})
+
+test('a tab whose save is failing is kept past the cap until it is saved, then evicted', async () => {
+  vi.useFakeTimers()
+  try {
+    const failing = adoptBoard('w', 'f', boardAt(1, 0))
+    boardSave.mockRejectedValue(new Error('disk full'))
+    failing.store.update(shape, (r) => ({ ...r, y: 10 }) as typeof r)
+    await failing.persister.flush()
+    expect(failing.persister.isDirty).toBe(true)
+
+    for (let i = 0; i < STORE_CACHE_SIZE + 1; i++) adoptBoard('w', `o${i}`, boardAt(1, 0))
+    expect(cachedBoard('w', 'f')).toBe(failing)
+    expect(cachedBoard('w', 'o0')).toBeUndefined()
+    expect(cachedBoard('w', 'o1')).toBeUndefined()
+
+    boardSave.mockResolvedValue({ rev: 2, savedAt: 'now' })
+    await vi.advanceTimersByTimeAsync(2500)
+    await failing.persister.flush()
+    expect(failing.persister.isDirty).toBe(false)
+    adoptBoard('w', 'last', boardAt(1, 0))
+    expect(cachedBoard('w', 'f')).toBeUndefined()
+  } finally {
+    forgetBoard('w', 'last')
+    vi.useRealTimers()
+    for (let i = 0; i < STORE_CACHE_SIZE + 1; i++) forgetBoard('w', `o${i}`)
+    forgetBoard('w', 'f')
+  }
+})
+
+test('disposeAllBoards saves every cached tab and empties the cache', async () => {
+  boardSave.mockResolvedValue({ rev: 2, savedAt: 'now' })
+  const entry = adoptBoard('w', 't', boardAt(1, 0))
+  entry.store.update(shape, (r) => ({ ...r, y: 10 }) as typeof r)
+  await disposeAllBoards()
+  expect(boardSave).toHaveBeenCalled()
+  expect(cachedBoard('w', 't')).toBeUndefined()
 })

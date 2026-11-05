@@ -260,7 +260,7 @@ Present only when the `youtubeImport` feature is on. See [06](06-video-import.md
   2. Getting transcript
   3. Extracting keyframes (N min → M frames)
   4. `<Agent>` is writing notes
-- **Cancel** and **Import** buttons. Cancel stops the job.
+- **Cancel** and **Import** buttons. Cancel stops the job. Esc or a click outside hides the dialog without stopping a running import; Import video shows the running job again.
 
 On success, a new tab `Video: <title>` opens with the notes sheets. The first sheet has a caption above it: "Imported from YouTube · context saved for chat". A toast confirms. Everything the import produces is saved inside the inkboard folder ([03 §2](03-data-model.md)).
 
@@ -316,7 +316,7 @@ A modal with four sections: General, Agents (shown only when `chat` is on), Boar
    - **Features:** one toggle per feature flag ([09 §4](09-testing.md)): Chat with agents, Agents draw on the canvas, YouTube import, Speech-to-text fallback, File import, Search, Export. A changed toggle shows "Restart Inkboard to apply". Dependent toggles are disabled while their parent is off.
 2. **Agents**
    - Inkboard has no accounts of its own. Chat uses the Claude Code and Codex CLIs on the Mac, with whatever account each is logged into; a hint under the "Accounts" label says so and that Inkboard never sees the password.
-   - One row per agent: its name and a status — **Connected**, **Not logged in**, **Not installed**, **Couldn't check**, or **Checking…** — then the account the CLI names (Claude: email and plan, e.g. "you@example.com · Pro"; Codex: the login method, e.g. "ChatGPT") and the CLI version. A missing CLI shows its install command instead.
+   - One row per agent: its name and a status — **Connected**, **Not logged in**, **Not installed**, **Couldn't check**, or **Checking…** — then the account the CLI names (Claude: email and plan, e.g. "`you@example.com` · Pro"; Codex: the login method, e.g. "ChatGPT") and the CLI version. A missing CLI shows its install command instead.
    - **Log in…** (when installed but not connected) opens Terminal on the CLI's own login: `claude auth login` or `codex login`. The account is connected there, in the CLI's browser flow; Inkboard never reads or stores a credential.
    - **Check again** asks the CLI now. The pane also checks when it opens and each time the window gets focus back, so returning from Terminal updates the row.
 3. **Board**
@@ -340,6 +340,8 @@ A modal with four sections: General, Agents (shown only when `chat` is on), Boar
 | View | Toggle Sidebar (⌘\), Toggle Chat (⌘J), Zoom In, Zoom Out, Actual Size |
 | Window | Standard macOS items |
 | Help | Show tour, Reveal Logs |
+
+**Export Tab as PDF… / PNG…** asks where to save first, then renders. On a tab with no items it shows the toast "Nothing to export" and no dialog. While one export runs, pressing the shortcut again does nothing, and an export is dropped quietly if its tab closes while it renders.
 
 Menu items of a feature that is off are removed, and their shortcuts do nothing: Import Video (`youtubeImport`), Export (`export`), Find and Find in Inkboard (`search`), Toggle Chat (`chat`).
 

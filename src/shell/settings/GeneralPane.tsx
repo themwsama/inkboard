@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { flushAll, disposeAllBoards } from '../../canvas/storeCache'
 import { AgentPicker } from '../../chat/ChatParts'
 import { DEFAULT_FEATURES, effectiveFeatures, FEATURE_PARENT } from '../../features/flags'
 import { core } from '../../ipc/commands'
@@ -23,9 +24,13 @@ const RESTART_HINT = 'Restart Inkboard to apply'
 
 /** Applies a new notes folder, then shows its inkboards. */
 export async function changeRoot(rootFolder: string) {
+  await flushAll()
   const view = await useSettings.getState().update({ rootFolder })
   if (!view.rootOk) return view
+  // Whatever was open belongs to the old folder: save it, drop it, and show the new folder's list.
+  await disposeAllBoards()
   const ws = useWorkspace.getState()
+  ws.close()
   await ws.refreshList()
   const first = useWorkspace.getState().workspaces[0]
   if (first) await ws.open(first.id)

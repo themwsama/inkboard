@@ -171,7 +171,7 @@ All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP t
 
 | Tool | Input | Result |
 |---|---|---|
-| `list_tabs` | `{}` | `[{ id, title, mirror, items }]` |
+| `list_tabs` | `{}` | `[{ id, title, mirror, items, missing, error? }]` |
 | `read_tab` | `{ tab }` | The mirror Markdown plus a list of shape ids with labels, bounds, and for images and file cards `file: { source: generated\|linked, path, status: ok\|missing\|offline }` |
 | `create_tab` | `{ title }` | `{ id, title }` (does not switch the user's view) |
 | `add_sheet` | `{ tab, markdown, near?, font? }` | `{ ids }`. Markdown is converted to TipTap JSON (headings, bold, italic, `==highlight==`, lists, task lists, links). It overflows into chained sheets automatically |
@@ -190,7 +190,7 @@ All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP t
 
 **Placement (`near`)** is a shape id, the keyword `"selection"` (right of the user's selection), `"viewport"` (center of the user's view), or `"empty"` (first free area right of existing content). The UI computes free space by scanning page bounds on a 40px grid. Agents never pass raw coordinates unless they explicitly set `x` and `y`.
 
-**Missing files:** `list_tabs` adds a `missing` count per tab. Tools never fail because some other item on the tab is missing.
+**Missing files:** `list_tabs` adds a `missing` count per tab. Tools never fail because some other item on the tab is missing. A tab that cannot be read (corrupt file) is listed with an `error` message and does not fail the call.
 
 **Every canvas mutation from one tool call:**
 
@@ -237,7 +237,7 @@ All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP t
 - **Node size:** text measured with the canvas font, plus 24px padding. Minimum 120 × 44.
 - **Spacing:** 40px between nodes, 60px between layers.
 - **Result:** tldraw `geo` shapes with `richText` labels, plus `arrow` shapes bound to them with `editor.createBindings`. The whole diagram is offset to the `near` anchor and avoids overlap by shifting right until it is clear.
-- **Preview:** `editor.toImage(ids, { format: 'png', scale: 1 })`, saved to `.inkboard/previews/<callId>.png`. The path is returned so the agent can look at its own diagram and fix it with `update_shape` or `delete_shape`.
+- **Preview:** `editor.toImage(ids, { format: 'png', scale: 1 })`, saved to `.inkboard/previews/<callId>.png`; the newest 20 previews per inkboard are kept and older ones are deleted after each write. The path is returned so the agent can look at its own diagram and fix it with `update_shape` or `delete_shape`.
 
 ## 7. Diagram guidance
 

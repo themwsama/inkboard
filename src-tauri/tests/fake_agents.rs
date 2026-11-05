@@ -451,6 +451,28 @@ fn a_new_inkboard_chats_with_the_default_agent() {
 }
 
 #[test]
+fn renaming_an_inkboard_is_refused_while_a_reply_is_running() {
+    let f = Fixture::new(FeatureSet::all_on());
+    let slow = f.send("claude", "FAKE_SLOW");
+    f.agent_pid();
+    let rename = inkboard_lib::workspace::WorkspacePatch { name: Some("Optics".into()), ..Default::default() };
+    let err = f.core.workspace_update(&f.ws, &rename).unwrap_err();
+    assert_eq!(err.code, "conflict");
+    assert!(err.message.contains("rename"), "{}", err.message);
+    assert!(f.folder.exists(), "the folder stayed where the run writes");
+    f.core.agent_stop(&slow).unwrap();
+    f.end(&slow);
+    // The run ends once its reply is saved; the rename then goes through and no ghost folder appears.
+    let start = Instant::now();
+    while f.core.workspace_update(&f.ws, &rename).is_err() {
+        assert!(start.elapsed() < RUN_DEADLINE, "the rename stayed refused after the reply ended");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!f.folder.exists());
+    assert_eq!(f.core.agent_history(&f.ws, "claude").unwrap().len(), 2);
+}
+
+#[test]
 fn a_new_chat_starts_a_fresh_session_and_is_refused_mid_reply() {
     let f = Fixture::new(FeatureSet::all_on());
     let first = f.send("claude", "hi");

@@ -19,6 +19,8 @@ export default tseslint.config(
       'design-system/',
       'spikes/',
       'node_modules/',
+      // Claude Code agent worktrees: each is a full checkout of the repo.
+      '.claude/',
     ],
   },
   js.configs.recommended,

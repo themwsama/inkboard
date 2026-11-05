@@ -1,0 +1,60 @@
+name: Bug report
+description: Something does not behave the way the docs in docs/ describe
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste the tldraw license key, `.env.local` contents, or private note content. For security problems, use the advisory link in the sidebar instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open an inkboard with ...
+        2. Drop a file ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What the plan (docs/) or the UI says should happen, if you know.
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: '14.6'
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Inkboard build
+      description: The commit hash, or the app version from About.
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent involved
+      options:
+        - Not related to chat
+        - Claude Code
+        - Codex
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from the Inkboard log, with any private paths removed.
+      render: text

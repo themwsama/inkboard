@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest a change to Inkboard
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you are trying to do and what gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: What Inkboard should do instead.
+    validations:
+      required: true
+  - type: input
+    id: plan
+    attributes:
+      label: Related plan section
+      description: The docs/ file and section this touches, if any (for example, 04 §3).
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

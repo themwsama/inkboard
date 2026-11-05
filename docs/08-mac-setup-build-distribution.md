@@ -133,7 +133,8 @@ pnpm e2e:flags          # feature-flag smoke, one project per flag state
 
 **tldraw license key** ([T1](spikes/T1.md)). The UI reads `import.meta.env.VITE_TLDRAW_LICENSE_KEY` and passes it to `<Tldraw licenseKey>`. Vite inlines it into the bundle at build time, so the key must be present when building:
 
-- **Preferred:** the captain's vault. `av inject +tldraw_key` exposes the secret `tldraw_key` as `$tldraw_key` to the one command it wraps, which maps it to `VITE_TLDRAW_LICENSE_KEY` (above). The vault asks the captain to approve each access, so run the build in the foreground.
+- **CI:** `VITE_TLDRAW_LICENSE_KEY` already set in the environment. `scripts/build-app.sh` uses it first (§9).
+- **Preferred locally:** the captain's vault. `av inject +tldraw_key` exposes the secret `tldraw_key` as `$tldraw_key` to the one command it wraps, which maps it to `VITE_TLDRAW_LICENSE_KEY` (above). The vault asks the captain to approve each access, so run the build in the foreground.
 - **Fallback:** a git-ignored `.env.local` in the project root with `VITE_TLDRAW_LICENSE_KEY=<key>`, then a plain `pnpm tauri build --target aarch64-apple-darwin`. A variable already set in the environment takes precedence over the file.
 - Never commit the key, `.env.local`, or a built bundle, and never print the key in logs. Without a valid key, a production build shows the canvas for about 5 s and then tldraw hides it.
 
@@ -169,3 +170,15 @@ pnpm e2e:flags          # feature-flag smoke, one project per flag state
 - **Help → Reveal Logs** opens the folder in Finder.
 - **Help → Diagnostics** copies the app version, macOS version, sidecar versions, agent CLI versions, the effective feature flags, and the root folder path (no content) to the clipboard.
 - **Perf build:** `INKBOARD_PERF=1` enables memory sampling to `~/Library/Logs/Inkboard/perf.jsonl` and the scripted scenarios used by the soak tier ([09 §5](09-testing.md)). It is off in normal builds.
+
+## 9. CI and releases
+
+**CI** (`.github/workflows/ci.yml`) runs on every pull request and push to `main`. `lint`, `typecheck`, `unit` and `e2e` run on `ubuntu-latest`: the E2E specs drive Chromium against the fake core, so they need no Mac. `unit` is Vitest with the 80 % line gate; it writes a coverage table to the job summary and uploads `coverage/` as an artifact. `rust` runs on `macos-latest` with `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo nextest run`, because the watcher, trash, `hdiutil` and Tauri shell code only builds there. Only `main` saves the Rust cache. The final `ci-ok` job fails if any other job failed or was cancelled.
+
+`docs.yml` (Markdown lint and offline link check) has no path filter on purpose: it is cheap, and a filtered workflow leaves a required check pending on pull requests that do not touch docs.
+
+**Branch protection** (suggested for `main`): require pull requests, and require the checks `ci-ok` and `docs / check`. Do not require the individual CI jobs.
+
+**Releases** (`.github/workflows/release.yml`): set the same version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, commit, and push a tag `vX.Y.Z`. The workflow runs on `macos-14`, fails if the tag differs from those three versions, runs `scripts/build-app.sh`, and publishes `Inkboard-vX.Y.Z-arm64.zip` and its `.sha256` as a release with generated notes and the Gatekeeper instructions from §6. The build is unsigned. Running the workflow by hand on a branch is a dry run that keeps the zip as an artifact.
+
+The repository needs the Actions secret **`TLDRAW_LICENSE_KEY`**. The workflow passes it to `scripts/build-app.sh` as `VITE_TLDRAW_LICENSE_KEY`, which the script uses before the vault and `.env.local`. It is never printed.

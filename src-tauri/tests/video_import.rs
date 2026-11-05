@@ -350,6 +350,24 @@ fn cancel_stops_the_running_download_and_leaves_no_process_or_temporary_file() {
 }
 
 #[test]
+fn renaming_an_inkboard_is_refused_while_an_import_is_queued_or_running() {
+    let f = fixture(FeatureSet::all_on(), true);
+    let slow = f.import("slowVideo01", false);
+    let rename = inkboard_lib::workspace::WorkspacePatch { name: Some("Optics".into()), ..Default::default() };
+    let err = f.core.workspace_update(&f.workspace, &rename).unwrap_err();
+    assert_eq!(err.code, "conflict");
+    assert!(f.folder.exists());
+    f.core.video_cancel(&slow).unwrap();
+    assert_eq!(f.wait(&slow)["status"], "cancelled");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while f.core.workspace_update(&f.workspace, &rename).is_err() {
+        assert!(Instant::now() < deadline, "the rename stayed refused after the import ended");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!f.folder.exists());
+}
+
+#[test]
 fn write_notes_runs_the_agent_into_a_new_video_tab() {
     let f = fixture(FeatureSet::all_on(), true);
     let mut request = request("capCapCap01", true);
