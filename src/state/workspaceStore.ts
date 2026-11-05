@@ -50,6 +50,9 @@ function withTab(manifest: WorkspaceManifest, tab: TabMeta, after?: string): Wor
   return { ...manifest, tabs: [...tabs.slice(0, at), tab, ...tabs.slice(at)] }
 }
 
+/** The last tab-order write; each new one starts after it. */
+let orderWrites: Promise<unknown> = Promise.resolve()
+
 export const useWorkspace = create<WorkspaceState>((set, get) => ({
   workspaces: [],
   manifest: null,
@@ -134,11 +137,16 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     if (from < 0 || order.every((id, i) => id === ids[i])) return
     const byId = new Map(manifest.tabs.map((t) => [t.id, t]))
     set({ manifest: { ...manifest, tabs: order.map((id) => byId.get(id)!) } })
+    // Writes go one after another, so a held ⌥⌘↓ can't land an older order last.
+    const write = orderWrites.catch(() => {}).then(() => core.workspaceUpdate(manifest.id, { tabOrder: order }))
+    orderWrites = write
     try {
-      await core.workspaceUpdate(manifest.id, { tabOrder: order })
+      await write
     } catch (e) {
+      // Roll back only if no later move has replaced this order.
       const latest = get().manifest
-      if (latest?.id === manifest.id) set({ manifest: { ...latest, tabs: manifest.tabs } })
+      const unchanged = latest?.id === manifest.id && latest.tabs.every((t, i) => t.id === order[i])
+      if (latest && unchanged) set({ manifest: { ...latest, tabs: manifest.tabs } })
       throw e
     }
   },
