@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { useLinkStatus } from '../files/linkStatusStore'
 import { core } from '../ipc/commands'
-import { logError } from '../ipc/errors'
+import { errorMessage, logError } from '../ipc/errors'
+import { useUi } from './uiStore'
 import type { AgentId, BoardSettings, TabMeta, WorkspaceManifest, WorkspaceSummary } from '../ipc/types'
 
 export type SaveState = 'saved' | 'saving'
@@ -13,6 +14,8 @@ interface WorkspaceState {
   saveState: SaveState
   refreshList(): Promise<void>
   open(id: string): Promise<void>
+  /** Leaves no inkboard open (the notes folder changed to one without any). */
+  close(): void
   createWorkspace(name: string): Promise<void>
   reloadManifest(): Promise<void>
   switchTab(tabId: string): void
@@ -25,6 +28,12 @@ interface WorkspaceState {
   /** The inkboard's chat agent; each agent keeps its own conversation (05 §9). */
   setAgent(agent: AgentId): void
   setSaveState(state: SaveState): void
+}
+
+/** A background save that failed: logged, and shown so the change isn't silently lost. */
+function reportFailure(what: string, e: unknown) {
+  logError(what, e)
+  useUi.getState().toast(errorMessage(e), 'close')
 }
 
 function pickTab(manifest: WorkspaceManifest, preferred: string | null): string {
@@ -54,6 +63,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     set({ manifest, activeTabId: pickTab(manifest, manifest.lastTabId) })
   },
 
+  close() {
+    set({ manifest: null, activeTabId: null })
+  },
+
   async createWorkspace(name) {
     const summary = await core.workspaceCreate(name)
     await get().refreshList()
@@ -72,7 +85,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     const { manifest, activeTabId } = get()
     if (!manifest || tabId === activeTabId || !manifest.tabs.some((t) => t.id === tabId)) return
     set({ activeTabId: tabId, manifest: { ...manifest, lastTabId: tabId } })
-    core.workspaceUpdate(manifest.id, { lastTabId: tabId }).catch((e) => logError('remember last tab', e))
+    core.workspaceUpdate(manifest.id, { lastTabId: tabId }).catch((e) => reportFailure('remember last tab', e))
   },
 
   stepTab(delta) {
@@ -121,15 +134,23 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   async setBoard(board) {
     const manifest = get().manifest
     if (!manifest) return
-    set({ manifest: { ...manifest, board } })
-    set({ manifest: await core.workspaceUpdate(manifest.id, { board }) })
+    const applied = { ...manifest, board }
+    set({ manifest: applied })
+    try {
+      set({ manifest: await core.workspaceUpdate(manifest.id, { board }) })
+    } catch (e) {
+      // Undo the optimistic change, unless another inkboard or a newer board has replaced it.
+      const now = get().manifest
+      if (now?.id === manifest.id && now.board === board) set({ manifest: { ...now, board: manifest.board } })
+      throw e
+    }
   },
 
   setAgent(agent) {
     const manifest = get().manifest
     if (!manifest || manifest.agent === agent) return
     set({ manifest: { ...manifest, agent } })
-    core.workspaceUpdate(manifest.id, { agent }).catch((e) => logError('remember agent', e))
+    core.workspaceUpdate(manifest.id, { agent }).catch((e) => reportFailure('remember agent', e))
   },
 
   setSaveState: (saveState) => set({ saveState }),

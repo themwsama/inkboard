@@ -258,7 +258,7 @@ Present only when the `youtubeImport` feature is on. See [06](06-video-import.md
   2. Getting transcript
   3. Extracting keyframes (N min → M frames)
   4. `<Agent>` is writing notes
-- **Cancel** and **Import** buttons. Cancel stops the job.
+- **Cancel** and **Import** buttons. Cancel stops the job. Esc or a click outside hides the dialog without stopping a running import; Import video shows the running job again.
 
 On success, a new tab `Video: <title>` opens with the notes sheets. The first sheet has a caption above it: "Imported from YouTube · context saved for chat". A toast confirms. Everything the import produces is saved inside the inkboard folder ([03 §2](03-data-model.md)).
 
@@ -338,6 +338,8 @@ A modal with four sections: General, Agents (shown only when `chat` is on), Boar
 | View | Toggle Sidebar (⌘\), Toggle Chat (⌘J), Zoom In, Zoom Out, Actual Size |
 | Window | Standard macOS items |
 | Help | Show tour, Reveal Logs |
+
+**Export Tab as PDF… / PNG…** asks where to save first, then renders. On a tab with no items it shows the toast "Nothing to export" and no dialog. While one export runs, pressing the shortcut again does nothing, and an export is dropped quietly if its tab closes while it renders.
 
 Menu items of a feature that is off are removed, and their shortcuts do nothing: Import Video (`youtubeImport`), Export (`export`), Find and Find in Inkboard (`search`), Toggle Chat (`chat`).
 

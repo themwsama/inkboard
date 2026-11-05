@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSettings } from '../state/settingsStore'
 import { useUi } from '../state/uiStore'
 import { useWorkspace } from '../state/workspaceStore'
-import { logError } from '../ipc/errors'
+import { errorMessage, logError } from '../ipc/errors'
 import { cx } from '../ui/cx'
 import { Icon } from '../ui/Icon'
 
@@ -36,7 +36,10 @@ export function WorkspaceSwitcher() {
       useWorkspace
         .getState()
         .open(id)
-        .catch((e) => logError('open inkboard', e))
+        .catch((e) => {
+          logError('open inkboard', e)
+          useUi.getState().toast(errorMessage(e), 'close')
+        })
   }
 
   return (

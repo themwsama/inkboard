@@ -51,6 +51,8 @@ export class FakeCore implements CoreApi, CoreEventsApi {
   private settings: Settings
   private features: FeatureSet
   private rootOk: boolean
+  /** Notes folders that hold no inkboards when chosen (tests of the empty-folder state). */
+  readonly emptyFolders = new Set<string>()
   private workspaces = new Map<string, FakeWorkspace>()
   private listeners = new Map<string, Set<(payload: unknown) => void>>()
   private dragListeners = new Set<(event: FileDragEvent) => void>()
@@ -203,7 +205,8 @@ export class FakeCore implements CoreApi, CoreEventsApi {
     if (rootChanged || !this.rootOk) {
       if (rootChanged) this.workspaces.clear()
       this.rootOk = true
-      this.ensureWelcome()
+      // A folder a test marked as empty has no inkboards, so no Welcome is made for it.
+      if (!this.emptyFolders.has(plain.rootFolder)) this.ensureWelcome()
     }
     return this.view()
   }

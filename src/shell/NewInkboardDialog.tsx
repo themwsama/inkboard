@@ -13,6 +13,7 @@ export function NewInkboardDialog() {
   const [busy, setBusy] = useState(false)
 
   const create = async () => {
+    if (busy) return
     if (!name.trim()) return setError('Enter a name')
     setBusy(true)
     try {

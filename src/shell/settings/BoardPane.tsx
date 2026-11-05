@@ -1,5 +1,6 @@
-import { logError } from '../../ipc/errors'
+import { errorMessage, logError } from '../../ipc/errors'
 import { BOARD_BACKGROUNDS, BOARD_PATTERNS, type BoardBackground, type BoardPattern } from '../../ipc/types'
+import { useUi } from '../../state/uiStore'
 import { useWorkspace } from '../../state/workspaceStore'
 import { cx } from '../../ui/cx'
 import { Icon } from '../../ui/Icon'
@@ -21,7 +22,10 @@ export function BoardPane() {
     useWorkspace
       .getState()
       .setBoard({ ...board, ...patch })
-      .catch((e) => logError('update board', e))
+      .catch((e) => {
+        logError('update board', e)
+        useUi.getState().toast(errorMessage(e), 'close')
+      })
 
   return (
     <div className="ib-boardpick">

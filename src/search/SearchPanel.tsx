@@ -1,9 +1,10 @@
 // ⌘⇧F: find in the whole inkboard through the core's index. A hit opens its tab and selects its item.
 import { useEffect, useRef, useState } from 'react'
 import type { TLShapeId } from 'tldraw'
-import { logError } from '../ipc/errors'
+import { errorMessage, logError } from '../ipc/errors'
 import type { SearchHit } from '../ipc/types'
 import { tabEditor } from '../mcp/mutate'
+import { useUi } from '../state/uiStore'
 import { useWorkspace } from '../state/workspaceStore'
 import { Dialog } from '../ui/Dialog'
 import { Icon } from '../ui/Icon'
@@ -21,7 +22,7 @@ const KIND_LABEL: Record<SearchHit['kind'], string> = {
 }
 const DEBOUNCE_MS = 120
 
-async function openHit(hit: SearchHit) {
+export async function openHit(hit: SearchHit) {
   useSearch.getState().closePanel()
   if (!hit.tabId) return
   try {
@@ -29,6 +30,7 @@ async function openHit(hit: SearchHit) {
     if (hit.shapeId && editor.getShape(hit.shapeId as TLShapeId)) revealShape(editor, hit.shapeId as TLShapeId)
   } catch (e) {
     logError('open a search hit', e)
+    useUi.getState().toast(errorMessage(e), 'close')
   }
 }
 
@@ -39,9 +41,13 @@ export function SearchPanel() {
   const [active, setActive] = useState(0)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
+  // The last query and hits belong to the inkboard they were made in.
+  useEffect(() => {
+    if (workspaceId) useSearch.getState().syncWorkspace(workspaceId)
+  }, [workspaceId])
 
   const change = (query: string) => {
-    useSearch.setState({ panelQuery: query })
+    useSearch.setState({ panelQuery: query, forWorkspace: workspaceId ?? null })
     setActive(0)
     clearTimeout(timer.current)
     if (workspaceId)

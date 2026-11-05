@@ -71,3 +71,37 @@ test('the switcher opens whole, past the sidebar edge, without shifting the side
   })
   expect(layout).toEqual({ pastEdge: true, shifted: 0, rightEdgeShows: true })
 })
+
+test('pressing Enter twice in New inkboard creates one inkboard', async ({ app, page }) => {
+  await app.fake((f) => {
+    const create = f.workspaceCreate.bind(f)
+    const w = window as unknown as { __creates: number }
+    w.__creates = 0
+    f.workspaceCreate = async (name: string) => {
+      w.__creates++
+      await new Promise((r) => setTimeout(r, 300))
+      return create(name)
+    }
+  })
+  await page.keyboard.press('Meta+Shift+n')
+  const input = page.getByRole('textbox', { name: 'Inkboard name' })
+  await input.fill('Physics')
+  await input.press('Enter')
+  await input.press('Enter')
+  await expect(page.getByTestId('new-inkboard-dialog')).toBeHidden()
+  expect(await page.evaluate(() => (window as unknown as { __creates: number }).__creates)).toBe(1)
+  await expect(page.getByTestId('switcher')).toContainText('Physics')
+})
+
+test('an inkboard that fails to open is reported', async ({ app, page }) => {
+  await app.fake((f) => f.workspaceCreate('History'))
+  await app.fake((f) => {
+    f.workspaceOpen = async () => {
+      throw { code: 'io', message: 'History is on a disk that is not connected' }
+    }
+  })
+  await page.keyboard.press('Meta+o')
+  await page.getByTestId('switcher-item').filter({ hasText: 'History' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'History is on a disk that is not connected' })).toBeVisible()
+  await expect(page.getByTestId('switcher')).toContainText('Welcome')
+})
