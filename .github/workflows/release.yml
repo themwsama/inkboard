@@ -1,0 +1,112 @@
+name: release
+
+# Builds the unsigned Apple-silicon Inkboard.app for a v* tag and publishes it as a GitHub Release (08 §6).
+# Needs the repository secret TLDRAW_LICENSE_KEY: Vite inlines it into the bundle, and without it the
+# installed app hides the canvas about 5 s after launch. A workflow_dispatch run publishes a release
+# only when the selected ref is a tag; on a branch it is a dry run that keeps the zip as an artifact.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-14
+    timeout-minutes: 60
+    env:
+      REF_NAME: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+      # v4 is the newest pnpm/action-setup major we could confirm.
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check the tag matches every version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          want="${REF_NAME#v}"
+          pkg=$(node -p 'require("./package.json").version')
+          tauri=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
+          echo "tag=$want package.json=$pkg tauri.conf.json=$tauri Cargo.toml=$cargo"
+          if [ "$pkg" != "$want" ] || [ "$tauri" != "$want" ] || [ "$cargo" != "$want" ]; then
+            echo "The tag $REF_NAME does not match all three versions." >&2
+            exit 1
+          fi
+
+      # scripts/build-app.sh fetches any missing sidecar (08 §4); a cache hit makes that a no-op.
+      - name: Cache the sidecar binaries
+        id: sidecars-cache
+        uses: actions/cache@v5
+        with:
+          path: src-tauri/binaries
+          key: sidecars-${{ runner.os }}-${{ hashFiles('scripts/fetch-sidecars.sh') }}
+
+      - name: Build Inkboard.app
+        env:
+          VITE_TLDRAW_LICENSE_KEY: ${{ secrets.TLDRAW_LICENSE_KEY }}
+        run: |
+          if [ -z "$VITE_TLDRAW_LICENSE_KEY" ]; then
+            echo "The repository secret TLDRAW_LICENSE_KEY is not set." >&2
+            exit 1
+          fi
+          sh scripts/build-app.sh
+
+      - name: Package
+        run: |
+          app=src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Inkboard.app
+          zip="Inkboard-${REF_NAME}-arm64.zip"
+          ditto -c -k --keepParent "$app" "$zip"
+          shasum -a 256 "$zip" > "$zip.sha256"
+          cat "$zip.sha256"
+
+      - name: Write the release notes
+        run: |
+          cat > release-notes.md <<'NOTES'
+          Unsigned build for Apple silicon (macOS 14 or later). Unzip it and move `Inkboard.app` to `/Applications`.
+          Gatekeeper blocks the first open: right-click the app and choose Open (or System Settings, Privacy &
+          Security, Open Anyway), or run:
+
+          ```sh
+          xattr -dr com.apple.quarantine /Applications/Inkboard.app
+          ```
+
+          Verify the download with `shasum -a 256 -c` on the attached `.sha256` file.
+          NOTES
+
+      - name: Keep the build (branch dry run)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: inkboard-arm64
+          path: |
+            Inkboard-*-arm64.zip
+            Inkboard-*-arm64.zip.sha256
+          retention-days: 7
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            Inkboard-${{ github.ref_name }}-arm64.zip
+            Inkboard-${{ github.ref_name }}-arm64.zip.sha256
+          body_path: release-notes.md
+          generate_release_notes: true
