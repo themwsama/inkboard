@@ -71,6 +71,18 @@ pub(super) struct VideoJobs {
 }
 
 impl VideoJobs {
+    /// Clears the worker flag and the running job after the worker died, returning that job.
+    fn abandon_worker(&self) -> Option<Job> {
+        let job = match self.running.lock() {
+            Ok(mut running) => running.take(),
+            Err(poisoned) => poisoned.into_inner().take(),
+        };
+        // Under the queue lock, like `next_job`, so an enqueue cannot interleave.
+        let _queue = self.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.worker.store(false, Ordering::SeqCst);
+        job
+    }
+
     pub(super) fn new(app_support: &Path) -> Self {
         Self {
             queue: Mutex::new(VecDeque::new()),
@@ -219,12 +231,18 @@ impl Core {
     fn enqueue(&self, job: Job) -> AppResult<()> {
         let me = self.video.me.get().cloned().ok_or_else(state_error)?;
         self.progress(&job, None, "queued", "");
+        let id = job.id.clone();
         self.video.queue.lock().map_err(|_| state_error())?.push_back(job);
         if !self.video.worker.swap(true, Ordering::SeqCst) {
-            std::thread::Builder::new()
-                .name("video-import".into())
-                .spawn(move || worker(me))
-                .map_err(|e| AppError::io("start the video import", &e))?;
+            let spawned = std::thread::Builder::new().name("video-import".into()).spawn(move || worker(me));
+            if let Err(err) = spawned {
+                // No worker exists, so the flag must not claim one, and the job must not wait for it.
+                self.video.worker.store(false, Ordering::SeqCst);
+                if let Ok(mut queue) = self.video.queue.lock() {
+                    queue.retain(|queued| queued.id != id);
+                }
+                return Err(AppError::io("start the video import", &err));
+            }
         }
         Ok(())
     }
@@ -419,9 +437,10 @@ pub(super) fn videos_of_tab(folder: &Path, tab_id: &str) -> Vec<crate::agents::p
 }
 
 fn worker(core: Weak<Core>) {
+    let mut guard = WorkerGuard { core: core.clone(), armed: true };
     loop {
-        let Some(core) = core.upgrade() else { return };
-        let Some(job) = core.next_job() else { return };
+        let Some(core) = core.upgrade() else { break };
+        let Some(job) = core.next_job() else { break };
         tracing::info!(job = %job.id, video = %job.video.id, "video import started");
         core.run_job(&job);
         if let Ok(mut running) = core.video.running.lock() {
@@ -429,16 +448,49 @@ fn worker(core: Weak<Core>) {
         }
         core.remember_ended(job);
     }
+    // A normal exit already cleared the flag under the queue lock (`next_job`); doing it again
+    // here could undo the flag of a worker an enqueue has just started.
+    guard.armed = false;
+}
+
+/// If the worker thread panics, frees the worker slot so the next import starts a new one.
+struct WorkerGuard {
+    core: Weak<Core>,
+    armed: bool,
+}
+
+impl Drop for WorkerGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        tracing::error!("the video import worker stopped unexpectedly");
+        if let Some(core) = self.core.upgrade() {
+            let job = core.video.abandon_worker();
+            if let Some(job) = job {
+                core.progress(&job, None, "failed", "The import stopped unexpectedly");
+                core.remember_ended(job);
+            }
+        }
+    }
 }
 
 /// "Keep context" off (06 §3.5): after the notes, drop the raw captions and every frame the notes
 /// tab does not use. `context.md`, `transcript.md` and `meta.json` stay.
 fn trim_context(dir: &Path, folder: &Path, id: &str, tab_id: &str) {
+    // Frames are dropped when the notes do not use them, so unreadable notes mean no trimming:
+    // reading them as empty would delete every frame.
     let notes = crate::workspace::manifest::read(folder)
-        .ok()
-        .and_then(|m| m.tabs.into_iter().find(|t| t.id == tab_id))
-        .and_then(|tab| std::fs::read_to_string(folder.join(&tab.file)).ok())
-        .unwrap_or_default();
+        .map_err(|e| e.to_string())
+        .and_then(|m| m.tabs.into_iter().find(|t| t.id == tab_id).ok_or_else(|| "the notes tab is gone".to_string()))
+        .and_then(|tab| std::fs::read_to_string(folder.join(&tab.file)).map_err(|e| e.to_string()));
+    let notes = match notes {
+        Ok(notes) => notes,
+        Err(reason) => {
+            tracing::warn!(%reason, video = id, "the notes could not be read; keeping the video context");
+            return;
+        }
+    };
     let _ = std::fs::remove_file(dir.join("transcript.vtt"));
     let Some(frames) = job::read_frames(dir) else { return };
     let (kept, dropped): (Vec<_>, Vec<_>) =
@@ -520,5 +572,48 @@ mod tests {
         assert!(!dir.join("frames/00-00-01.jpg").exists() && dir.join("frames/00-00-09.jpg").exists());
         assert!(!dir.join("transcript.vtt").exists() && dir.join("context.md").exists());
         assert_eq!(job::read_frames(&dir).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn unreadable_notes_leave_the_context_untouched() {
+        let root = tempfile::tempdir().unwrap();
+        let (folder, manifest) = crate::workspace::create(root.path(), "Trim").unwrap();
+        let tab = &manifest.tabs[0];
+        let dir = folder.join("videos/dQw4w9WgXcQ");
+        std::fs::create_dir_all(dir.join("frames")).unwrap();
+        let frames = json!([{"time":1.0,"file":"frames/00-00-01.jpg"}]);
+        std::fs::write(dir.join("frames.json"), frames.to_string()).unwrap();
+        for name in ["frames/00-00-01.jpg", "transcript.vtt"] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        // The notes tab file is missing.
+        std::fs::remove_file(folder.join(&tab.file)).unwrap();
+        trim_context(&dir, &folder, "dQw4w9WgXcQ", &tab.id);
+        assert!(dir.join("frames/00-00-01.jpg").exists() && dir.join("transcript.vtt").exists());
+        // The tab is not in the manifest.
+        std::fs::write(folder.join(&tab.file), "{}").unwrap();
+        trim_context(&dir, &folder, "dQw4w9WgXcQ", "t_missing");
+        assert!(dir.join("frames/00-00-01.jpg").exists() && dir.join("transcript.vtt").exists());
+    }
+
+    #[test]
+    fn a_dead_worker_frees_its_slot_and_job() {
+        let support = tempfile::tempdir().unwrap();
+        let jobs = VideoJobs::new(support.path());
+        let job = Job {
+            id: "j1".into(),
+            workspace_id: "w".into(),
+            folder: PathBuf::new(),
+            video: video_url::parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ").unwrap(),
+            write_notes: false,
+            keep_context: true,
+            agent: AgentId::Claude,
+            cancel: Arc::new(Cancel::default()),
+        };
+        jobs.worker.store(true, Ordering::SeqCst);
+        *jobs.running.lock().unwrap() = Some(job);
+        let abandoned = jobs.abandon_worker().expect("the running job is returned");
+        assert_eq!(abandoned.id, "j1");
+        assert!(!jobs.worker.load(Ordering::SeqCst) && jobs.running.lock().unwrap().is_none());
     }
 }
