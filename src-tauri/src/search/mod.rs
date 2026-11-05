@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::error::{AppError, AppResult};
-use crate::workspace::manifest::{WorkspaceManifest, MANIFEST_FILE};
+use crate::workspace::manifest::WorkspaceManifest;
 use extract::Row;
 
 /// Marks around a match in a snippet. Private-use characters, so no text in a note contains them.
@@ -102,15 +102,19 @@ impl Index {
         Ok(Index { conn })
     }
 
-    /// Brings one inkboard up to date: every tab (its file, the manifest's titles, links and their
+    /// Brings one inkboard up to date: every tab (its file, its title, links and their
     /// text) and every video's `context.md`. Only sources whose signature changed are read again.
     pub fn sync(&mut self, workspace_id: &str, folder: &Path, manifest: &WorkspaceManifest) -> AppResult<()> {
-        let shared = [MANIFEST_FILE, "links.json", "assets/text"].map(|p| signature(&folder.join(p))).join("|");
+        // Not the manifest: a tab switch rewrites it (last_tab_id), and each tab's title is part of
+        // its own signature instead. Linked documents' text comes through links.json and assets/text.
+        let shared = ["links.json", "assets/text"].map(|p| signature(&folder.join(p))).join("|");
         let mut wanted: HashMap<String, String> = HashMap::new();
         for tab in &manifest.tabs {
             let file = crate::paths::safe_join(folder, &tab.file).map(|p| signature(&p)).unwrap_or_default();
-            wanted.insert(format!("tab:{}", tab.id), format!("{file}|{shared}"));
+            wanted.insert(format!("tab:{}", tab.id), format!("{file}|{}|{shared}", tab.title));
         }
+        // A video row is placed on its notes tab only while that tab exists.
+        let tab_ids = manifest.tabs.iter().map(|t| t.id.as_str()).collect::<Vec<_>>().join(",");
         let videos = folder.join("videos");
         for entry in std::fs::read_dir(&videos).into_iter().flatten().flatten() {
             let Some(id) = entry.file_name().to_str().map(str::to_string) else { continue };
@@ -118,10 +122,7 @@ impl Index {
                 continue;
             }
             let sig = [videos.join(&id).join("context.md"), videos.join(&id).join("meta.json")].map(|p| signature(&p));
-            wanted.insert(
-                format!("video:{id}"),
-                format!("{}|{}|{}", sig[0], sig[1], signature(&folder.join(MANIFEST_FILE))),
-            );
+            wanted.insert(format!("video:{id}"), format!("{}|{}|{tab_ids}", sig[0], sig[1]));
         }
         let known: HashMap<String, String> = {
             let mut statement =
@@ -228,7 +229,7 @@ pub fn default_path() -> PathBuf {
 
 /// A snippet with its match marks as Markdown bold, for agents.
 pub fn snippet_markdown(snippet: &str) -> String {
-    snippet.replace(MARK_START, "**").replace(MARK_END, "**")
+    snippet.replace([MARK_START, MARK_END], "**")
 }
 
 #[cfg(test)]

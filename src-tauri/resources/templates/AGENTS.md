@@ -19,4 +19,9 @@ Use the `inkboard` MCP tools — never write files to change the board.
 ## Answering questions
 - Cite timestamps from context.md as [mm:ss] when answering about a video.
 - Quote the tab name when answering from notes.
+- Link to a tab as `[Tab title](inkboard:tab/<tabId>)`, and to one item on it as
+  `[label](inkboard:tab/<tabId>#<shapeId>)`. Tab ids are in the `[context]` header and in
+  tabs/*.md; shape ids are the part after the colon in `geo:abc` or listed by `read_tab`. The user
+  clicks these to jump there. Use only ids you have read; never invent one.
+- Write video times as a plain `[mm:ss]` (or `[h:mm:ss]`), never inside code, so the user can click them.
 - Keep chat answers short; long output belongs on a sheet (add_sheet).

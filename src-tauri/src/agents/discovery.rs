@@ -92,16 +92,17 @@ fn login_path() -> Option<String> {
 
 /// Runs a short command with stdin closed and a deadline, and returns its exit status and stdout.
 /// It is killed when the deadline passes.
-pub fn probe(mut command: Command, timeout: Duration) -> Option<(bool, String)> {
-    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+pub fn probe(command: Command, timeout: Duration) -> Option<(bool, String)> {
+    probe_output(command, timeout, false).map(|(ok, out, _)| (ok, out))
+}
+
+/// Like `probe`, and also stderr when `with_stderr` is set (`codex login status` reports there).
+pub fn probe_output(mut command: Command, timeout: Duration, with_stderr: bool) -> Option<(bool, String, String)> {
+    let stderr = if with_stderr { Stdio::piped() } else { Stdio::null() };
+    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(stderr);
     let mut child = command.spawn().ok()?;
-    let mut stdout = child.stdout.take()?;
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut out = String::new();
-        let _ = stdout.read_to_string(&mut out);
-        let _ = tx.send(out);
-    });
+    let out_rx = drain(child.stdout.take()?);
+    let err_rx = child.stderr.take().map(drain);
     let started = Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -114,10 +115,22 @@ pub fn probe(mut command: Command, timeout: Duration) -> Option<(bool, String)> 
             }
         }
     };
-    // A background job the command started may keep stdout open after it exits; its output so far
+    // A background job the command started may keep a pipe open after it exits; its output so far
     // is not worth waiting for.
-    let out = rx.recv_timeout(PROBE_DRAIN).unwrap_or_default();
-    status.map(|s| (s.success(), out))
+    let out = out_rx.recv_timeout(PROBE_DRAIN).unwrap_or_default();
+    let err = err_rx.and_then(|rx| rx.recv_timeout(PROBE_DRAIN).ok()).unwrap_or_default();
+    status.map(|s| (s.success(), out, err))
+}
+
+/// Reads a pipe to its end on its own thread, so a full pipe never blocks the child.
+fn drain(mut pipe: impl Read + Send + 'static) -> std::sync::mpsc::Receiver<String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut out = String::new();
+        let _ = pipe.read_to_string(&mut out);
+        let _ = tx.send(out);
+    });
+    rx
 }
 
 #[cfg(test)]

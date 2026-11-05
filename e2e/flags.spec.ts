@@ -38,6 +38,7 @@ test('@flags Settings shows each feature as the state sets it', async ({ app, pa
   for (const f of FEATURES) {
     await expect(page.getByTestId(`feature-${f}`)).toHaveAttribute('aria-checked', String(features[f]))
   }
+  await expect(page.getByTestId('settings-agents')).toHaveCount(features.chat ? 1 : 0)
 })
 
 test('@flags export runs only when its flag is on, and the core refuses it otherwise', async ({ app, flagState }) => {
@@ -174,4 +175,25 @@ test('@flags find exists only when search is on, and the core refuses search oth
     ),
   )
   expect(refused).toBe('feature_disabled')
+})
+
+test('@flags cleaning up unused files needs fileImport, in the button and in the core', async ({
+  app,
+  page,
+  flagState,
+}) => {
+  await app.open()
+  await app.ready()
+  const isOn = featuresOf(flagState).fileImport
+  await page.getByTestId('open-settings').click()
+  await page.getByTestId('settings-board').click()
+  await expect(page.getByTestId('cleanup-unused')).toBeEnabled({ enabled: isOn })
+  const code = await app.fake((f) => {
+    const ws = f.workspaceByName('Welcome')!.manifest.id
+    return f.assetsCleanupScan(ws).then(
+      () => 'ok',
+      (e: { code: string }) => e.code,
+    )
+  })
+  expect(code).toBe(isOn ? 'ok' : 'feature_disabled')
 })

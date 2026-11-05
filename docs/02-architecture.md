@@ -170,7 +170,7 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | `workspace_list` | – | `WorkspaceSummary[]` |
 | `workspace_create` | `{ name }` | `WorkspaceSummary` |
 | `workspace_open` | `{ id }` | `WorkspaceManifest` (also starts the watcher, MCP scope, and search sync) |
-| `workspace_update` | `{ id, patch }` (rename, board background, tab order) | `WorkspaceManifest` |
+| `workspace_update` | `{ id, patch }` (rename, board background, tab order) | `WorkspaceManifest`; a rename is refused with `conflict` while an agent reply or video import of that inkboard is running |
 | `tab_create` | `{ workspaceId, title? }` | `TabMeta` |
 | `tab_rename` | `{ workspaceId, tabId, title }` | `TabMeta` |
 | `tab_duplicate` | `{ workspaceId, tabId }` | `TabMeta` |
@@ -180,6 +180,8 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | `link_add` | `{ workspaceId, sourcePath, replaces? }` (`replaces`: the kind a Locate… pick must match, [07 §3](07-file-import.md)) or `{ workspaceId, record: { name, kind, path, bookmark, identity } }` (a pasted link record, [07 §4](07-file-import.md)) | `LinkRef` (linkId, kind, name, size, width?, height?, textPath?, status). For an unresolved pasted record, `size` is the record's `identity.size` (last known size). The file is not copied |
 | `link_resolve` | `{ workspaceId, linkIds?, assetPaths? }` | `FileStatus[]` (`ok \| missing \| offline`, current location; generated files by `assetPath`) |
 | `link_relocate` | `{ workspaceId, linkId, newPath }` | `FileStatus` (rejects a file of a different kind) |
+| `assets_cleanup_scan` | `{ workspaceId }` | `{ unusedLinks, files, bytes }`: link entries no item uses, and the unused generated files under `assets/` with their total size (needs `fileImport`; [07 §8](07-file-import.md)) |
+| `assets_cleanup_apply` | `{ workspaceId, expected }` | `{ unusedLinks, files, bytes }` removed: moves the files to the Trash and drops the entries, only if a new scan equals `expected`, else `conflict` (needs `fileImport`) |
 | `link_records` | `{ workspaceId, linkIds }` | `ClipRecord[]` (the records a copy carries to another inkboard, [07 §4](07-file-import.md)) |
 | `asset_save` | Raw body: the bytes; headers `x-workspace`, `x-name` (URI-encoded) | `AssetRef` (a generated file inside the inkboard, e.g. pasted image data) |
 | `asset_copy` | `{ workspaceId, fromWorkspaceId, path }` | `AssetRef` (a generated file pasted from another inkboard is copied into this one) |
@@ -190,7 +192,8 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | `agent_stop` | `{ runId }` | `()` |
 | `agent_history` | `{ workspaceId, agent }` | `ChatMessage[]` |
 | `agent_new_chat` | `{ workspaceId, agent }` | `()`; `conflict` while a reply runs in the inkboard |
-| `agent_check` | `{ agent }` | `{ installed, version, loggedIn? }` |
+| `agent_check` | `{ agent }` | `{ installed, version, loggedIn?, account? }` |
+| `agent_login` | `{ agent }` | — (opens Terminal on the CLI's own login) |
 | `video_import` | `{ workspaceId, request: { url, writeNotes, keepContext, agent? } }` | `{ jobId, videoId }` |
 | `video_retry` | `{ jobId }` | `{ jobId, videoId }` (runs a failed or cancelled job again; finished steps are skipped) |
 | `video_cancel` | `{ jobId }` | `()` |

@@ -50,8 +50,10 @@ impl AgentDriver for ClaudeDriver {
             ]);
         }
         args.extend(permission_args(&run.workspace, run.allow_shell));
-        // The user's own hooks and settings stay out of agent runs (A1).
-        args.extend(["--setting-sources".into(), "project,local".into()]);
+        // No settings file is read: the user's own hooks stay out of agent runs (A1), and the inkboard
+        // folder may come from anywhere, so a `.claude/settings.json` in it must not add hooks, env or
+        // permissions. The app's own `--settings` (the edit guard) still applies.
+        args.extend(["--setting-sources".into(), String::new()]);
         args.push("--allowedTools".into());
         args.extend(BASE_TOOLS.iter().map(|t| t.to_string()));
         if run.mcp.is_some() {
@@ -60,7 +62,7 @@ impl AgentDriver for ClaudeDriver {
         if run.allow_shell {
             args.push("Bash".into());
         } else {
-            // A deny wins over any allow rule, including one in a `.claude/settings.json` in the folder.
+            // A deny wins over any allow rule.
             args.extend(["--disallowedTools".into(), "Bash".into()]);
         }
         args.extend(["--append-system-prompt-file".into(), run.system_prompt_file.to_string_lossy().into_owned()]);
@@ -92,6 +94,28 @@ impl AgentDriver for ClaudeDriver {
     fn logged_in(&self, _success: bool, stdout: &str) -> Option<bool> {
         serde_json::from_str::<Value>(stdout).ok()?.get("loggedIn")?.as_bool()
     }
+
+    /// The email and plan, e.g. `a@b.c · Pro`, when logged in.
+    fn account(&self, stdout: &str, _stderr: &str) -> Option<String> {
+        let value = serde_json::from_str::<Value>(stdout).ok()?;
+        if value["loggedIn"] != true {
+            return None;
+        }
+        let email = value["email"].as_str().filter(|e| !e.is_empty())?;
+        Some(match value["subscriptionType"].as_str().filter(|p| !p.is_empty()) {
+            Some(plan) => format!("{email} · {}", capitalized(plan)),
+            None => email.to_string(),
+        })
+    }
+
+    fn sign_in_args(&self) -> Vec<String> {
+        vec!["auth".into(), "login".into()]
+    }
+}
+
+fn capitalized(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
 fn session(value: &Value) -> Option<StreamEvent> {
@@ -220,7 +244,7 @@ mod tests {
             "--settings",
             &guard,
             "--setting-sources",
-            "project,local",
+            "",
             "--allowedTools",
             "Read",
             "Glob",
@@ -351,5 +375,14 @@ mod tests {
         assert_eq!(ClaudeDriver.logged_in(true, r#"{"loggedIn":true,"email":"x"}"#), Some(true));
         assert_eq!(ClaudeDriver.logged_in(false, r#"{"loggedIn":false}"#), Some(false));
         assert_eq!(ClaudeDriver.logged_in(false, "garbage"), None);
+    }
+
+    #[test]
+    fn the_account_is_the_email_and_plan() {
+        let status = r#"{"loggedIn":true,"email":"a@b.c","subscriptionType":"pro"}"#;
+        assert_eq!(ClaudeDriver.account(status, "").as_deref(), Some("a@b.c · Pro"));
+        assert_eq!(ClaudeDriver.account(r#"{"loggedIn":true,"email":"a@b.c"}"#, "").as_deref(), Some("a@b.c"));
+        assert_eq!(ClaudeDriver.account(r#"{"loggedIn":false,"email":"a@b.c"}"#, ""), None);
+        assert_eq!(ClaudeDriver.account(r#"{"loggedIn":true,"authMethod":"apiKey"}"#, ""), None);
     }
 }

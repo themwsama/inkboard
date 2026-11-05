@@ -143,6 +143,35 @@ describe('FakeCore', () => {
     expect(next.lastWorkspace).toBe('Welcome')
   })
 
+  test('recent inkboards: newest first, capped at 8, deduped, kept across settings saves, cleared', async () => {
+    const core = new FakeCore()
+    const welcome = core.workspaceByName('Welcome')!.manifest.id
+    const ids: string[] = []
+    for (let n = 0; n < 9; n++) ids.push((await core.workspaceCreate(`Board ${n}`)).id)
+    for (const id of ids) await core.workspaceOpen(id)
+    await core.workspaceOpen(ids[3])
+    let view = await core.settingsGet()
+    expect(view.recentWorkspaces).toHaveLength(8)
+    expect(view.recentWorkspaces.slice(0, 3)).toEqual([ids[3], ids[8], ids[7]])
+    expect(view.recentWorkspaces).not.toContain(welcome)
+    expect(new Set(view.recentWorkspaces).size).toBe(8)
+
+    const stale = await core.settingsGet()
+    await core.workspaceOpen(welcome)
+    view = await core.settingsSet({ ...stale, tourSeen: true })
+    expect(view.recentWorkspaces[0]).toBe(welcome)
+
+    core.clearRecent()
+    expect((await core.settingsGet()).recentWorkspaces).toEqual([])
+  })
+
+  test('opening an unknown inkboard leaves the recent list alone', async () => {
+    const core = new FakeCore()
+    await core.workspaceOpen(core.workspaceByName('Welcome')!.manifest.id)
+    await expect(core.workspaceOpen('w_missing')).rejects.toMatchObject({ code: 'not_found' })
+    expect((await core.settingsGet()).recentWorkspaces).toHaveLength(1)
+  })
+
   test('saved flag overrides apply on the next launch, not now', async () => {
     const core = new FakeCore()
     const s = await core.settingsGet()

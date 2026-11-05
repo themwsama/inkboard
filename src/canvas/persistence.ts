@@ -9,6 +9,8 @@ export interface SaveObserver {
   onSaving(): void
   onSaved(): void
   onError(message: string): void
+  /** A tab's changes are all stored (the cache may now evict it). */
+  onClean?(): void
 }
 
 const SAVE_RETRY_MS = 2000
@@ -90,6 +92,7 @@ export class BoardPersister {
       this.rev = Math.max(this.rev, result.rev)
       for (const [id, seq] of this.changed) if (seq <= seqAtStart) this.changed.delete(id)
       failing.delete(this.tabId)
+      if (!this.isDirty) this.observer.onClean?.()
     } catch (e) {
       logError(`save tab ${this.tabId}`, e)
       if (!failing.has(this.tabId)) this.observer.onError(errorMessage(e))

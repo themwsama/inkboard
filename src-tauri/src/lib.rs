@@ -14,6 +14,7 @@ mod menu;
 pub mod mirror;
 mod pasteboard;
 pub mod paths;
+mod recent;
 pub mod search;
 pub mod settings;
 pub mod trash;
@@ -74,7 +75,7 @@ pub fn run() {
                 tracing::error!(%error, "canvas tools are unavailable; Inkboard will still open");
             }
             allow_asset_root(app.handle(), &core.root());
-            app.set_menu(menu::build(app.handle(), core.features())?)?;
+            app.set_menu(menu::build(app.handle(), core.features(), &core.recent_workspaces())?)?;
             app.manage(core);
             Ok(())
         })
@@ -106,6 +107,8 @@ pub fn run() {
             commands::log_write,
             commands::link_add,
             commands::link_resolve,
+            commands::assets_cleanup_scan,
+            commands::assets_cleanup_apply,
             commands::link_relocate,
             commands::link_records,
             commands::link_source,
@@ -119,6 +122,7 @@ pub fn run() {
             commands::agent_history,
             commands::agent_new_chat,
             commands::agent_check,
+            commands::agent_login,
             commands::mcp_reply,
             commands::video_import,
             commands::video_retry,

@@ -19,7 +19,8 @@ import {
   TypingIndicator,
 } from './ChatParts'
 import { Composer } from './Composer'
-import { agentSwitchedLine, inkboardSwitchedLine } from './copy'
+import { AGENT_LOGIN, agentSwitchedLine, inkboardSwitchedLine, repliedLine } from './copy'
+import { ReconnectActions } from './ReconnectActions'
 import { selectionItems, useActiveEditor, useSelectionKinds } from './selection'
 
 /** The MCP server gives agents canvas tools when the feature is enabled. */
@@ -40,6 +41,21 @@ function useInkboardSwitchLine(workspaceId: string | undefined, name: string, ag
   }, [workspaceId])
 }
 
+/** How close to the bottom (px) the reader must be for new text to keep scrolling. */
+const STICK_PX = 40
+
+/** One short line for screen readers when a reply finishes; the body itself is not a live region. */
+function useReplyAnnouncement(streaming: boolean, agent: AgentId) {
+  const [text, setText] = useState('')
+  const was = useRef(streaming)
+  useEffect(() => {
+    if (was.current && !streaming) setText(repliedLine(agent))
+    if (streaming) setText('')
+    was.current = streaming
+  }, [streaming, agent])
+  return text
+}
+
 /** Focuses the composer when the panel opens, and keeps the newest message in view. */
 function usePanelFocus(open: boolean, scrollKey: unknown) {
   const composer = useRef<HTMLTextAreaElement>(null)
@@ -49,11 +65,17 @@ function usePanelFocus(open: boolean, scrollKey: unknown) {
     if (open && !wasOpen.current) composer.current?.focus()
     wasOpen.current = open
   }, [open])
+  // Follow the stream only while the reader is at the bottom, so scrolling up to reread isn't undone.
+  const stick = useRef(true)
+  const onScroll = () => {
+    const el = body.current
+    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_PX
+  }
   useLayoutEffect(() => {
     const el = body.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (el && stick.current) el.scrollTop = el.scrollHeight
   }, [scrollKey])
-  return { composer, body }
+  return { composer, body, stick, onScroll }
 }
 
 export function ChatPanel() {
@@ -70,7 +92,11 @@ export function ChatPanel() {
   const conversation = useChat((s) => s.conversations[key]) ?? EMPTY_CONVERSATION
   const inkboard = manifest?.name ?? ''
   const pending = conversation.pending
-  const { composer, body } = usePanelFocus(open, `${conversation.entries.length}/${pending?.text.length}`)
+  const { composer, body, stick, onScroll } = usePanelFocus(
+    open,
+    `${conversation.entries.length}/${pending?.text.length}`,
+  )
+  const announcement = useReplyAnnouncement(!!pending, agent)
 
   useEffect(() => {
     if (workspaceId) void useChat.getState().open(workspaceId, agent)
@@ -79,6 +105,7 @@ export function ChatPanel() {
 
   const send = (text: string) => {
     if (!workspaceId) return
+    stick.current = true
     const context = { tabId: tab?.id ?? null, selection: selectionItems(activeEditor()) }
     void useChat.getState().send(workspaceId, agent, text, context)
   }
@@ -94,6 +121,10 @@ export function ChatPanel() {
     useWorkspace.getState().setAgent(next)
     useChat.getState().note(workspaceId, next, agentSwitchedLine(next))
   }
+  // Only the newest reply that failed on login offers the way back.
+  const loginFailure = conversation.entries.findLastIndex(
+    (e) => e.kind === 'message' && e.message.error === AGENT_LOGIN[agent],
+  )
   const isEmpty = conversation.loaded && conversation.entries.length === 0 && !pending
 
   return (
@@ -110,7 +141,7 @@ export function ChatPanel() {
         />
         <IconButton icon="close" label="Hide chat (⌘J)" size={16} onClick={() => useUi.getState().setChatOpen(false)} />
       </header>
-      <div className="ib-chat-body" ref={body} aria-live="polite">
+      <div className="ib-chat-body" ref={body} onScroll={onScroll}>
         {isEmpty && (
           <div className="ib-chat-empty">
             <Icon name="robot" size={28} />
@@ -121,7 +152,7 @@ export function ChatPanel() {
             </div>
           </div>
         )}
-        {conversation.entries.map((entry) =>
+        {conversation.entries.map((entry, i) =>
           entry.kind === 'system' ? (
             <SystemLine key={entry.id} text={entry.text} />
           ) : (
@@ -131,6 +162,11 @@ export function ChatPanel() {
               agent={agent}
               inkboard={inkboard}
               detail={entry.detail}
+              actions={
+                i === loginFailure && workspaceId ? (
+                  <ReconnectActions workspaceId={workspaceId} agent={agent} />
+                ) : undefined
+              }
             />
           ),
         )}
@@ -138,6 +174,9 @@ export function ChatPanel() {
           <AgentBubble agent={agent} inkboard={inkboard} text={pending.text} activity={pending.activity} />
         )}
         {pending && <TypingIndicator agent={agent} />}
+      </div>
+      <div className="ib-visually-hidden" aria-live="polite" data-testid="chat-announce">
+        {announcement}
       </div>
       <footer className="ib-chat-foot">
         {!pending && <Suggestions items={suggestions(kinds.length > 0, canDraw, onVideo)} onPick={pick} />}

@@ -415,3 +415,43 @@ test.describe('Clipboard between inkboards', () => {
     expect(await app.fake((f) => [f.links.opened.length, f.links.revealed.length])).toEqual([0, 1])
   })
 })
+
+test.describe('Clean up unused files', () => {
+  const cleanup = (app: App) => app.page.getByTestId('cleanup-unused')
+
+  async function openBoardSettings(app: App) {
+    await app.page.getByTestId('open-settings').click()
+    await app.page.getByTestId('settings-board').click()
+  }
+
+  test('forgets the links of deleted items and moves their files to the Trash after a confirm', async ({
+    app,
+    page,
+  }) => {
+    await drop(app, [PDF, DOCX])
+    await expect.poll(() => app.shapeCount('document')).toBe(2)
+    const ws = await welcomeId(app)
+    expect(await app.fake((f, id) => Object.keys(f.links.linksOf(id)).length, ws)).toBe(2)
+    await app.editor((e) => {
+      const first = e.getCurrentPageShapes().find((s) => s.type === 'document')!
+      e.deleteShapes([first.id])
+    })
+    await expect.poll(() => app.shapeCount('document')).toBe(1)
+
+    await openBoardSettings(app)
+    await cleanup(app).click()
+    const dialog = page.getByTestId('confirm-dialog')
+    await expect(dialog).toContainText('Move 1 unused file (2 KB) to the Trash and forget 1 link no item uses?')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    expect(await app.fake((f, id) => Object.keys(f.links.linksOf(id)).length, ws)).toBe(2)
+
+    await cleanup(app).click()
+    await page.getByTestId('confirm-ok').click()
+    await expect(page.locator('.ib-toast', { hasText: 'Moved 1 file to the Trash' })).toBeVisible()
+    expect(await app.fake((f, id) => Object.keys(f.links.linksOf(id)).length, ws)).toBe(1)
+    expect(await app.fake((f) => f.links.trashed.length)).toBe(1)
+
+    await cleanup(app).click()
+    await expect(page.locator('.ib-toast', { hasText: 'Nothing to clean up' })).toBeVisible()
+  })
+})

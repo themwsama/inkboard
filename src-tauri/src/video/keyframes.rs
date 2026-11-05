@@ -130,9 +130,9 @@ mod tests {
         // so slot 1 takes its next-best frame.
         let picks = pick(
             &series(600.0, 0.5, |t| match t {
-                t if t == 29.5 => 0.9,
-                t if t == 31.0 => 0.8,
-                t if t == 50.0 => 0.5,
+                29.5 => 0.9,
+                31.0 => 0.8,
+                50.0 => 0.5,
                 _ => 0.0,
             }),
             600.0,

@@ -2,7 +2,7 @@
 import type { Editor as TipTapEditor } from '@tiptap/core'
 import { activeEditor } from '../canvas/activeEditor'
 import { deleteSelection, duplicateSelection, zoomIn, zoomOut, zoomReset } from '../canvas/actions'
-import { exportPdf, exportPng } from '../canvas/export'
+import { exportPdf, exportPng, hasContent } from '../canvas/export'
 import { core } from '../ipc/commands'
 import { errorMessage, logError } from '../ipc/errors'
 import { stepFontPx } from '../richtext/fontSize'
@@ -40,17 +40,49 @@ const FORMAT: Record<string, (tt: TipTapEditor) => unknown> = {
   'format-checklist': (tt) => tt.chain().focus().toggleTaskList().run(),
 }
 
+/** An export is running (its save dialog or its render); a repeated shortcut waits for it. */
+let exporting = false
+
 async function runExport(kind: 'pdf' | 'png') {
   const editor = activeEditor()
   const title = activeTab(useWorkspace.getState())?.title ?? 'Untitled'
-  if (!editor || !useSettings.getState().features.export) return
-  const path = await (kind === 'pdf' ? exportPdf(editor, title) : exportPng(editor, title))
-  if (path) useUi.getState().toast(`Exported ${path.split('/').pop()}`)
+  if (!editor || !useSettings.getState().features.export || exporting) return
+  if (!hasContent(editor)) return useUi.getState().toast('Nothing to export', 'close')
+  exporting = true
+  try {
+    const path = await (kind === 'pdf' ? exportPdf(editor, title) : exportPng(editor, title))
+    if (path) useUi.getState().toast(`Exported ${path.split('/').pop()}`)
+  } finally {
+    exporting = false
+  }
+}
+
+/** Moves the active tab one place up or down the list; focus stays on the tab if it was there. */
+function moveActiveTab(delta: -1 | 1) {
+  const { manifest, activeTabId } = useWorkspace.getState()
+  const from = manifest?.tabs.findIndex((t) => t.id === activeTabId) ?? -1
+  const to = from + delta
+  if (!manifest || from < 0 || to < 0 || to >= manifest.tabs.length) return
+  const hadFocus = !!document.activeElement?.closest('[role="tab"]')
+  useWorkspace
+    .getState()
+    .moveTab(manifest.tabs[from].id, to)
+    .catch(fail('move tab'))
+    .finally(() => {
+      // Moving the row in the DOM drops its focus.
+      if (hadFocus && activeTabId)
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body)
+            document.querySelector<HTMLElement>(`[role="tab"][data-tab-id="${activeTabId}"]`)?.focus()
+        })
+    })
 }
 
 const COMMANDS: Record<string, () => void> = {
   settings: () => useUi.getState().openSettings(),
   'new-inkboard': () => useUi.getState().setNewInkboardOpen(true),
+  'move-tab-up': () => moveActiveTab(-1),
+  'move-tab-down': () => moveActiveTab(1),
   'new-tab': () => void useWorkspace.getState().createTab().catch(fail('new tab')),
   'open-inkboard': () => useUi.getState().setSwitcherOpen(true),
   reveal: () => {
@@ -83,6 +115,14 @@ const COMMANDS: Record<string, () => void> = {
   delete: () => withEditor(deleteSelection),
 }
 
+/** File → Open Recent entries arrive as `recent:<inkboard id>`; they open like a pick in the switcher. */
+const RECENT_PREFIX = 'recent:'
+
+function openRecent(id: string) {
+  if (id === useWorkspace.getState().manifest?.id) return
+  void useWorkspace.getState().open(id).catch(fail('open recent inkboard'))
+}
+
 function withEditor(run: (editor: NonNullable<ReturnType<typeof activeEditor>>) => void) {
   const editor = activeEditor()
   if (editor) run(editor)
@@ -96,6 +136,10 @@ export function runCommand(id: string, from: 'key' | 'menu' = 'key'): boolean {
   const now = performance.now()
   if (from === 'menu' && now - (handledAt.get(id) ?? -Infinity) < MENU_DEDUPE_MS) return true
   if (from === 'key') handledAt.set(id, now)
+  if (id.startsWith(RECENT_PREFIX)) {
+    openRecent(id.slice(RECENT_PREFIX.length))
+    return true
+  }
   const format = FORMAT[id]
   if (format) {
     const tt = richText()

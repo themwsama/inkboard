@@ -1,7 +1,11 @@
-import { logError } from '../../ipc/errors'
+import { cleanUpUnusedFiles } from '../../files/cleanupUnused'
+import { errorMessage, logError } from '../../ipc/errors'
 import { BOARD_BACKGROUNDS, BOARD_PATTERNS, type BoardBackground, type BoardPattern } from '../../ipc/types'
+import { useSettings } from '../../state/settingsStore'
+import { useUi } from '../../state/uiStore'
 import { useWorkspace } from '../../state/workspaceStore'
 import { cx } from '../../ui/cx'
+import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
 
 const BACKGROUND_LABELS: Record<BoardBackground, string> = {
@@ -16,12 +20,21 @@ const PATTERN_LABELS: Record<BoardPattern, string> = { dots: 'Dots', grid: 'Grid
 /** Background and pattern for every tab of this inkboard, stored in workspace.json. */
 export function BoardPane() {
   const board = useWorkspace((s) => s.manifest?.board)
-  if (!board) return <p className="ib-settings-hint">Open an inkboard to change its board.</p>
+  if (!board)
+    return (
+      <>
+        <p className="ib-settings-hint">Open an inkboard to change its board.</p>
+        <CleanupButton />
+      </>
+    )
   const set = (patch: Partial<typeof board>) =>
     useWorkspace
       .getState()
       .setBoard({ ...board, ...patch })
-      .catch((e) => logError('update board', e))
+      .catch((e) => {
+        logError('update board', e)
+        useUi.getState().toast(errorMessage(e), 'close')
+      })
 
   return (
     <div className="ib-boardpick">
@@ -64,6 +77,27 @@ export function BoardPane() {
           </button>
         ))}
       </div>
+      <CleanupButton />
     </div>
+  )
+}
+
+/** Moves unused generated files to the Trash and forgets links no item uses (07 §8). */
+function CleanupButton() {
+  const workspaceId = useWorkspace((s) => s.manifest?.id)
+  const fileImport = useSettings((s) => s.features.fileImport)
+  return (
+    <>
+      <div className="ib-setting-label">Files</div>
+      <div>
+        <Button
+          disabled={!workspaceId || !fileImport}
+          data-testid="cleanup-unused"
+          onClick={() => workspaceId && void cleanUpUnusedFiles(workspaceId)}
+        >
+          Clean up unused files…
+        </Button>
+      </div>
+    </>
   )
 }

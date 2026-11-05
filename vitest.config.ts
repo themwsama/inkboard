@@ -14,6 +14,7 @@ export default defineConfig({
     // 09: 80 %+ line coverage of the UI logic modules; components are covered by E2E.
     coverage: {
       provider: 'v8',
+      reporter: ['text', 'json-summary'],
       include: [
         'src/features/**/*.ts',
         'src/canvas/{keymap,externalMerge,persistence,resizePolicy,templates}.ts',

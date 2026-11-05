@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use crate::core::{ClipRecord, Core, OpenAction, OpenTarget, RunStarted, SaveResult, VideoRequest, VideoStarted};
 use crate::error::{AppError, AppResult};
+use crate::links::cleanup::CleanupScan;
 use crate::links::model::{AssetRef, FileStatus, LinkKind, LinkRecord, LinkRef};
 use crate::search::SearchHit;
 use crate::settings::{Settings, SettingsView};
@@ -28,6 +29,7 @@ pub fn settings_get(core: State<'_, Arc<Core>>) -> SettingsView {
 pub fn settings_set(app: AppHandle, core: State<'_, Arc<Core>>, settings: Settings) -> AppResult<SettingsView> {
     let view = core.settings_set(settings)?;
     crate::allow_asset_root(&app, &core.root());
+    crate::menu::refresh(&app);
     Ok(view)
 }
 
@@ -37,13 +39,17 @@ pub fn workspace_list(core: State<'_, Arc<Core>>) -> AppResult<Vec<WorkspaceSumm
 }
 
 #[tauri::command(async)]
-pub fn workspace_create(core: State<'_, Arc<Core>>, name: String) -> AppResult<WorkspaceSummary> {
-    core.workspace_create(&name)
+pub fn workspace_create(app: AppHandle, core: State<'_, Arc<Core>>, name: String) -> AppResult<WorkspaceSummary> {
+    let created = core.workspace_create(&name)?;
+    crate::menu::refresh(&app);
+    Ok(created)
 }
 
 #[tauri::command(async)]
-pub fn workspace_open(core: State<'_, Arc<Core>>, id: String) -> AppResult<WorkspaceManifest> {
-    core.workspace_open(&id)
+pub fn workspace_open(app: AppHandle, core: State<'_, Arc<Core>>, id: String) -> AppResult<WorkspaceManifest> {
+    let manifest = core.workspace_open(&id)?;
+    crate::menu::refresh(&app);
+    Ok(manifest)
 }
 
 #[tauri::command(async)]
@@ -52,8 +58,17 @@ pub fn workspace_snapshot(core: State<'_, Arc<Core>>, id: String) -> AppResult<W
 }
 
 #[tauri::command(async)]
-pub fn workspace_update(core: State<'_, Arc<Core>>, id: String, patch: WorkspacePatch) -> AppResult<WorkspaceManifest> {
-    core.workspace_update(&id, &patch)
+pub fn workspace_update(
+    app: AppHandle,
+    core: State<'_, Arc<Core>>,
+    id: String,
+    patch: WorkspacePatch,
+) -> AppResult<WorkspaceManifest> {
+    let manifest = core.workspace_update(&id, &patch)?;
+    if patch.name.is_some() {
+        crate::menu::refresh(&app);
+    }
+    Ok(manifest)
 }
 
 #[tauri::command(async)]
@@ -163,6 +178,22 @@ pub fn link_resolve(
     asset_paths: Option<Vec<String>>,
 ) -> AppResult<Vec<FileStatus>> {
     core.link_resolve(&workspace_id, link_ids.as_deref(), asset_paths.as_deref())
+}
+
+/// What "Clean up unused files…" would remove (07 §8).
+#[tauri::command(async)]
+pub fn assets_cleanup_scan(core: State<'_, Arc<Core>>, workspace_id: String) -> AppResult<CleanupScan> {
+    core.assets_cleanup_scan(&workspace_id)
+}
+
+/// Removes what the user confirmed, or returns `conflict` when it changed since.
+#[tauri::command(async)]
+pub fn assets_cleanup_apply(
+    core: State<'_, Arc<Core>>,
+    workspace_id: String,
+    expected: CleanupScan,
+) -> AppResult<CleanupScan> {
+    core.assets_cleanup_apply(&workspace_id, &expected)
 }
 
 #[tauri::command(async)]
@@ -320,6 +351,15 @@ pub fn agent_history(core: State<'_, Arc<Core>>, workspace_id: String, agent: St
 #[tauri::command(async)]
 pub fn agent_check(core: State<'_, Arc<Core>>, agent: String) -> AppResult<AgentStatus> {
     core.agent_check(&agent)
+}
+
+/// Opens Terminal on the agent CLI's own login, so the account is connected outside Inkboard.
+#[tauri::command(async)]
+pub fn agent_login(app: AppHandle, core: State<'_, Arc<Core>>, agent: String) -> AppResult<()> {
+    let script = core.agent_login_script(&agent)?;
+    app.opener()
+        .open_path(script.to_string_lossy(), Some("Terminal"))
+        .map_err(|e| AppError::new("open", "Could not open Terminal").with_detail(e.to_string()))
 }
 
 #[tauri::command(async)]

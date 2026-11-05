@@ -17,6 +17,8 @@ pub trait AgentDriver: Send + Sync {
     fn parse_line(&self, line: &str, workspace: &str) -> Vec<StreamEvent>;  // JSONL -> events
     fn login_args(&self) -> Vec<String>;                        // prints the login state
     fn logged_in(&self, success: bool, stdout: &str) -> Option<bool>;
+    fn account(&self, stdout: &str, stderr: &str) -> Option<String>;  // shown in Settings → Agents
+    fn sign_in_args(&self) -> Vec<String>;                      // the CLI's interactive login
 }
 
 pub enum StreamEvent {
@@ -50,7 +52,8 @@ The runner (`agents/run.rs`) is plain threads: one reads stdout, one keeps the s
 
 - Look up `claude` and `codex` on the cached login `PATH`, then in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and the npm global prefix.
 - `check()` runs `claude --version` and `codex --version`.
-- **Login state:** Claude is detected by a cheap call; a failure with an auth error means "not logged in". Codex runs `codex login status`.
+- **Login state:** Claude runs `claude auth status --json` and reads `loggedIn`, plus `email` and `subscriptionType` for the account. Codex runs `codex login status` (exit 0 when logged in); its "Logged in using ChatGPT" line, which it prints to stderr, names the login method. A run that fails with an auth error also means "not logged in".
+- **Login:** `agent_login` writes `run/login-<agent>.command` (mode 0700: `PATH` set to the agent's, then `claude auth login` or `codex login`, every word quoted) and opens it in Terminal. The CLI's own flow connects the account; nothing passes through Inkboard.
 - Missing or unauthenticated CLIs produce the bubbles defined in [01 §15](01-ux-spec.md).
 
 ## 2. Claude Code driver (`agents/claude.rs`)
@@ -63,12 +66,14 @@ claude -p "<prompt>"
   --permission-mode bypassPermissions
   --tools "Read" "Glob" "Grep" "Edit" "Write" "ToolSearch" ["Bash"]   # the only built-in tools
   --settings '<edit guard hook>'              # see below
-  --setting-sources project,local             # keep the user's global hooks and settings out
+  --setting-sources ""                         # no settings files: neither the user's nor the inkboard's .claude/
   --allowedTools "Read" "Glob" "Grep" "Edit" "Write" "mcp__inkboard__*"
   [--allowedTools "Bash"]                     # only if Settings → allow agent shell
-  [--disallowedTools "Bash"]                  # otherwise; a deny beats an allow in the folder's .claude/settings.json
+  [--disallowedTools "Bash"]                  # otherwise
   --append-system-prompt-file <app-data>/run/system-claude.md
 ```
+
+**No settings files:** `--setting-sources ""` loads neither the user's settings nor the inkboard folder's `.claude/settings.json` or `settings.local.json`. An inkboard can come from a shared or synced folder, and a hook in its `.claude/` would otherwise run a shell command as the user on the first chat message (checked against Claude Code 2.1.318: with `project,local` a planted `UserPromptSubmit` hook ran, with `""` it did not, and the `--settings` hook below still ran).
 
 **Edit guard:** `acceptEdits` refuses every edit under a folder whose name ends in a dot, such as the home folder `/Users/name./`, as a "suspicious Windows path pattern". No allow rule, `--add-dir` or allowing hook overrides that check, so runs use `bypassPermissions` instead. `--tools` limits the built-in tools to the ones `acceptEdits` allowed, and `--disallowedTools "Bash"` still applies. The `--settings` JSON adds a `PreToolUse` hook for `Edit|Write|MultiEdit|NotebookEdit` that runs the app binary as `inkboard --agent-edit-guard <workspace>`. The hook denies any change whose path, resolved by the file system (symlinks first, then `..`), is outside the workspace or inside its `.claude/` folder, whose settings could add hooks to later runs (`agents/edit_guard.rs`). The guard always exits 0, so the hook command ends in `|| exit 2`: if the binary cannot run, Claude blocks the change instead of going on. If the app cannot find its own binary, the run falls back to `acceptEdits`.
 
@@ -166,7 +171,7 @@ All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP t
 
 | Tool | Input | Result |
 |---|---|---|
-| `list_tabs` | `{}` | `[{ id, title, mirror, items }]` |
+| `list_tabs` | `{}` | `[{ id, title, mirror, items, missing, error? }]` |
 | `read_tab` | `{ tab }` | The mirror Markdown plus a list of shape ids with labels, bounds, and for images and file cards `file: { source: generated\|linked, path, status: ok\|missing\|offline }` |
 | `create_tab` | `{ title }` | `{ id, title }` (does not switch the user's view) |
 | `add_sheet` | `{ tab, markdown, near?, font? }` | `{ ids }`. Markdown is converted to TipTap JSON (headings, bold, italic, `==highlight==`, lists, task lists, links). It overflows into chained sheets automatically |
@@ -185,7 +190,7 @@ All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP t
 
 **Placement (`near`)** is a shape id, the keyword `"selection"` (right of the user's selection), `"viewport"` (center of the user's view), or `"empty"` (first free area right of existing content). The UI computes free space by scanning page bounds on a 40px grid. Agents never pass raw coordinates unless they explicitly set `x` and `y`.
 
-**Missing files:** `list_tabs` adds a `missing` count per tab. Tools never fail because some other item on the tab is missing.
+**Missing files:** `list_tabs` adds a `missing` count per tab. Tools never fail because some other item on the tab is missing. A tab that cannot be read (corrupt file) is listed with an `error` message and does not fail the call.
 
 **Every canvas mutation from one tool call:**
 
@@ -232,7 +237,7 @@ All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP t
 - **Node size:** text measured with the canvas font, plus 24px padding. Minimum 120 × 44.
 - **Spacing:** 40px between nodes, 60px between layers.
 - **Result:** tldraw `geo` shapes with `richText` labels, plus `arrow` shapes bound to them with `editor.createBindings`. The whole diagram is offset to the `near` anchor and avoids overlap by shifting right until it is clear.
-- **Preview:** `editor.toImage(ids, { format: 'png', scale: 1 })`, saved to `.inkboard/previews/<callId>.png`. The path is returned so the agent can look at its own diagram and fix it with `update_shape` or `delete_shape`.
+- **Preview:** `editor.toImage(ids, { format: 'png', scale: 1 })`, saved to `.inkboard/previews/<callId>.png`; the newest 20 previews per inkboard are kept and older ones are deleted after each write. The path is returned so the agent can look at its own diagram and fix it with `update_shape` or `delete_shape`.
 
 ## 7. Diagram guidance
 
@@ -294,6 +299,10 @@ Use the `inkboard` MCP tools — never write files to change the board.
 ## 9. Chat UI details (`chat/`)
 
 - **Streaming:** text deltas are appended to the current bubble and rendered with lightweight Markdown (bold, italic, code, lists, links).
+- **Citations** (F3 of [12](12-v1-hardening.md)): `AGENTS.md` teaches agents two forms, and `chat/markdown.ts` and `ChatMarkdown.tsx` turn them into buttons.
+  - `[label](inkboard:tab/<tabId>)` and `[label](inkboard:tab/<tabId>#<shapeId>)` (`shape:` prefix optional). A click opens the tab and selects and centers the item, through the same `openTarget` as a ⌘⇧F hit. The tab must exist in the current inkboard, else the label shows as plain text; an unknown item just opens the tab. The `inkboard:` scheme is internal only: `safeLinkUrl` still lets only http, https and mailto out, and the webview never navigates.
+  - `[mm:ss]` or `[h:mm:ss]` (not followed by `(`, not in code) is a button when the open tab is a `Video: …` notes tab or the reply itself links a YouTube video. A click opens `https://www.youtube.com/watch?v=<id>&t=<seconds>s` through `openExternal`; the id is the reply's own YouTube link, else the first YouTube link on the open tab (the notes' timeline links). With none, a toast says so. Everywhere else `[12:30]` stays text.
+  - Both are real `<button>`s named "Open tab `<title>`" and "Play at 1:23".
 - **Activity lines** come from tool events.
 - **Context chips** read from editor state: the active tab and the selected shape count and type.
 - **Suggestions:** two static prompts per context. Prompts that need drawing are hidden when `mcpCanvasTools` is off, and video prompts when `youtubeImport` is off. With a selection: "Explain this", "Make a diagram from this". With video context: "Summarize the video", "What did the video say about …". Otherwise: "Make a mind map of my notes", "Turn this tab into a study sheet".

@@ -79,11 +79,13 @@ Every inkboard has one or more tabs. Each tab is one endless canvas stored as on
 - Each row shows the name and its `⌘N` shortcut (for the first 9 tabs). The active tab is visibly marked.
 - **Click** a tab to switch. The canvas transitions to the new tab.
 - **Double-click** a tab name to rename it inline. Enter saves, Esc cancels, and clicking away saves. An empty name is rejected.
-- **Right-click** a tab for a menu: Rename · Duplicate tab · Delete tab.
+- **Right-click** a tab for a menu: Rename · Duplicate tab · Move up · Move down · Delete tab.
 - **Delete** asks "Delete tab "X"? Its file moves to the Trash." It moves the tab file and its mirror to the macOS Trash. Deleting the last tab creates a blank "Untitled" tab, so an inkboard never has zero tabs.
 - `＋ New tab` adds "Untitled" at the end and opens it.
-- **Drag to reorder** (v1.1, nice to have). The order is stored in `workspace.json`.
-- ⌘1–9 jumps to a tab. ⌃Tab and ⌃⇧Tab go to the next and previous tab.
+- **Drag to reorder.** Press on a tab and drag up or down; a line marks where it will land, and Esc cancels. The order is stored in `workspace.json`. If it can't be saved, the old order returns and a toast says why. Nothing animates while tabs move.
+- **Keyboard.** The tab list is one tab stop. ↑ and ↓ move focus between tabs, Home and End jump to the first and last. Enter or Space switches to the focused tab, F2 renames it (so does Enter on the active tab). ⌥⌘↑ and ⌥⌘↓ move the active tab up or down, as do **Move up** and **Move down** in the tab menu.
+- Closing a menu or dialog puts focus back where it was. Tab and Shift+Tab stay inside an open dialog.
+- ⌘1–9 jumps to a tab. ⌃Tab and ⌃⇧Tab go to the next and previous tab. ⌥⌘↑ and ⌥⌘↓ reorder (handled in the UI; the native menu has no entry for them).
 
 ## 5. Toolbar (floating over the canvas)
 
@@ -235,6 +237,7 @@ Present only when the `chat` feature is on ([09 §4](09-testing.md)).
 - **Messages:**
   - The user's messages and the agent's messages are visually distinct *(placeholder: user right-aligned, agent left-aligned)*.
   - Agent messages carry the label `Claude Code · in <Inkboard name>`.
+- **Citations:** a tab or item an agent links (`[label](inkboard:tab/<tabId>#<shapeId>)`) shows as an inline link-styled button "Open tab `<title>`"; a click opens the tab and selects the item, as a ⌘⇧F result does. An unknown tab shows as plain text. On a `Video: …` notes tab (or a reply that links a video), `[mm:ss]` and `[h:mm:ss]` become "Play at 1:23" buttons that open the video in the browser at that time. Format: [05 §9](05-agents-and-mcp.md).
 - **Activity lines** sit under a reply in secondary text, for example `✓ add_diagram · layout: mindmap · 6 shapes · 5 arrows` or `read videos/…/context.md`.
 - **Typing indicator:** `Claude Code is thinking…` while the reply streams.
 - **Suggestions** above the composer: two contextual prompts, for example "Make a mind map of my lecture notes".
@@ -258,7 +261,7 @@ Present only when the `youtubeImport` feature is on. See [06](06-video-import.md
   2. Getting transcript
   3. Extracting keyframes (N min → M frames)
   4. `<Agent>` is writing notes
-- **Cancel** and **Import** buttons. Cancel stops the job.
+- **Cancel** and **Import** buttons. Cancel stops the job. Esc or a click outside hides the dialog without stopping a running import; Import video shows the running job again.
 
 On success, a new tab `Video: <title>` opens with the notes sheets. The first sheet has a caption above it: "Imported from YouTube · context saved for chat". A toast confirms. Everything the import produces is saved inside the inkboard folder ([03 §2](03-data-model.md)).
 
@@ -304,7 +307,7 @@ When a file an item depends on is gone (a linked original was deleted, moved whe
 
 ## 13. Settings (⚙ in the sidebar footer, or ⌘,)
 
-A modal with three sections: General, Board, Keyboard.
+A modal with four sections: General, Agents (shown only when `chat` is on), Board, Keyboard.
 
 1. **General**
    - Root folder (text field plus a Choose… folder picker).
@@ -312,11 +315,17 @@ A modal with three sections: General, Board, Keyboard.
    - Default agent (shown only when `chat` is on).
    - Agent permissions toggle "Allow agents to run shell commands" (off by default, shown only when `chat` is on; see [05](05-agents-and-mcp.md)).
    - **Features:** one toggle per feature flag ([09 §4](09-testing.md)): Chat with agents, Agents draw on the canvas, YouTube import, Speech-to-text fallback, File import, Search, Export. A changed toggle shows "Restart Inkboard to apply". Dependent toggles are disabled while their parent is off.
-2. **Board**
+2. **Agents**
+   - Inkboard has no accounts of its own. Chat uses the Claude Code and Codex CLIs on the Mac, with whatever account each is logged into; a hint under the "Accounts" label says so and that Inkboard never sees the password.
+   - One row per agent: its name and a status — **Connected**, **Not logged in**, **Not installed**, **Couldn't check**, or **Checking…** — then the account the CLI names (Claude: email and plan, e.g. "`you@example.com` · Pro"; Codex: the login method, e.g. "ChatGPT") and the CLI version. A missing CLI shows its install command instead.
+   - **Log in…** (when installed but not connected) opens Terminal on the CLI's own login: `claude auth login` or `codex login`. The account is connected there, in the CLI's browser flow; Inkboard never reads or stores a credential.
+   - **Check again** asks the CLI now. The pane also checks when it opens and each time the window gets focus back, so returning from Terminal updates the row.
+3. **Board**
    - Background color: 5 presets from the design system.
    - Pattern: Dots, Grid, or Plain.
    - Applies to every tab in the inkboard and is stored in `workspace.json`.
-3. **Keyboard**
+   - **Clean up unused files…** (disabled with no inkboard open or with `fileImport` off). Saves open tabs, then looks through every tab of the inkboard. With nothing to remove it shows the toast "Nothing to clean up". Otherwise a confirm dialog asks "Move N unused files (X MB) to the Trash and forget M links no item uses?" with **Cancel** and **Move to Trash** (a count of 0 drops its half of the sentence: "Move N unused files (X MB) to the Trash?" or "Forget M links no item uses?"). On confirm the toast says "Moved N files to the Trash" (or "Forgot M links" when there are no files). If the files changed while the dialog was open, it shows the new counts to confirm again. Files linked from elsewhere on the Mac are never touched.
+4. **Keyboard**
    - One row per remappable tool (Select, Pen, Eraser, Text, Shape, Arrow, Lined sheet). Click the key, then press a new letter A–Z. A clash swaps the two keys. Esc cancels.
    - "Reset to defaults".
    - A read-only list of fixed shortcuts (undo/redo, clipboard, zoom, pan, panels, tab switching, ink colors 1–5).
@@ -327,12 +336,15 @@ A modal with three sections: General, Board, Keyboard.
 | Menu | Items |
 |---|---|
 | Inkboard | About, Settings… (⌘,), Quit |
-| File | New Inkboard (⌘⇧N), New Tab (⌘T), Open Inkboard… (⌘O), Import Video… (⌘⇧I), Reveal in Finder (⌘⇧R), Export Tab as PDF… / PNG… |
+| File | New Inkboard (⌘⇧N), New Tab (⌘T), Open Inkboard… (⌘O), Open Recent ▸, Import Video… (⌘⇧I), Reveal in Finder (⌘⇧R), Export Tab as PDF… / PNG… |
+| File → Open Recent | The last 8 inkboards opened, newest first, by name (the open one included); choosing one opens it like a pick in the switcher, and a toast explains if it was deleted meanwhile. Then a separator and Clear Menu. With none: a disabled "No Recent Inkboards" and a disabled Clear Menu. Rebuilt after open, create, rename and a root change. |
 | Edit | Undo, Redo, Cut, Copy, Paste, Duplicate, Delete, Select All, Find (⌘F), Find in Inkboard (⌘⇧F) |
 | Format | Bold, Italic, Underline, Strikethrough, Highlight, Bigger (⌘⇧.), Smaller (⌘⇧,), Bullets, Numbers, Checklist |
 | View | Toggle Sidebar (⌘\), Toggle Chat (⌘J), Zoom In, Zoom Out, Actual Size |
 | Window | Standard macOS items |
 | Help | Show tour, Reveal Logs |
+
+**Export Tab as PDF… / PNG…** asks where to save first, then renders. On a tab with no items it shows the toast "Nothing to export" and no dialog. While one export runs, pressing the shortcut again does nothing, and an export is dropped quietly if its tab closes while it renders.
 
 Menu items of a feature that is off are removed, and their shortcuts do nothing: Import Video (`youtubeImport`), Export (`export`), Find and Find in Inkboard (`search`), Toggle Chat (`chat`).
 
@@ -353,7 +365,7 @@ Present only when the `search` feature is on.
 | Tab file corrupt | Open a read-only placeholder: "This tab couldn't be read. A backup from \<time\> is available. Restore?" (backups from `.inkboard/history/`) |
 | Linked or generated file missing | The item becomes a missing-file placeholder with Locate… and Remove (§12.2) |
 | Agent CLI missing | Message: "Claude Code isn't installed. Install: `npm i -g @anthropic-ai/claude-code`" (Codex: `npm i -g @openai/codex`) |
-| Agent not logged in | Message with `claude` or `codex login` instructions |
+| Agent not logged in | Message with `claude` or `codex login` instructions, under it **Log in…** (Terminal, as in §13), **Check again**, and **Agent settings**. Only the newest such message has the buttons. A run that fails on login also marks the agent "Not logged in" in Settings → Agents. Check again adds the line "Claude Code is connected. Send your message again." or "Claude Code still isn't logged in." |
 | Video import fails | The dialog step shows as failed with a short reason and **Retry**. Already-finished steps are kept |
 | Offline | Import is disabled with the tooltip "Needs internet". Chat shows the agent's own network error |
 | Feature turned off | Its entry points are absent (toolbar, menus, shortcuts, panels). Items it created earlier still open and render ([09 §4](09-testing.md)) |

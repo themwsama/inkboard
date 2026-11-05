@@ -22,6 +22,8 @@ export interface Settings {
   rootFolder: string
   openLastWorkspace: boolean
   lastWorkspace: string | null
+  /** Ids of the inkboards opened last, newest first, at most 8 (File → Open Recent); the core's. */
+  recentWorkspaces: string[]
   defaultAgent: 'claude' | 'codex'
   allowAgentShell: boolean
   keymap: Keymap
@@ -138,6 +140,13 @@ export interface LinkRecord {
 /** What `link_add` links: a file on the Mac, or a record pasted from another inkboard. With
  * `replaces`, a file that can't replace an item of that kind is refused before it is linked. */
 export type LinkSource = { sourcePath: string; replaces?: LinkKind } | { record: LinkRecord }
+
+/** What "Clean up unused files…" would remove: link entries no item uses, and the unused generated files. */
+export interface CleanupScan {
+  unusedLinks: number
+  files: string[]
+  bytes: number
+}
 
 export interface ClipRecord {
   linkId: string
@@ -282,6 +291,8 @@ export interface AgentStatus {
   version?: string
   /** Absent when the CLI could not tell. */
   loggedIn?: boolean
+  /** The account the CLI names when logged in: an email and plan, or a login method. */
+  account?: string
 }
 
 /** A selected canvas item as the prompt names it. */

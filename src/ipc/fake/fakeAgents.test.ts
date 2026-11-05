@@ -88,6 +88,7 @@ describe('fake agents', () => {
       message: "Claude Code isn't installed. Install: `npm i -g @anthropic-ai/claude-code`",
     })
     expect(await core.agentCheck('claude')).toEqual({ installed: false })
+    await expect(core.agentLogin('claude')).rejects.toMatchObject({ code: 'agent_missing' })
     await expect(core.agentSend(ws.id, 'codex', '  ', context)).rejects.toMatchObject({ code: 'invalid_input' })
     await expect(core.agentSend(ws.id, 'codex', 'x'.repeat(20_001), context)).rejects.toMatchObject({
       code: 'invalid_input',
@@ -102,6 +103,7 @@ describe('fake agents', () => {
     await expect(core.agentSend(ws.id, 'claude', 'hi', context)).rejects.toMatchObject(disabled)
     await expect(core.agentHistory(ws.id, 'claude')).rejects.toMatchObject(disabled)
     await expect(core.agentCheck('claude')).rejects.toMatchObject(disabled)
+    await expect(core.agentLogin('claude')).rejects.toMatchObject(disabled)
     await expect(core.agentStop('r_1')).rejects.toMatchObject(disabled)
     expect(core.agents.running).toBe(0)
   })

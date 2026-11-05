@@ -4,9 +4,10 @@ import { activeTab, useWorkspace } from '../state/workspaceStore'
 import { DrawnCheck, Icon } from '../ui/Icon'
 
 export function SaveIndicator({ state }: { state: 'saved' | 'saving' }) {
+  // Not a live region: every keystroke saves, so announcing it would chatter. Failures surface as toasts.
   // Both icons stay mounted: every keystroke saves, and remounting them would restart their animations.
   return (
-    <span className={`ib-save is-${state}`} aria-live="polite" data-testid="save-indicator">
+    <span className={`ib-save is-${state}`} data-testid="save-indicator">
       <span className="ib-save-icon">
         <span className="ib-save-pencil">
           <Icon name="pen" size={13} />

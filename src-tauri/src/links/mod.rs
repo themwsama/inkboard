@@ -1,5 +1,6 @@
 //! Linked files (07, 03 §10): files the user brings in from elsewhere on the Mac. They are never
 //! copied; `links.json` records where they are and how to find them again.
+pub mod cleanup;
 pub mod derive;
 pub mod docpdf;
 pub mod locator;
@@ -28,7 +29,7 @@ pub fn add_path(folder: &Path, source: &Path, locator: &dyn Locator) -> AppResul
     if !is_servable(source) {
         return Err(AppError::not_found("That file can't be found"));
     }
-    let mut file = store::load(folder);
+    let mut file = store::try_load(folder)?;
     let identity = identity_of(source, locator).map_err(|e| AppError::io("read the file", &e))?;
     if let Some(id) = same_file_id(&file, &identity) {
         return refresh_existing(folder, file, &id, locator);
@@ -75,7 +76,7 @@ fn require_same_family(kind: LinkKind, replaces: LinkKind) -> AppResult<()> {
 /// Links a record carried on the clipboard from another inkboard (07 §4). A source `linkId` is
 /// never carried over. A record that does not resolve is stored as it is, with its last known size.
 pub fn add_record(folder: &Path, record: &LinkRecord, locator: &dyn Locator) -> AppResult<LinkRef> {
-    let mut file = store::load(folder);
+    let mut file = store::try_load(folder)?;
     let carried = LinkEntry {
         name: record.name.clone(),
         kind: record.kind,
@@ -110,7 +111,7 @@ pub fn add_record(folder: &Path, record: &LinkRecord, locator: &dyn Locator) -> 
 
 /// Re-resolves links (all, or `ids`), saves `links.json` when anything changed, and returns their state.
 pub fn resolve_links(folder: &Path, ids: Option<&[String]>, locator: &dyn Locator) -> AppResult<Vec<FileStatus>> {
-    let mut file = store::load(folder);
+    let mut file = store::try_load(folder)?;
     let wanted: Vec<String> = match ids {
         Some(ids) => ids.iter().filter(|id| file.links.contains_key(*id)).cloned().collect(),
         None => file.links.keys().cloned().collect(),
@@ -131,7 +132,7 @@ pub fn resolve_links(folder: &Path, ids: Option<&[String]>, locator: &dyn Locato
 /// Points a link at a replacement the user picked with Locate… (01 §12.2). Only an image can
 /// replace an image, and only a document a document.
 pub fn relocate(folder: &Path, id: &str, new_path: &Path, locator: &dyn Locator) -> AppResult<FileStatus> {
-    let mut file = store::load(folder);
+    let mut file = store::try_load(folder)?;
     let current = file.links.get(id).cloned().ok_or_else(|| AppError::not_found("That link no longer exists"))?;
     if !is_servable(new_path) {
         return Err(AppError::not_found("That file can't be found"));
@@ -163,7 +164,7 @@ pub fn servable_image(folder: &Path, id: &str) -> Option<(PathBuf, &'static str)
     if !model::is_link_id(id) {
         return None;
     }
-    let entry = store::load(folder).links.remove(id)?;
+    let entry = store::load_cached(folder).links.get(id)?.clone();
     if entry.kind != LinkKind::Image {
         return None;
     }
@@ -181,7 +182,7 @@ pub fn servable_document(folder: &Path, id: &str) -> Option<PathBuf> {
     if !model::is_link_id(id) {
         return None;
     }
-    let entry = store::load(folder).links.remove(id)?;
+    let entry = store::load_cached(folder).links.get(id)?.clone();
     let path = match entry.kind {
         LinkKind::Pdf => PathBuf::from(&entry.path),
         LinkKind::Docx => folder.join(entry.derived.pages.as_ref()?),

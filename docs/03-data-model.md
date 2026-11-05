@@ -63,6 +63,7 @@ Inkboard names may contain any characters except `/` and `:` (an inkboard is a f
   "rootFolder": "/Users/me/Notes",
   "openLastWorkspace": true,
   "lastWorkspace": "Physics 101",
+  "recentWorkspaces": ["w_3f9a1c20", "w_81b2d4e7"],
   "defaultAgent": "claude",
   "allowAgentShell": false,
   "keymap": { "select": "v", "pen": "p", "eraser": "e", "text": "t", "shape": "s", "arrow": "a", "sheet": "l" },
@@ -73,6 +74,7 @@ Inkboard names may contain any characters except `/` and `:` (an inkboard is a f
 ```
 
 - `lastWorkspace` belongs to the core, which sets it when an inkboard opens. `settings_set` keeps the core's value and ignores the one the UI sends.
+- `recentWorkspaces` (File → Open Recent) is the core's too: inkboard ids, newest first, at most 8, no duplicates. Every successful `workspace_open` moves its id to the front. `settings_get` and the menu leave out ids no longer in the notes root; Clear Menu empties the list. `settings_set` keeps the core's value.
 - `features` holds only overrides. The effective set is the build-time defaults in `config/features.json`, then these overrides, then the dependency rules ([09 §4](09-testing.md)). Keys: `chat`, `mcpCanvasTools`, `youtubeImport`, `whisperFallback`, `fileImport`, `search`, `export`. Changes apply on the next launch.
 - Ink, highlight, and background colors are not stored as hex values anywhere. Documents store color names (`black`, `red`, …) and preset ids, and the design system maps them to values.
 
@@ -330,6 +332,6 @@ Rules:
 - Resolution order and recovery are defined in [07 §2](07-file-import.md).
 - When a file is found at a new location, `path`, `bookmark`, and `identity` are updated.
 - When `size` or `mtime` changed, the derived files are regenerated.
-- Entries no item references any more are kept, together with their derived files, so a tab restored from the Trash, a restored backup, or an undo still finds its links. Only "Clean up unused assets" (v1.1) removes them ([07 §8](07-file-import.md#8-deleting)).
+- Entries no item references any more are kept, together with their derived files, so a tab restored from the Trash, a restored backup, or an undo still finds its links. Only "Clean up unused files…" (Settings → Board) removes them ([07 §8](07-file-import.md#8-deleting)).
 - Pasting a linked item into another inkboard goes through `link_add` in the target with the source link record carried on the clipboard: the same file (volume and file id) reuses the target's existing `linkId`, otherwise a new `linkId` is created, and derived files are generated inside the target ([07 §4](07-file-import.md)).
 - `links.json` is ordinary workspace content and is treated as untrusted input like any other file in the inkboard folder: agents and folders added from Finder can edit it. Before serving an entry through `inklink://` or extracting from it, the core checks that the resolved path is absolute and is a regular file. An entry whose file is over 200 MB is not served through `inklink://` and gets no extraction ([07 §1](07-file-import.md)). A forged entry can still point at any file the user can read; that risk is accepted for this personal, single-user app because the local agents already have read access beyond the inkboard folder ([02 §8](02-architecture.md)).

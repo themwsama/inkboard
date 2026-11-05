@@ -6,6 +6,7 @@ import type {
   BoardFile,
   ChatContext,
   ChatMessage,
+  CleanupScan,
   ClipRecord,
   CoreEvents,
   FileDragEvent,
@@ -52,6 +53,10 @@ export interface CoreApi {
   linkResolve(workspaceId: string, linkIds?: string[], assetPaths?: string[]): Promise<FileStatus[]>
   linkRelocate(workspaceId: string, linkId: string, newPath: string): Promise<FileStatus>
   linkRecords(workspaceId: string, linkIds: string[]): Promise<ClipRecord[]>
+  /** What a cleanup would remove (07 §8). Needs `fileImport`. */
+  assetsCleanupScan(workspaceId: string): Promise<CleanupScan>
+  /** Removes what the user confirmed; `conflict` when a new scan differs. */
+  assetsCleanupApply(workspaceId: string, expected: CleanupScan): Promise<CleanupScan>
   assetSave(workspaceId: string, bytes: Uint8Array, name: string): Promise<AssetRef>
   assetCopy(workspaceId: string, fromWorkspaceId: string, path: string): Promise<AssetRef>
   assetOpen(workspaceId: string, target: OpenTarget): Promise<OpenResult>
@@ -64,6 +69,8 @@ export interface CoreApi {
   /** Keeps the conversation file aside and forgets the session; refused while a reply runs. */
   agentNewChat(workspaceId: string, agent: AgentId): Promise<void>
   agentCheck(agent: AgentId): Promise<AgentStatus>
+  /** Opens Terminal on the CLI's own login (`claude auth login`, `codex login`). */
+  agentLogin(agent: AgentId): Promise<void>
   mcpReply(id: string, value: Record<string, unknown>): Promise<void>
   videoImport(workspaceId: string, request: VideoRequest): Promise<VideoStarted>
   videoRetry(jobId: string): Promise<VideoStarted>

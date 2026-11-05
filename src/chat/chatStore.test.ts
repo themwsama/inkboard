@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { CHAT_RUN_TIMEOUT_MIN, CHAT_STALL_MARGIN_MS } from '../app/constants'
 import { events } from '../ipc/commands'
 import type { FakeCore } from '../ipc/fake/fakeCore'
 import { conversationKey } from './chatModel'
@@ -81,6 +82,46 @@ describe('chat store', () => {
     fake.agents.status.codex = { installed: true, loggedIn: true }
   })
 
+  test('a run that fails on login marks the agent logged out, and Check again says when it is back', async () => {
+    fake.agents.status.claude = { installed: true, loggedIn: true, account: 'you@example.com · Pro' }
+    await useChat.getState().open(ws().id, 'claude')
+    expect(useChat.getState().statuses.claude?.account).toBe('you@example.com · Pro')
+    await useChat.getState().send(ws().id, 'claude', 'FAKE_AUTH hi', context())
+    await vi.runAllTimersAsync()
+    expect(useChat.getState().statuses.claude).toEqual({ installed: true, loggedIn: false })
+
+    fake.agents.status.claude = { installed: true, loggedIn: false }
+    await useChat.getState().reconnect(ws().id, 'claude')
+    expect(conversation().entries.at(-1)).toMatchObject({ kind: 'system', text: "Claude Code still isn't logged in." })
+    fake.agents.status.claude = { installed: true, loggedIn: true }
+    await useChat.getState().reconnect(ws().id, 'claude')
+    expect(conversation().entries.at(-1)).toMatchObject({
+      kind: 'system',
+      text: 'Claude Code is connected. Send your message again.',
+    })
+  })
+
+  test('overlapping checks share one CLI run', async () => {
+    const check = vi.spyOn(fake, 'agentCheck')
+    await Promise.all([useChat.getState().recheck('codex'), useChat.getState().recheck('codex')])
+    expect(check).toHaveBeenCalledTimes(1)
+    await useChat.getState().recheck('codex')
+    expect(check).toHaveBeenCalledTimes(2)
+    check.mockRestore()
+  })
+
+  test('login opens the CLI login, then checks again when the window gets focus back', async () => {
+    const check = vi.spyOn(fake, 'agentCheck')
+    await useChat.getState().login('codex')
+    expect(fake.agents.logins.at(-1)).toBe('codex')
+    expect(check).not.toHaveBeenCalled()
+    window.dispatchEvent(new Event('focus'))
+    window.dispatchEvent(new Event('focus'))
+    await vi.runAllTimersAsync()
+    expect(check).toHaveBeenCalledTimes(1)
+    check.mockRestore()
+  })
+
   test('events that beat the run id are held, then applied', () => {
     const key = conversationKey('w', 'claude')
     useChat.setState({
@@ -114,6 +155,21 @@ describe('chat store', () => {
     expect(conversation().entries.some((e) => e.kind === 'message' && e.message.text === 'FAKE_SLOW')).toBe(true)
     useChat.getState().stop(ws().id, 'claude')
     await vi.runAllTimersAsync()
+  })
+
+  test('a run the core never ends is closed with the timeout sentence', async () => {
+    await useChat.getState().send(ws().id, 'claude', 'FAKE_SLOW', context())
+    await vi.advanceTimersByTimeAsync(CHAT_RUN_TIMEOUT_MIN * 60_000)
+    expect(conversation().pending).not.toBeNull()
+    await vi.advanceTimersByTimeAsync(CHAT_STALL_MARGIN_MS + fake.agents.stepMs * 10)
+    expect(conversation().pending).toBeNull()
+    expect(
+      conversation().entries.some(
+        (e) =>
+          e.kind === 'message' &&
+          e.message.error === "Claude Code didn't finish within 15 minutes, so Inkboard stopped it.",
+      ),
+    ).toBe(true)
   })
 
   test('notes are added as system lines', () => {

@@ -44,9 +44,12 @@ fn iso_time(time: Option<SystemTime>) -> String {
 pub use mac::MacLocator;
 
 /// Without bookmarks and volume ids a link is found by its path alone (rename tracking is macOS only).
+/// Built with `MacLocator::default()` on every platform, like the macOS one.
 #[cfg(not(target_os = "macos"))]
 #[derive(Default)]
-pub struct MacLocator;
+pub struct MacLocator {
+    _private: (),
+}
 
 #[cfg(not(target_os = "macos"))]
 impl Locator for MacLocator {

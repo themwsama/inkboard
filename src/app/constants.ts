@@ -92,6 +92,11 @@ export const MCP_EDITOR_READY_MS = 10_000
 export const MCP_COMMIT_MARGIN_MS = 5_000
 export const MCP_PREVIEW_MARGIN_MS = 1_000
 
+/** The core ends an agent run after this long (agents/run.rs `RunConfig::timeout`). */
+export const CHAT_RUN_TIMEOUT_MIN = 15
+/** Silence from the core for the run timeout plus this long means its end event was lost. */
+export const CHAT_STALL_MARGIN_MS = 60_000
+
 /**
  * Agent pen strokes (`add_drawing`): points are resampled this close together, so tldraw's
  * freehand smoothing follows the path instead of cutting corners, and a stroke stops at this many.

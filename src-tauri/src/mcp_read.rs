@@ -12,19 +12,82 @@ pub(super) fn resolve_tab<'a>(manifest: &'a WorkspaceManifest, reference: &str) 
 
 pub(super) fn list_tabs(state: &McpState) -> AppResult<Value> {
     let (_, folder, manifest) = state.workspace()?;
-    let mut result = Vec::new();
-    for tab in &manifest.tabs {
-        let (items, missing) = match read_tab(&folder, tab) {
-            Ok(read) => {
-                let items = read["items"].as_array().expect("read_tab returns items");
-                (items.len(), items.iter().filter(|item| item["file"]["status"] == "missing").count())
-            }
-            Err(error) if error.code == "not_found" => (0, 1),
-            Err(error) => return Err(error),
-        };
-        result.push(json!({"id":tab.id,"title":tab.title,"mirror":format!("tabs/{}.md",slug_of(&tab.file)),"items":items,"missing":missing}));
-    }
+    let links = store::load(&folder);
+    let result: Vec<Value> = manifest
+        .tabs
+        .iter()
+        .map(|tab| {
+            let mut entry = json!({"id":tab.id,"title":tab.title,"mirror":format!("tabs/{}.md",slug_of(&tab.file))});
+            let (items, missing) = match read_board(&folder, tab) {
+                Ok(board) => count_items(&folder, &board, &links),
+                Err(error) if error.code == "not_found" => (0, 1),
+                // One unreadable tab does not fail the listing; the agent sees which one and why.
+                Err(error) => {
+                    entry["error"] = json!(error.message);
+                    (0, 0)
+                }
+            };
+            entry["items"] = json!(items);
+            entry["missing"] = json!(missing);
+            entry
+        })
+        .collect();
     Ok(json!(result))
+}
+
+/// A tab's shape count and how many of them point at a missing file, read from the parsed store
+/// without rendering the Markdown mirror.
+fn count_items(folder: &Path, board: &crate::board::BoardFile, links: &LinksFile) -> (usize, usize) {
+    let shapes: Vec<&Value> = board.tldraw["store"]
+        .as_object()
+        .into_iter()
+        .flat_map(|s| s.values())
+        .filter(|r| r["typeName"] == "shape")
+        .collect();
+    let missing = shapes.iter().filter(|shape| shape_file(folder, board, links, shape)["status"] == "missing").count();
+    (shapes.len(), missing)
+}
+
+/// The `file` field of a shape that shows a file (generated or linked), with its current status;
+/// null for any other shape.
+fn shape_file(folder: &Path, board: &crate::board::BoardFile, links: &LinksFile, shape: &Value) -> Value {
+    let props = &shape["props"];
+    let reference = if shape["type"] == "image" {
+        let asset_id = props["assetId"].as_str().unwrap_or("");
+        let asset = &board.tldraw["store"][asset_id];
+        asset["props"]["src"].as_str().and_then(|s| s.strip_prefix("asset://")).map(|s| {
+            if let Some(id) = s.strip_prefix("link/") {
+                ("linked", id)
+            } else {
+                ("generated", s)
+            }
+        })
+    } else {
+        props["ref"]["type"].as_str().and_then(|source| {
+            if source == "link" {
+                props["ref"]["linkId"].as_str().map(|id| ("linked", id))
+            } else {
+                props["ref"]["path"].as_str().map(|path| ("generated", path))
+            }
+        })
+    };
+    let Some((source, path)) = reference else { return Value::Null };
+    let status = if source == "generated" {
+        if crate::assets::resolve_path(folder, path).is_ok_and(|p| p.is_file()) {
+            "ok"
+        } else {
+            "missing"
+        }
+    } else {
+        match links.links.get(path).map(|l| &l.status) {
+            Some(Status::Ok) => "ok",
+            Some(Status::Offline) => "offline",
+            _ => "missing",
+        }
+    };
+    let reported_path =
+        if source == "linked" { links.links.get(path).map(|e| e.path.as_str()).unwrap_or(path) } else { path };
+    json!({"source":source,"path":reported_path,"status":status})
 }
 
 pub(super) fn read_board(folder: &Path, tab: &TabMeta) -> AppResult<crate::board::BoardFile> {
@@ -55,45 +118,9 @@ pub(super) fn read_tab(folder: &Path, tab: &TabMeta) -> AppResult<Value> {
             };
             let mut item = json!({"id":shape["id"],"type":shape["type"],"label":label,
                 "bounds":{"x":shape["x"],"y":shape["y"],"w":props["w"],"h":props["h"]}});
-            let reference = if shape["type"] == "image" {
-                let asset_id = props["assetId"].as_str().unwrap_or("");
-                let asset = &board.tldraw["store"][asset_id];
-                asset["props"]["src"].as_str().and_then(|s| s.strip_prefix("asset://")).map(|s| {
-                    if let Some(id) = s.strip_prefix("link/") {
-                        ("linked", id)
-                    } else {
-                        ("generated", s)
-                    }
-                })
-            } else {
-                props["ref"]["type"].as_str().and_then(|source| {
-                    if source == "link" {
-                        props["ref"]["linkId"].as_str().map(|id| ("linked", id))
-                    } else {
-                        props["ref"]["path"].as_str().map(|path| ("generated", path))
-                    }
-                })
-            };
-            if let Some((source, path)) = reference {
-                let status = if source == "generated" {
-                    if crate::assets::resolve_path(folder, path).is_ok_and(|p| p.is_file()) {
-                        "ok"
-                    } else {
-                        "missing"
-                    }
-                } else {
-                    match links.links.get(path).map(|l| &l.status) {
-                        Some(Status::Ok) => "ok",
-                        Some(Status::Offline) => "offline",
-                        _ => "missing",
-                    }
-                };
-                let reported_path = if source == "linked" {
-                    links.links.get(path).map(|e| e.path.as_str()).unwrap_or(path)
-                } else {
-                    path
-                };
-                item["file"] = json!({"source":source,"path":reported_path,"status":status});
+            let file = shape_file(folder, &board, &links, shape);
+            if !file.is_null() {
+                item["file"] = file;
             }
             item
         })
@@ -103,9 +130,12 @@ pub(super) fn read_tab(folder: &Path, tab: &TabMeta) -> AppResult<Value> {
 
 pub(super) fn create_tab(state: &McpState, args: &Value) -> AppResult<Value> {
     let input: CreateTab = parse(args)?;
+    // Held from the manifest read to its write, like the core's tab edits.
+    let _manifest = state.manifest_lock.lock().map_err(|_| AppError::new("state", "Inkboard state is unavailable"))?;
     let (id, folder, manifest) = state.workspace()?;
     crate::paths::safe_join(&folder, "tabs")?;
     let (_, tab) = tabs::create(&folder, &manifest, Some(&input.title))?;
+    state.known.remember_file(&folder.join(manifest::MANIFEST_FILE));
     state.sink.emit("workspace-changed", json!({"workspaceId":id}));
     Ok(json!({"id":tab.id,"title":tab.title}))
 }

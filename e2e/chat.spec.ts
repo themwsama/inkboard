@@ -151,3 +151,30 @@ test('New chat starts over and is off while a reply streams', async ({ app, page
   await expect(replies(page)).toHaveCount(0)
   expect(await app.fake((f) => f.agents.archived.length)).toBe(1)
 })
+
+test('a streaming reply does not pull a reader who scrolled up, and is announced when done', async ({ app, page }) => {
+  await app.fake((f) => {
+    f.agents.stepMs = 5
+  })
+  for (let i = 0; i < 6; i++) {
+    await ask(page, `Question ${i}`)
+    await expect(panel(page).getByRole('button', { name: 'Send' })).toBeVisible()
+  }
+  const body = panel(page).locator('.ib-chat-body')
+  const scroll = () => body.evaluate((el) => ({ top: el.scrollTop, max: el.scrollHeight - el.clientHeight }))
+  const first = await scroll()
+  expect(first.max).toBeGreaterThan(0)
+  expect(first.max - first.top).toBeLessThan(2)
+  // The body is not a live region; a hidden status says when a reply finishes.
+  await expect(body).not.toHaveAttribute('aria-live', /./)
+
+  await app.fake((f) => {
+    f.agents.stepMs = 80
+  })
+  await ask(page, 'One more')
+  await expect(panel(page).getByRole('button', { name: 'Stop' })).toBeVisible()
+  await body.evaluate((el) => (el.scrollTop = 0))
+  await expect(replies(page)).toHaveCount(7)
+  await expect(panel(page).getByTestId('chat-announce')).toHaveText('Claude Code replied')
+  expect((await scroll()).top).toBe(0)
+})

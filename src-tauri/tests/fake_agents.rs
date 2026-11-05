@@ -385,8 +385,31 @@ fn check_reports_version_and_login() {
     assert!(claude.installed);
     assert_eq!(claude.version.as_deref(), Some("2.1.308 (Claude Code)"));
     assert_eq!(claude.logged_in, Some(true));
-    assert_eq!(f.core.agent_check("codex").unwrap().logged_in, Some(true));
+    assert_eq!(claude.account.as_deref(), Some("fake@example.com · Max"));
+    let codex = f.core.agent_check("codex").unwrap();
+    assert_eq!(codex.logged_in, Some(true));
+    assert_eq!(codex.account.as_deref(), Some("ChatGPT"));
     assert_eq!(f.core.agent_check("gpt").unwrap_err().code, "invalid_input");
+}
+
+#[test]
+fn login_opens_the_cli_own_login_in_a_private_script() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new(FeatureSet::all_on());
+    let script = f.core.agent_login_script("claude").unwrap();
+    assert_eq!(script.extension().and_then(|e| e.to_str()), Some("command"));
+    assert_eq!(std::fs::metadata(&script).unwrap().permissions().mode() & 0o777, 0o700);
+    let body = std::fs::read_to_string(&script).unwrap();
+    assert!(body.contains("/claude' 'auth' 'login'"), "{body}");
+    assert!(f.core.agent_login_script("codex").unwrap().ends_with("login-codex.command"));
+    assert_eq!(f.core.agent_login_script("gpt").unwrap_err().code, "invalid_input");
+}
+
+#[test]
+fn login_explains_how_to_install_a_missing_cli() {
+    let empty = tempfile::tempdir().unwrap();
+    let f = Fixture::with_env(FeatureSet::all_on(), AgentEnv::with_dirs(vec![empty.path().into()]));
+    assert_eq!(f.core.agent_login_script("codex").unwrap_err().code, "agent_missing");
 }
 
 #[test]
@@ -407,6 +430,7 @@ fn chat_is_gated_in_every_flag_state(#[values(0, 1, 2, 3, 4, 5, 6, 7, 8)] index:
     let disabled = if on { None } else { Some("feature_disabled".to_string()) };
     assert_eq!(code(f.core.agent_history(&f.ws, "claude").map(|_| ())), disabled, "{name}");
     assert_eq!(code(f.core.agent_check("claude").map(|_| ())), disabled, "{name}");
+    assert_eq!(code(f.core.agent_login_script("claude").map(|_| ())), disabled, "{name}");
     assert_eq!(code(f.core.agent_stop("r_none")), disabled, "{name}");
     if !on {
         let sent = f.core.agent_send(&f.ws, "claude", "hi", &ChatContext::default()).map(|_| ());
@@ -424,6 +448,28 @@ fn a_new_inkboard_chats_with_the_default_agent() {
     fx.core.settings_set(inkboard_lib::settings::Settings { default_agent: "codex".into(), ..settings }).unwrap();
     let id = fx.core.workspace_create("Chemistry").unwrap().id;
     assert_eq!(fx.core.workspace_open(&id).unwrap().agent, "codex");
+}
+
+#[test]
+fn renaming_an_inkboard_is_refused_while_a_reply_is_running() {
+    let f = Fixture::new(FeatureSet::all_on());
+    let slow = f.send("claude", "FAKE_SLOW");
+    f.agent_pid();
+    let rename = inkboard_lib::workspace::WorkspacePatch { name: Some("Optics".into()), ..Default::default() };
+    let err = f.core.workspace_update(&f.ws, &rename).unwrap_err();
+    assert_eq!(err.code, "conflict");
+    assert!(err.message.contains("rename"), "{}", err.message);
+    assert!(f.folder.exists(), "the folder stayed where the run writes");
+    f.core.agent_stop(&slow).unwrap();
+    f.end(&slow);
+    // The run ends once its reply is saved; the rename then goes through and no ghost folder appears.
+    let start = Instant::now();
+    while f.core.workspace_update(&f.ws, &rename).is_err() {
+        assert!(start.elapsed() < RUN_DEADLINE, "the rename stayed refused after the reply ended");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!f.folder.exists());
+    assert_eq!(f.core.agent_history(&f.ws, "claude").unwrap().len(), 2);
 }
 
 #[test]

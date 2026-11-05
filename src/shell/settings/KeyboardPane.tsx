@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { assignKey, DEFAULT_KEYMAP, TOOL_LABELS } from '../../canvas/keymap'
-import { logError } from '../../ipc/errors'
+import { errorMessage, logError } from '../../ipc/errors'
 import { TOOL_KEYS, type Keymap, type ToolKey } from '../../ipc/types'
 import { useSettings } from '../../state/settingsStore'
+import { useUi } from '../../state/uiStore'
 import { Button } from '../../ui/Button'
 import { cx } from '../../ui/cx'
 import { Kbd } from '../../ui/Icon'
@@ -27,7 +28,10 @@ export function KeyboardPane() {
     useSettings
       .getState()
       .update({ keymap: next })
-      .catch((e) => logError('save keys', e))
+      .catch((e) => {
+        logError('save keys', e)
+        useUi.getState().toast(errorMessage(e), 'close')
+      })
 
   useEffect(() => {
     if (!recording) return

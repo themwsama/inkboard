@@ -75,3 +75,24 @@ fn asking_about_lecture_1_answers_from_the_mirror(#[case] agent: &str) {
     eprintln!("{agent} answered: {text}\nactivity: {}", end["message"]["activity"]);
     assert!(text.contains("Thursday") || text.contains("B12"), "{agent} did not read the mirror: {text}");
 }
+
+#[rstest]
+#[case::claude("claude")]
+#[case::codex("codex")]
+#[ignore = "reads the real agent CLIs' login state"]
+fn the_real_cli_reports_its_account_and_a_login_script(#[case] agent: &str) {
+    let root_dir = tempfile::tempdir().unwrap();
+    let support = tempfile::tempdir().unwrap();
+    let root = root_dir.path().canonicalize().unwrap();
+    std::fs::write(support.path().join("settings.json"), json!({ "rootFolder": root }).to_string()).unwrap();
+    let core = Core::new(support.path(), Box::new(NoTrash), Arc::new(RecordingSink::default()));
+    core.set_agent_env(AgentEnv::system());
+
+    let status = core.agent_check(agent).unwrap();
+    assert!(status.installed, "{agent} is not installed");
+    assert_eq!(status.logged_in, Some(true), "{agent} is not logged in");
+    assert!(status.account.as_deref().is_some_and(|a| !a.is_empty()), "{agent} named no account");
+    let script = std::fs::read_to_string(core.agent_login_script(agent).unwrap()).unwrap();
+    let login = if agent == "claude" { "'auth' 'login'" } else { "'login'" };
+    assert!(script.contains(login), "{script}");
+}

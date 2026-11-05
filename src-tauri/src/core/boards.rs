@@ -113,16 +113,19 @@ impl Core {
         history::list(&paths.folder, &paths.slug)
     }
 
-    /// Writes a backup back as the tab file and returns it.
+    /// Writes a backup back as the tab file and returns it. What is being replaced is backed up
+    /// first, so a restore can itself be undone; the mirror is re-rendered to match.
     pub fn board_restore(&self, workspace_id: &str, tab_id: &str, backup_id: &str) -> AppResult<BoardFile> {
         let (paths, _) = self.tab_paths(workspace_id, tab_id)?;
         let bytes = history::read(&paths.folder, &paths.slug, backup_id)?;
         let board = load::parse(&bytes)?;
+        let mut states = self.tab_states.lock().map_err(|_| AppError::new("state", "Save state is unavailable"))?;
+        history::backup_file(&paths.folder, &paths.slug, &paths.board)?;
         self.known.remember(&paths.board, atomic::sha256_hex(&bytes));
         atomic::write_atomic(&paths.board, &bytes)?;
-        if let Ok(mut states) = self.tab_states.lock() {
-            states.remove(&paths.board);
-        }
+        states.remove(&paths.board);
+        drop(states);
+        write_mirror_file(&paths.folder, &paths.mirror, &paths.title, &board);
         Ok(board)
     }
 
@@ -153,7 +156,7 @@ impl Core {
 }
 
 fn write_mirror_file(folder: &Path, mirror_path: &Path, title: &str, board: &BoardFile) {
-    let links = crate::links::store::load(folder);
+    let links = crate::links::store::load_cached(folder);
     let files = mirror::FileContext { folder, links: &links };
     let text = mirror::render(&board.tab_id, title, board.rev, &board.tldraw, &files);
     if let Err(err) = atomic::write_atomic(mirror_path, text.as_bytes()) {

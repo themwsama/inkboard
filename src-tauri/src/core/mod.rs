@@ -1,6 +1,7 @@
 //! The core service: settings, inkboards, tabs and boards, independent of Tauri so it is testable.
 mod agents;
 mod boards;
+mod cleanup;
 mod files;
 mod search;
 mod video;
@@ -28,6 +29,9 @@ pub use boards::{SaveResult, TabSaveState};
 pub use files::{ClipRecord, OpenAction, OpenTarget};
 pub use video::{VideoRequest, VideoStarted, MSG_CONTEXT_GONE};
 
+/// Why an inkboard with a running reply or video import can't be renamed (its folder would move).
+const MSG_RENAME_BUSY: &str = "Wait for the reply or video import to finish, or stop it, then rename.";
+
 pub struct Core {
     settings_file: PathBuf,
     settings: RwLock<Settings>,
@@ -42,6 +46,8 @@ pub struct Core {
     locator: Arc<dyn Locator>,
     /// Serializes read-modify-write of `links.json`.
     links_lock: Mutex<()>,
+    /// Serializes read-modify-write of `workspace.json`; shared with the MCP server's `create_tab`.
+    manifest_lock: Arc<Mutex<()>>,
     agents: agents::Agents,
     mcp_state: Arc<McpState>,
     mcp_endpoint: OnceLock<McpEndpoint>,
@@ -60,20 +66,23 @@ impl Core {
         let settings_file = settings::settings_path(app_support);
         let (loaded, first_launch) = settings::load(&settings_file);
         let features = FeatureSet::effective(FeatureSet::defaults(), &loaded.features);
+        let known = Arc::new(KnownHashes::default());
+        let manifest_lock = Arc::new(Mutex::new(()));
         let core = Self {
             settings_file,
             settings: RwLock::new(loaded),
             features,
             trasher,
-            mcp_state: Arc::new(McpState::new(sink.clone(), features)),
+            mcp_state: Arc::new(McpState::shared(sink.clone(), features, manifest_lock.clone(), known.clone())),
             mcp_endpoint: OnceLock::new(),
             sink,
-            known: Arc::new(KnownHashes::default()),
+            known,
             tab_states: Arc::new(Mutex::new(HashMap::new())),
             open: Mutex::new(None),
             root_reported_ok: AtomicBool::new(true),
             locator: Arc::new(MacLocator::default()),
             links_lock: Mutex::new(()),
+            manifest_lock,
             agents: agents::Agents::new(app_support),
             video: video::VideoJobs::new(app_support),
             search: search::SearchState::new(app_support.join("search.sqlite")),
@@ -133,6 +142,12 @@ impl Core {
         let settings = self.settings_snapshot();
         let root_ok = crate::paths::check_writable_dir(&settings.root_folder).is_ok();
         self.root_reported_ok.store(root_ok, Ordering::Relaxed);
+        let settings = if root_ok {
+            let ids = self.recent_workspaces().into_iter().map(|w| w.id).collect();
+            Settings { recent_workspaces: ids, ..settings }
+        } else {
+            settings
+        };
         SettingsView { settings, effective_features: self.features, root_ok }
     }
 
@@ -140,7 +155,9 @@ impl Core {
     /// open inkboard; the UI then rescans.
     pub fn settings_set(&self, next: Settings) -> AppResult<SettingsView> {
         settings::validate(&next)?;
-        let next = Settings { last_workspace: self.settings_snapshot().last_workspace, ..next };
+        let current = self.settings_snapshot();
+        let next =
+            Settings { last_workspace: current.last_workspace, recent_workspaces: current.recent_workspaces, ..next };
         let previous_root = self.root();
         let previous_ok = self.root_reported_ok.load(Ordering::Relaxed);
         settings::save(&self.settings_file, &next)?;
@@ -164,10 +181,24 @@ impl Core {
         Ok(())
     }
 
+    /// The root, checked to be a writable folder. Only where the user is told about the root (settings,
+    /// the inkboard list, creating an inkboard); the hot paths use `root()` and fail on their own.
     fn require_root(&self) -> AppResult<PathBuf> {
         let root = self.root();
         crate::paths::check_writable_dir(&root)?;
         Ok(root)
+    }
+
+    /// The recently opened inkboards, newest first. Ones gone from the notes root are left out.
+    pub fn recent_workspaces(&self) -> Vec<WorkspaceSummary> {
+        let settings = self.settings_snapshot();
+        let Ok(found) = workspace::list(&settings.root_folder) else { return Vec::new() };
+        let summaries: Vec<WorkspaceSummary> = found.iter().map(|(_, m)| workspace::summary(m)).collect();
+        crate::recent::resolve(&settings.recent_workspaces, summaries)
+    }
+
+    pub fn recent_clear(&self) -> AppResult<()> {
+        self.update_settings(|s| Settings { recent_workspaces: Vec::new(), ..s })
     }
 
     pub fn workspace_list(&self) -> AppResult<Vec<WorkspaceSummary>> {
@@ -195,7 +226,7 @@ impl Core {
 
     /// Opens an inkboard: starts the watcher and remembers it as the last inkboard.
     pub fn workspace_open(&self, id: &str) -> AppResult<WorkspaceManifest> {
-        let (folder, manifest) = workspace::find(&self.require_root()?, id)?;
+        let (folder, manifest) = workspace::find(&self.root(), id)?;
         self.close_workspace();
         self.known.remember_file(&folder.join(MANIFEST_FILE));
         let watch = match watcher::watch(
@@ -216,7 +247,11 @@ impl Core {
         self.mcp_state.set_workspace(Some((id.to_string(), folder)));
         self.search_warm(id);
         let name = manifest.name.clone();
-        self.update_settings(|s| Settings { last_workspace: Some(name), ..s })?;
+        self.update_settings(|s| Settings {
+            recent_workspaces: crate::recent::push(&s.recent_workspaces, id),
+            last_workspace: Some(name),
+            ..s
+        })?;
         Ok(manifest)
     }
 
@@ -237,7 +272,13 @@ impl Core {
     pub fn workspace_update(&self, id: &str, patch: &WorkspacePatch) -> AppResult<WorkspaceManifest> {
         let root = self.require_root()?;
         let renaming = patch.name.is_some();
-        let (folder, manifest) = workspace::update(&root, id, patch)?;
+        let (folder, manifest) = {
+            let _manifest = self.manifest_guard()?;
+            if renaming && self.has_background_work(id) {
+                return Err(AppError::conflict(MSG_RENAME_BUSY));
+            }
+            workspace::update(&root, id, patch)?
+        };
         self.known.remember_file(&folder.join(MANIFEST_FILE));
         if renaming && self.open_workspace_id().as_deref() == Some(id) {
             // The folder moved: restart the watcher on the new path.
@@ -246,8 +287,17 @@ impl Core {
         Ok(manifest)
     }
 
+    /// An agent run or a video import of the inkboard holds its folder path, so the folder can't move.
+    fn has_background_work(&self, workspace_id: &str) -> bool {
+        self.agents.busy(workspace_id) || self.video_busy(workspace_id)
+    }
+
+    fn manifest_guard(&self) -> AppResult<std::sync::MutexGuard<'_, ()>> {
+        self.manifest_lock.lock().map_err(|_| AppError::new("state", "Inkboard state is unavailable"))
+    }
+
     fn folder_of(&self, workspace_id: &str) -> AppResult<(PathBuf, WorkspaceManifest)> {
-        workspace::find(&self.require_root()?, workspace_id)
+        workspace::find(&self.root(), workspace_id)
     }
 
     fn after_manifest_write(&self, folder: &Path) {
@@ -255,6 +305,7 @@ impl Core {
     }
 
     pub fn tab_create(&self, workspace_id: &str, title: Option<&str>) -> AppResult<TabMeta> {
+        let _manifest = self.manifest_guard()?;
         let (folder, manifest) = self.folder_of(workspace_id)?;
         let (_, tab) = tabs::create(&folder, &manifest, title)?;
         self.after_manifest_write(&folder);
@@ -262,6 +313,7 @@ impl Core {
     }
 
     pub fn tab_rename(&self, workspace_id: &str, tab_id: &str, title: &str) -> AppResult<TabMeta> {
+        let _manifest = self.manifest_guard()?;
         let (folder, manifest) = self.folder_of(workspace_id)?;
         let (_, tab) = tabs::rename(&folder, &manifest, tab_id, title)?;
         self.after_manifest_write(&folder);
@@ -269,6 +321,7 @@ impl Core {
     }
 
     pub fn tab_duplicate(&self, workspace_id: &str, tab_id: &str) -> AppResult<TabMeta> {
+        let _manifest = self.manifest_guard()?;
         let (folder, manifest) = self.folder_of(workspace_id)?;
         let (_, tab) = tabs::duplicate(&folder, &manifest, tab_id)?;
         self.after_manifest_write(&folder);
@@ -276,6 +329,7 @@ impl Core {
     }
 
     pub fn tab_delete(&self, workspace_id: &str, tab_id: &str) -> AppResult<WorkspaceManifest> {
+        let _manifest = self.manifest_guard()?;
         let (folder, manifest) = self.folder_of(workspace_id)?;
         let path = folder.join(&manifest.tab(tab_id)?.file);
         let next = tabs::delete(&folder, &manifest, tab_id, self.trasher.as_ref())?;

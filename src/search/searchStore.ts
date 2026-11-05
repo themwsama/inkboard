@@ -15,6 +15,8 @@ interface SearchState {
   hits: SearchHit[]
   /** The query the hits answer; a later answer to an older query is dropped. */
   hitsFor: string
+  /** The inkboard the query and hits belong to; they are cleared when another one opens. */
+  forWorkspace: string | null
   error: string | null
   openFind(): void
   closeFind(): void
@@ -22,6 +24,8 @@ interface SearchState {
   step(by: number, count: number): void
   openPanel(): void
   closePanel(): void
+  /** Clears the query and hits when they belong to another inkboard. */
+  syncWorkspace(workspaceId: string): void
   setPanelQuery(workspaceId: string, query: string): Promise<void>
 }
 
@@ -33,6 +37,7 @@ export const useSearch = create<SearchState>((set, get) => ({
   panelQuery: '',
   hits: [],
   hitsFor: '',
+  forWorkspace: null,
   error: null,
   openFind: () => set({ findOpen: true, panelOpen: false }),
   closeFind: () => set({ findOpen: false }),
@@ -40,14 +45,20 @@ export const useSearch = create<SearchState>((set, get) => ({
   step: (by, count) => set({ findIndex: count ? (((get().findIndex + by) % count) + count) % count : 0 }),
   openPanel: () => set({ panelOpen: true, findOpen: false }),
   closePanel: () => set({ panelOpen: false }),
+  syncWorkspace(workspaceId) {
+    if (get().forWorkspace === workspaceId) return
+    set({ forWorkspace: workspaceId, panelQuery: '', hits: [], hitsFor: '', error: null })
+  },
   async setPanelQuery(workspaceId, panelQuery) {
-    set({ panelQuery })
+    set({ panelQuery, forWorkspace: workspaceId })
     if (!words(panelQuery).length) return set({ hits: [], hitsFor: panelQuery, error: null })
+    // An answer counts only while it is still the current query of the same inkboard.
+    const current = () => get().panelQuery === panelQuery && get().forWorkspace === workspaceId
     try {
       const hits = await core.search(workspaceId, panelQuery)
-      if (get().panelQuery === panelQuery) set({ hits, hitsFor: panelQuery, error: null })
+      if (current()) set({ hits, hitsFor: panelQuery, error: null })
     } catch (e) {
-      if (get().panelQuery === panelQuery) set({ hits: [], hitsFor: panelQuery, error: errorMessage(e) })
+      if (current()) set({ hits: [], hitsFor: panelQuery, error: errorMessage(e) })
     }
   },
 }))

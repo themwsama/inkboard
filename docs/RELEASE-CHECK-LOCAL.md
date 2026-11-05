@@ -77,6 +77,24 @@ SOAK=1 pnpm exec playwright test --project=webkit                # E2E in WebKit
 - [x] Visual regression baselines are approved for this design (`pnpm test:visual --update-snapshots`
       after checking the diffs by eye).
 
+## v1 hardening (fm/inkboard-v1)
+
+- [ ] File → Open Recent lists the last opened inkboards, opens one, and Clear Menu empties it
+      (a native menu, so it needs the real app).
+- [ ] Settings → Board → "Clean up unused files…": after deleting a linked document's item, the
+      dialog counts the unused files, and Move to Trash puts them in the macOS Trash (check
+      Finder's Trash).
+- [ ] Agent chat: a reply citing a tab (`[label](inkboard:tab/<id>)`) opens the tab; a `[mm:ss]`
+      on a video notes tab opens YouTube at that time in the browser.
+- [ ] Agents: with an inkboard folder whose `.claude/settings.json` defines a hook, sending a chat
+      message does NOT run the hook (Claude runs with `--setting-sources ""`).
+- [ ] Codex: check whether `codex exec --ignore-user-config` loads an inkboard's
+      `.codex/config.toml` (see [12 · Needs the owner](12-v1-hardening.md#needs-the-owner)).
+- [ ] Keyboard: ⌥⌘↑ and ⌥⌘↓ move a tab, F2 renames it, and Tab stays inside dialogs; VoiceOver
+      reads the tab list as tabs.
+- [ ] Release: after setting the `TLDRAW_LICENSE_KEY` secret, push a `v*` tag. The release workflow
+      publishes a zip and a `.sha256`, and the downloaded app opens after right-click → Open.
+
 ## Full manual checklist
 
 - [ ] Every item of [09 §7](09-testing.md#7-manual-release-checklist-real-app-every-release).

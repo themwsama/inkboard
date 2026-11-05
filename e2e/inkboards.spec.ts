@@ -71,3 +71,59 @@ test('the switcher opens whole, past the sidebar edge, without shifting the side
   })
   expect(layout).toEqual({ pastEdge: true, shifted: 0, rightEdgeShows: true })
 })
+
+test('pressing Enter twice in New inkboard creates one inkboard', async ({ app, page }) => {
+  await app.fake((f) => {
+    const create = f.workspaceCreate.bind(f)
+    const w = window as unknown as { __creates: number }
+    w.__creates = 0
+    f.workspaceCreate = async (name: string) => {
+      w.__creates++
+      await new Promise((r) => setTimeout(r, 300))
+      return create(name)
+    }
+  })
+  await page.keyboard.press('Meta+Shift+n')
+  const input = page.getByRole('textbox', { name: 'Inkboard name' })
+  await input.fill('Physics')
+  await input.press('Enter')
+  await input.press('Enter')
+  await expect(page.getByTestId('new-inkboard-dialog')).toBeHidden()
+  expect(await page.evaluate(() => (window as unknown as { __creates: number }).__creates)).toBe(1)
+  await expect(page.getByTestId('switcher')).toContainText('Physics')
+})
+
+test('an inkboard that fails to open is reported', async ({ app, page }) => {
+  await app.fake((f) => f.workspaceCreate('History'))
+  await app.fake((f) => {
+    f.workspaceOpen = async () => {
+      throw { code: 'io', message: 'History is on a disk that is not connected' }
+    }
+  })
+  await page.keyboard.press('Meta+o')
+  await page.getByTestId('switcher-item').filter({ hasText: 'History' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'History is on a disk that is not connected' })).toBeVisible()
+  await expect(page.getByTestId('switcher')).toContainText('Welcome')
+})
+
+test('File → Open Recent lists opened inkboards newest first and opens one from a menu action', async ({
+  app,
+  page,
+}) => {
+  const history = await app.fake((f) => f.workspaceCreate('History'))
+  const welcome = await app.fake((f) => f.workspaceByName('Welcome')!.manifest.id)
+  await page.keyboard.press('Meta+o')
+  await page.getByTestId('switcher-item').filter({ hasText: 'History' }).click()
+  await expect(page.getByTestId('window-title')).toHaveText('History — Tab 1')
+  await app.ready()
+  const recent = () => app.fake(async (f) => (await f.settingsGet()).recentWorkspaces)
+  expect(await recent()).toEqual([history.id, welcome])
+
+  await app.menu(`recent:${welcome}`)
+  await expect(page.getByTestId('window-title')).toHaveText('Welcome — Getting started')
+  await expect.poll(recent).toEqual([welcome, history.id])
+
+  await app.menu('recent:w_gone')
+  await expect(page.locator('.ib-toast')).toBeVisible()
+  expect(await recent()).toEqual([welcome, history.id])
+})

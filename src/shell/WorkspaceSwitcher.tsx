@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSettings } from '../state/settingsStore'
 import { useUi } from '../state/uiStore'
 import { useWorkspace } from '../state/workspaceStore'
-import { logError } from '../ipc/errors'
+import { errorMessage, logError } from '../ipc/errors'
 import { cx } from '../ui/cx'
 import { Icon } from '../ui/Icon'
 
@@ -19,6 +19,7 @@ export function WorkspaceSwitcher() {
   const [query, setQuery] = useState('')
   const ref = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!open) return setQuery('')
@@ -32,16 +33,22 @@ export function WorkspaceSwitcher() {
   const shown = workspaces.filter((w) => w.name.toLowerCase().includes(query.trim().toLowerCase()))
   const choose = (id: string) => {
     setOpen(false)
+    // After the key event: moving focus to the button inside an Enter keydown would click it.
+    setTimeout(() => buttonRef.current?.focus(), 0)
     if (id !== manifest?.id)
       useWorkspace
         .getState()
         .open(id)
-        .catch((e) => logError('open inkboard', e))
+        .catch((e) => {
+          logError('open inkboard', e)
+          useUi.getState().toast(errorMessage(e), 'close')
+        })
   }
 
   return (
     <div className="ib-switcher" ref={ref} data-tour="switcher">
       <button
+        ref={buttonRef}
         type="button"
         className={cx('ib-switcher-btn', open && 'is-open')}
         aria-haspopup="dialog"
@@ -61,6 +68,7 @@ export function WorkspaceSwitcher() {
           if (e.key === 'Escape') {
             e.stopPropagation()
             setOpen(false)
+            buttonRef.current?.focus()
           }
         }}
       >
@@ -97,7 +105,10 @@ export function WorkspaceSwitcher() {
           tabIndex={open ? 0 : -1}
           className="ib-menu-item ib-menu-new"
           data-testid="new-inkboard"
-          onClick={() => setNewOpen(true)}
+          onClick={() => {
+            buttonRef.current?.focus() // the dialog returns focus here, not into the closing popover
+            setNewOpen(true)
+          }}
         >
           <Icon name="plus" size={15} />
           <span>New inkboard</span>

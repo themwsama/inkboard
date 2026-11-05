@@ -53,3 +53,39 @@ test('a feature toggle says it applies after a restart', async ({ page }) => {
   await toggle.click()
   await expect(page.getByText('Restart Inkboard to apply')).toHaveCount(0)
 })
+
+test('choosing a notes folder with no inkboards closes the open one', async ({ app, page }) => {
+  await app.fake((f) => f.emptyFolders.add('/Users/test/Empty'))
+  const field = page.getByRole('textbox', { name: 'Notes folder' })
+  await field.fill('/Users/test/Empty')
+  await field.press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('No inkboard is open')).toBeVisible()
+  await expect(page.getByTestId('board')).toHaveCount(0)
+})
+
+test('a board change that fails to save is undone and reported', async ({ app, page }) => {
+  await page.getByTestId('settings-board').click()
+  await expect(page.getByTestId('preset-bg-1')).toHaveAttribute('aria-checked', 'true')
+  await app.fake((f) => {
+    f.workspaceUpdate = async () => {
+      throw { code: 'io', message: 'Could not write workspace.json' }
+    }
+  })
+  await page.getByTestId('preset-bg-3').click()
+  await expect(page.getByRole('status').filter({ hasText: 'Could not write workspace.json' })).toBeVisible()
+  await expect(page.getByTestId('preset-bg-3')).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByTestId('preset-bg-1')).toHaveAttribute('aria-checked', 'true')
+})
+
+test('a key change that fails to save is reported', async ({ app, page }) => {
+  await page.getByTestId('settings-keyboard').click()
+  await app.fake((f) => {
+    f.settingsSet = async () => {
+      throw { code: 'io', message: 'Could not save settings' }
+    }
+  })
+  await page.getByTestId('key-pen').click()
+  await page.keyboard.press('q')
+  await expect(page.getByRole('status').filter({ hasText: 'Could not save settings' })).toBeVisible()
+})

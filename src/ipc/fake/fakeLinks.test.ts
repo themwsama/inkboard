@@ -9,14 +9,22 @@ const PNG = '/Users/you/Pictures/carnot.png'
 const PDF = '/Users/you/Documents/lecture-slides.pdf'
 const DOCX = '/Users/you/Documents/essay-draft.docx'
 
-function setup(isOn = true) {
+function setup(isOn = true, snapshots: () => unknown[] = () => []) {
   const events: { ws: string; status: FileStatus }[] = []
   const links = new FakeLinks(
     () => isOn,
     (ws, status) => events.push({ ws, status }),
+    snapshots,
   )
   return { links, events }
 }
+
+const card = (id: string, linkId: string) => ({
+  typeName: 'shape',
+  id,
+  type: 'document',
+  props: { ref: { type: 'link', linkId } },
+})
 
 /** pdf-lib and the Word writer load once here, under the hook's longer budget, not inside a test. */
 beforeAll(preloadFakeDocs, 60_000)
@@ -65,6 +73,32 @@ describe('FakeLinks', () => {
     links.moveFile('/Users/you/x.pdf', '/Users/you/y.pdf')
     expect(links.linkResolve('w1', [doc.linkId])[0]).toMatchObject({ status: 'ok', location: '~/y.pdf' })
     expect(linkId).toMatch(/^l_/)
+  })
+
+  test('cleanup forgets links no item uses, trashes their files, and refuses a changed scan', () => {
+    let store: Record<string, unknown> = {}
+    const { links } = setup(true, () => [{ store }])
+    const kept = links.linkAdd('w1', { sourcePath: PDF })
+    const gone = links.linkAdd('w1', { sourcePath: DOCX })
+    const pasted = links.assetSave('w1', new Uint8Array([1, 2, 3]), 'a.png')
+    store = { s1: card('s1', kept.linkId) }
+    const scan = links.cleanupScan('w1')
+    expect(scan.unusedLinks).toBe(1)
+    expect(scan.files).toEqual([gone.textPath, pasted.path].sort())
+    expect(scan.bytes).toBeGreaterThan(3)
+    links.assetSave('w1', new Uint8Array([9]), 'b.png')
+    expect(() => links.cleanupApply('w1', scan)).toThrow(expect.objectContaining({ code: 'conflict' }))
+    expect(Object.keys(links.linksOf('w1'))).toHaveLength(2)
+    const again = links.cleanupScan('w1')
+    expect(links.cleanupApply('w1', again)).toEqual(again)
+    expect(Object.keys(links.linksOf('w1'))).toEqual([kept.linkId])
+    expect(links.trashed).toEqual(again.files)
+    expect(links.cleanupScan('w1')).toEqual({ unusedLinks: 0, files: [], bytes: 0 })
+  })
+
+  test('cleanup needs file import', () => {
+    const { links } = setup(false)
+    expect(() => links.cleanupScan('w1')).toThrow(expect.objectContaining({ code: 'feature_disabled' }))
   })
 
   test('relocate keeps the kind family', () => {

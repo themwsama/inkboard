@@ -106,6 +106,22 @@ test('Cancel stops a running import and closes the dialog', async ({ app, page }
   await expect(dialog(page).getByRole('list', { name: 'Steps' })).toHaveCount(0)
 })
 
+test('Esc hides the dialog and a running import keeps going until Cancel', async ({ app, page }) => {
+  await app.open()
+  await openImport(page)
+  await dialog(page).getByRole('textbox', { name: 'YouTube link' }).fill('https://youtu.be/slowVideo01')
+  await dialog(page).getByTestId('import-start').click()
+  await expect(dialog(page).locator('[data-state="active"]')).toBeVisible()
+  await dialog(page).getByTestId('import-cancel').focus()
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await openImport(page)
+  await expect(dialog(page).locator('[data-state="active"]')).toHaveText('Extracting keyframes (18 min → 36 frames)')
+  await expect(dialog(page).getByTestId('import-start')).toBeDisabled()
+  await dialog(page).getByTestId('import-cancel').click()
+  await expect(dialog(page)).toHaveCount(0)
+})
+
 test('offline, the import is disabled with "Needs internet"', async ({ app, page, context }) => {
   await app.open()
   await context.setOffline(true)

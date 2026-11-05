@@ -4,6 +4,7 @@ import { fakeDocx, fakePdf } from './fakeDocs'
 import type {
   AppError,
   AssetRef,
+  CleanupScan,
   ClipRecord,
   FileState,
   FileStatus,
@@ -62,6 +63,48 @@ const STARTING_FILES: Record<string, FakeFile> = {
 }
 
 const featureOff: AppError = { code: 'feature_disabled', message: 'File import is turned off' }
+const DERIVED_TEXT_BYTES = 2_000
+const conflict = (message: string): AppError => ({ code: 'conflict', message })
+type Rec = { typeName?: string; props?: Record<string, unknown>; meta?: Record<string, unknown> }
+const LINK_ID = /^l_[0-9a-f]{4,32}$/
+
+/** The links and generated files the items of these boards use (the same rules as the core's scan). */
+function usedBy(snapshots: unknown[]) {
+  const used = { links: new Set<string>(), paths: new Set<string>() }
+  const strings = (value: unknown, visit: (s: string) => void) => {
+    if (typeof value === 'string') visit(value)
+    else if (Array.isArray(value)) value.forEach((v) => strings(v, visit))
+    else if (value && typeof value === 'object') Object.values(value).forEach((v) => strings(v, visit))
+  }
+  const add = (s: string) => {
+    if (s.startsWith('asset://link/')) used.links.add(s.slice('asset://link/'.length))
+    else {
+      const path = s.startsWith('asset://') ? s.slice('asset://'.length) : s
+      if (path.startsWith('assets/')) used.paths.add(path)
+    }
+  }
+  const linkIds = (value: unknown) => {
+    if (Array.isArray(value)) return value.forEach(linkIds)
+    if (!value || typeof value !== 'object') return
+    for (const [k, v] of Object.entries(value)) {
+      if (k === 'linkId' && typeof v === 'string' && LINK_ID.test(v)) used.links.add(v)
+      else linkIds(v)
+    }
+  }
+  for (const snap of snapshots) {
+    const store = (snap as { store?: Record<string, Rec> } | null)?.store ?? {}
+    for (const record of Object.values(store).filter((r) => r.typeName === 'shape')) {
+      const asset = store[record.props?.assetId as string]
+      if (asset) {
+        if (typeof asset.meta?.linkId === 'string') used.links.add(asset.meta.linkId)
+        strings(asset.props, add)
+      }
+      strings(record, add)
+      linkIds(record)
+    }
+  }
+  return used
+}
 const notFound = (message: string): AppError => ({ code: 'not_found', message })
 const invalid = (message: string): AppError => ({ code: 'invalid_input', message })
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
@@ -88,6 +131,8 @@ export class FakeLinks {
   readonly unplugged = new Set<string>()
   readonly opened: OpenTarget[] = []
   readonly revealed: OpenTarget[] = []
+  /** Generated files a cleanup moved to the Trash. */
+  readonly trashed: string[] = []
   clipboardPaths: string[] = []
   private links = new Map<string, Map<string, FakeLink>>()
   private assets = new Map<string, Map<string, FakeAsset>>()
@@ -98,6 +143,8 @@ export class FakeLinks {
   constructor(
     private readonly isOn: () => boolean,
     private readonly emitStatus: (workspaceId: string, status: FileStatus) => void,
+    /** The tldraw snapshots of every tab of an inkboard (null for a blank tab). */
+    private readonly snapshotsOf: (workspaceId: string) => unknown[] = () => [],
   ) {
     for (const [path, file] of Object.entries(STARTING_FILES)) this.addFile(path, file)
   }
@@ -316,6 +363,32 @@ export class FakeLinks {
     }
     this.opened.push(target)
     return 'opened'
+  }
+
+  /** Like links/cleanup.rs: link entries and generated files no item of any tab uses. */
+  cleanupScan(workspaceId: string): CleanupScan {
+    this.require()
+    const used = usedBy(this.snapshotsOf(workspaceId))
+    const links = this.linkMap(workspaceId)
+    const unused = [...links].filter(([id]) => !used.links.has(id))
+    const keep = new Set(used.paths)
+    for (const [id, link] of links) if (used.links.has(id) && link.textPath) keep.add(link.textPath)
+    const sizes = new Map<string, number>()
+    for (const link of links.values()) if (link.textPath) sizes.set(link.textPath, DERIVED_TEXT_BYTES)
+    for (const [path, asset] of this.assetMap(workspaceId)) sizes.set(path, asset.size)
+    const files = [...sizes.keys()].filter((p) => !keep.has(p)).sort()
+    return { unusedLinks: unused.length, files, bytes: files.reduce((n, p) => n + (sizes.get(p) ?? 0), 0) }
+  }
+
+  cleanupApply(workspaceId: string, expected: CleanupScan): CleanupScan {
+    const scan = this.cleanupScan(workspaceId)
+    if (JSON.stringify(scan) !== JSON.stringify(expected)) throw conflict('The unused files changed. Check again.')
+    const used = usedBy(this.snapshotsOf(workspaceId))
+    const links = this.linkMap(workspaceId)
+    for (const id of [...links.keys()]) if (!used.links.has(id)) links.delete(id)
+    for (const path of scan.files) this.assetMap(workspaceId).delete(path)
+    this.trashed.push(...scan.files)
+    return scan
   }
 
   clipboardFiles(): string[] {
