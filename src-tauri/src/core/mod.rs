@@ -1,6 +1,7 @@
 //! The core service: settings, inkboards, tabs and boards, independent of Tauri so it is testable.
 mod agents;
 mod boards;
+mod cleanup;
 mod files;
 mod search;
 mod video;

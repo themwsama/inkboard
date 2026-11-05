@@ -106,6 +106,8 @@ pub fn run() {
             commands::log_write,
             commands::link_add,
             commands::link_resolve,
+            commands::assets_cleanup_scan,
+            commands::assets_cleanup_apply,
             commands::link_relocate,
             commands::link_records,
             commands::link_source,

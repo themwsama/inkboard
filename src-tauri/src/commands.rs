@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use crate::core::{ClipRecord, Core, OpenAction, OpenTarget, RunStarted, SaveResult, VideoRequest, VideoStarted};
 use crate::error::{AppError, AppResult};
+use crate::links::cleanup::CleanupScan;
 use crate::links::model::{AssetRef, FileStatus, LinkKind, LinkRecord, LinkRef};
 use crate::search::SearchHit;
 use crate::settings::{Settings, SettingsView};
@@ -163,6 +164,22 @@ pub fn link_resolve(
     asset_paths: Option<Vec<String>>,
 ) -> AppResult<Vec<FileStatus>> {
     core.link_resolve(&workspace_id, link_ids.as_deref(), asset_paths.as_deref())
+}
+
+/// What "Clean up unused files…" would remove (07 §8).
+#[tauri::command(async)]
+pub fn assets_cleanup_scan(core: State<'_, Arc<Core>>, workspace_id: String) -> AppResult<CleanupScan> {
+    core.assets_cleanup_scan(&workspace_id)
+}
+
+/// Removes what the user confirmed, or returns `conflict` when it changed since.
+#[tauri::command(async)]
+pub fn assets_cleanup_apply(
+    core: State<'_, Arc<Core>>,
+    workspace_id: String,
+    expected: CleanupScan,
+) -> AppResult<CleanupScan> {
+    core.assets_cleanup_apply(&workspace_id, &expected)
 }
 
 #[tauri::command(async)]

@@ -1,5 +1,6 @@
 //! Linked files (07, 03 §10): files the user brings in from elsewhere on the Mac. They are never
 //! copied; `links.json` records where they are and how to find them again.
+pub mod cleanup;
 pub mod derive;
 pub mod docpdf;
 pub mod locator;

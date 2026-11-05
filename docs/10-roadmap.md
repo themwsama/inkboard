@@ -50,7 +50,7 @@ Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` wi
 ## Phase 2 · File import (linked files)
 
 1. `link_add` with type sniffing, `links.json`, bookmarks, and file identity. No copying. Derived text, previews, and HEIC conversions into `assets/`. `asset_save` for pasted image data into `assets/pasted/`. *Spec:* [07](07-file-import.md), [03 §10](03-data-model.md).
-2. Link resolution (`relPath` → bookmark → path → file id), `link_resolve`, `link_relocate`, keeping unreferenced entries (removal only through v1.1 "Clean up unused assets"), the `inklink://` scheme and `TLAssetStore`.
+2. Link resolution (`relPath` → bookmark → path → file id), `link_resolve`, `link_relocate`, keeping unreferenced entries (removal only through "Clean up unused files…"), the `inklink://` scheme and `TLAssetStore`.
 3. Drop zone, drop handler, paste handler, file card shape, double-click to open, cross-inkboard paste.
 4. Missing-file placeholder with Locate… and Remove for images and file cards, including missing generated files. *Spec:* [01 §12.2](01-ux-spec.md), [04 §11](04-canvas-and-editor.md).
 5. Mirror listing for generated, linked, and missing files.
@@ -105,6 +105,6 @@ Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` wi
 
 - Drag to reorder tabs.
 - Thumbnails on large file cards for files other than PDF and Word (PDF and Word items already show their pages).
-- "Clean up unused assets": removes unreferenced link entries and moves unreferenced generated files to the Trash.
+- ~~"Clean up unused assets"~~ Done (hardening F2): Settings → Board → "Clean up unused files…" removes unreferenced link entries and moves unreferenced generated files to the Trash.
 - Intel or universal build.
 - Per-tab persistent undo history.

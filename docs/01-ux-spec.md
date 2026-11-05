@@ -321,6 +321,7 @@ A modal with four sections: General, Agents (shown only when `chat` is on), Boar
    - Background color: 5 presets from the design system.
    - Pattern: Dots, Grid, or Plain.
    - Applies to every tab in the inkboard and is stored in `workspace.json`.
+   - **Clean up unused files…** (disabled with no inkboard open or with `fileImport` off). Saves open tabs, then looks through every tab of the inkboard. With nothing to remove it shows the toast "Nothing to clean up". Otherwise a confirm dialog asks "Move N unused files (X MB) to the Trash and forget M links no item uses?" with **Cancel** and **Move to Trash** (a count of 0 drops its half of the sentence: "Move N unused files (X MB) to the Trash?" or "Forget M links no item uses?"). On confirm the toast says "Moved N files to the Trash" (or "Forgot M links" when there are no files). If the files changed while the dialog was open, it shows the new counts to confirm again. Files linked from elsewhere on the Mac are never touched.
 4. **Keyboard**
    - One row per remappable tool (Select, Pen, Eraser, Text, Shape, Arrow, Lined sheet). Click the key, then press a new letter A–Z. A clash swaps the two keys. Esc cancels.
    - "Reset to defaults".
