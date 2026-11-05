@@ -175,6 +175,8 @@ A leak is any measurement above its bound. The test prints the samples so the re
 
 `pnpm test:soak` runs the parts that need no Mac: the 60 min mixed scenario (`perf/soak.spec.ts`; `SOAK_MINUTES` shortens it), the 30 min editing session and the other perf tests at full length, and visual regression. The real-app parts (WebKit, `footprint`, startup, real agents and videos) are in [RELEASE-CHECK-LOCAL](RELEASE-CHECK-LOCAL.md). The fast tier also checks the 2 MB cold tab switch and zooming with 2,000 shapes at 2× budget (`perf/perf.spec.ts`), and `e2e/a11y.spec.ts` runs axe on the main states in light and dark.
 
+**In CI** ([08 §9](08-mac-setup-build-distribution.md)) the fast tier is split into jobs. Lint, typecheck, Vitest with coverage and the Chromium E2E (all flows, the 9 flag states, perf smoke) run on Linux, since they need only the fake core. The Rust job (`fmt`, `clippy -D warnings`, `nextest`) runs on macOS. The `ci-ok` job gathers them into one required check.
+
 **Parallelism** keeps the fast tier quick:
 
 - Rust: `cargo nextest run` runs each test in its own process, all cores. Integration tests use their own temp root folders and random MCP ports, so they never share state.
