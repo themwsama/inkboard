@@ -237,6 +237,7 @@ Present only when the `chat` feature is on ([09 §4](09-testing.md)).
 - **Messages:**
   - The user's messages and the agent's messages are visually distinct *(placeholder: user right-aligned, agent left-aligned)*.
   - Agent messages carry the label `Claude Code · in <Inkboard name>`.
+- **Citations:** a tab or item an agent links (`[label](inkboard:tab/<tabId>#<shapeId>)`) shows as an inline link-styled button "Open tab <title>"; a click opens the tab and selects the item, as a ⌘⇧F result does. An unknown tab shows as plain text. On a `Video: …` notes tab (or a reply that links a video), `[mm:ss]` and `[h:mm:ss]` become "Play at 1:23" buttons that open the video in the browser at that time. Format: [05 §9](05-agents-and-mcp.md).
 - **Activity lines** sit under a reply in secondary text, for example `✓ add_diagram · layout: mindmap · 6 shapes · 5 arrows` or `read videos/…/context.md`.
 - **Typing indicator:** `Claude Code is thinking…` while the reply streams.
 - **Suggestions** above the composer: two contextual prompts, for example "Make a mind map of my lecture notes".

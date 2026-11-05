@@ -45,6 +45,24 @@ describe('parseMarkdown', () => {
     ])
   })
 
+  test('video times parse in [mm:ss] and [h:mm:ss]', () => {
+    expect(parseInline('at [1:23] and [1:02:05], [00:07]')).toEqual([
+      { type: 'text', text: 'at ' },
+      { type: 'time', text: '1:23', seconds: 83 },
+      { type: 'text', text: ' and ' },
+      { type: 'time', text: '1:02:05', seconds: 3725 },
+      { type: 'text', text: ', ' },
+      { type: 'time', text: '00:07', seconds: 7 },
+    ])
+  })
+
+  test('ordinary brackets, code spans and links with a target are not times', () => {
+    for (const text of ['[1]', '[a:b]', '[1:99]', '[12:3]', '[1:2:3:4]', '[10:30](https://x.dev)']) {
+      expect(parseInline(text).some((n) => n.type === 'time')).toBe(false)
+    }
+    expect(parseInline('`[1:23]`')).toEqual([{ type: 'code', text: '[1:23]' }])
+  })
+
   test('empty text has no blocks', () => {
     expect(parseMarkdown('')).toEqual([])
     expect(parseMarkdown('\r\n\r\n')).toEqual([])

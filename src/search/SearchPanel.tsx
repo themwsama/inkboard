@@ -1,15 +1,11 @@
 // ⌘⇧F: find in the whole inkboard through the core's index. A hit opens its tab and selects its item.
 import { useEffect, useRef, useState } from 'react'
-import type { TLShapeId } from 'tldraw'
-import { errorMessage, logError } from '../ipc/errors'
 import type { SearchHit } from '../ipc/types'
-import { tabEditor } from '../mcp/mutate'
-import { useUi } from '../state/uiStore'
 import { useWorkspace } from '../state/workspaceStore'
 import { Dialog } from '../ui/Dialog'
 import { Icon } from '../ui/Icon'
 import { cx } from '../ui/cx'
-import { revealShape } from './canvasSearch'
+import { openTarget } from './openTarget'
 import { useSearch } from './searchStore'
 import { snippetParts } from './text'
 import './search.css'
@@ -24,14 +20,7 @@ const DEBOUNCE_MS = 120
 
 export async function openHit(hit: SearchHit) {
   useSearch.getState().closePanel()
-  if (!hit.tabId) return
-  try {
-    const editor = await tabEditor(hit.tabId)
-    if (hit.shapeId && editor.getShape(hit.shapeId as TLShapeId)) revealShape(editor, hit.shapeId as TLShapeId)
-  } catch (e) {
-    logError('open a search hit', e)
-    useUi.getState().toast(errorMessage(e), 'close')
-  }
+  if (hit.tabId) await openTarget(hit.tabId, hit.shapeId)
 }
 
 export function SearchPanel() {
