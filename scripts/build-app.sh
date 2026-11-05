@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds Inkboard.app for Apple silicon with the tldraw license key injected at build time (08 §6, spikes/T1.md).
-# Preferred: the captain's vault (av inject). Fallback: a git-ignored .env.local with VITE_TLDRAW_LICENSE_KEY.
+# CI: VITE_TLDRAW_LICENSE_KEY already in the environment (the release workflow sets it from a secret).
+# Locally, preferred: the captain's vault (av inject). Fallback: a git-ignored .env.local with VITE_TLDRAW_LICENSE_KEY.
 # The key is never printed or written anywhere by this script.
 set -eu
 
@@ -19,14 +20,17 @@ for tool in yt-dlp deno ffmpeg ffprobe whisper-cli; do
     break
   fi
 done
-if [ -x "$AV" ]; then
+if [ -n "${VITE_TLDRAW_LICENSE_KEY:-}" ]; then
+  echo "Building with the license key from the environment."
+  pnpm tauri build --target "$TARGET" --config "$CONFIG"
+elif [ -x "$AV" ]; then
   echo "Building with the license key from the vault (approve the access request if it appears)."
   "$AV" inject +tldraw_key -- sh -c 'VITE_TLDRAW_LICENSE_KEY="$tldraw_key" pnpm tauri build --target aarch64-apple-darwin --config src-tauri/tauri.bundle.conf.json'
 elif [ -f .env.local ] && grep -q '^VITE_TLDRAW_LICENSE_KEY=.' .env.local; then
   echo "Building with the license key from .env.local."
   pnpm tauri build --target "$TARGET" --config "$CONFIG"
 else
-  echo "No tldraw license key: install Automic Vault or add VITE_TLDRAW_LICENSE_KEY to .env.local." >&2
+  echo "No tldraw license key: set VITE_TLDRAW_LICENSE_KEY, install Automic Vault or add it to .env.local." >&2
   echo "Without a key the installed app hides the canvas about 5 s after launch." >&2
   exit 1
 fi
