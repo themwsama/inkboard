@@ -41,7 +41,8 @@ export function ImportDialog() {
       title="Import video"
       width={460}
       testId="import-dialog"
-      onClose={() => void job.cancel()}
+      // Esc and a click outside only hide the dialog; the job keeps running. Cancel stops it.
+      onClose={() => job.close()}
       footer={
         <>
           <Button onClick={() => void job.cancel()} data-testid="import-cancel">

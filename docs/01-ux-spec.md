@@ -258,7 +258,7 @@ Present only when the `youtubeImport` feature is on. See [06](06-video-import.md
   2. Getting transcript
   3. Extracting keyframes (N min → M frames)
   4. `<Agent>` is writing notes
-- **Cancel** and **Import** buttons. Cancel stops the job.
+- **Cancel** and **Import** buttons. Cancel stops the job. Esc or a click outside hides the dialog without stopping a running import; Import video shows the running job again.
 
 On success, a new tab `Video: <title>` opens with the notes sheets. The first sheet has a caption above it: "Imported from YouTube · context saved for chat". A toast confirms. Everything the import produces is saved inside the inkboard folder ([03 §2](03-data-model.md)).
 
