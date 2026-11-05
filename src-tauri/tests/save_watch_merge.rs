@@ -139,6 +139,35 @@ fn corrupt_tab_offers_a_backup_and_restores_it() {
 }
 
 #[test]
+fn restoring_backs_up_the_current_tab_and_refreshes_the_mirror() {
+    let f = fixture();
+    let summary = f.core.workspace_create("P").unwrap();
+    let tab = f.core.workspace_open(&summary.id).unwrap().tabs[0].clone();
+    let folder = f.root.join("P");
+    let mirror =
+        folder.join(format!("tabs/{}.md", tab.file.trim_start_matches("tabs/").trim_end_matches(".board.json")));
+    f.core.board_save(&summary.id, &tab.id, snapshot("first"), 1).unwrap();
+    f.core.workspace_open(&summary.id).unwrap();
+    // The second session's first save backs up "first"; "latest" is then saved with no backup yet.
+    f.core.board_save(&summary.id, &tab.id, snapshot("second"), 2).unwrap();
+    f.core.board_save(&summary.id, &tab.id, snapshot("latest"), 3).unwrap();
+    let before = f.core.board_backups(&summary.id, &tab.id).unwrap();
+    assert!(!std::fs::read_to_string(&mirror).unwrap().contains("first"));
+
+    f.core.board_restore(&summary.id, &tab.id, &before[0].id).unwrap();
+    let mirror_text = std::fs::read_to_string(&mirror).unwrap();
+    assert!(mirror_text.contains("first") && !mirror_text.contains("latest"));
+
+    // "latest" was backed up by the restore, so it can be brought back.
+    let after = f.core.board_backups(&summary.id, &tab.id).unwrap();
+    assert_eq!(after.len(), before.len() + 1);
+    let newest = after.iter().find(|b| !before.contains(b)).unwrap();
+    let back = f.core.board_restore(&summary.id, &tab.id, &newest.id).unwrap();
+    assert_eq!(back.tldraw, snapshot("latest"));
+    assert!(std::fs::read_to_string(&mirror).unwrap().contains("latest"));
+}
+
+#[test]
 fn changing_the_root_rescans_and_creates_welcome_in_an_empty_root() {
     let f = fixture();
     f.core.workspace_create("Old root inkboard").unwrap();
