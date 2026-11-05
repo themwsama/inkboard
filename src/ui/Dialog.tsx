@@ -24,6 +24,8 @@ function tabStops(root: HTMLElement): HTMLElement[] {
 /** Modal dialog: Esc and the scrim close it, focus moves inside and returns on close. */
 export function Dialog({ title, width = 440, onClose, footer, children, testId }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null
@@ -32,11 +34,20 @@ export function Dialog({ title, width = 440, onClose, footer, children, testId }
     first?.focus()
     // The scrim is modal: Tab wraps inside the dialog, even when focus was lost to the page behind it.
     // Only the topmost dialog traps.
+    const isTop = (dialog: HTMLElement) => {
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]')
+      return dialogs[dialogs.length - 1] === dialog
+    }
     const trap = (e: KeyboardEvent) => {
       const dialog = ref.current
-      if (e.key !== 'Tab' || !dialog) return
-      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]')
-      if (dialogs[dialogs.length - 1] !== dialog) return
+      if (!dialog || !isTop(dialog)) return
+      // Focus that left the dialog (its control was disabled, say) must not strand Esc on the page behind.
+      if (e.key === 'Escape' && !dialog.contains(document.activeElement) && closeRef.current) {
+        e.preventDefault()
+        e.stopPropagation()
+        return closeRef.current()
+      }
+      if (e.key !== 'Tab') return
       const stops = tabStops(dialog)
       if (stops.length === 0) {
         e.preventDefault()
@@ -49,9 +60,18 @@ export function Dialog({ title, width = 440, onClose, footer, children, testId }
       const next = e.shiftKey ? last : 0
       stops[next].focus()
     }
+    // A focused control that becomes disabled drops focus to the page: keep it on the panel instead.
+    const keep = () =>
+      requestAnimationFrame(() => {
+        const dialog = ref.current
+        if (dialog?.isConnected && document.activeElement === document.body && isTop(dialog)) dialog.focus()
+      })
     document.addEventListener('keydown', trap, true)
+    ref.current?.addEventListener('focusout', keep)
+    const panel = ref.current
     return () => {
       document.removeEventListener('keydown', trap, true)
+      panel?.removeEventListener('focusout', keep)
       if (previous?.isConnected) previous.focus?.()
     }
   }, [])
@@ -80,7 +100,6 @@ export function Dialog({ title, width = 440, onClose, footer, children, testId }
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        tabIndex={-1}
         style={{ '--ib-dialog-w': `${width}px` } as CSSProperties}
       >
         <div className="ib-dialog-head">

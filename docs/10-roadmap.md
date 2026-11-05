@@ -103,7 +103,6 @@ Throwaway branches. Each spike produces a short note in `docs/spikes/<id>.md` wi
 
 ## v1.1 backlog (not required for v1)
 
-- Drag to reorder tabs.
 - Thumbnails on large file cards for files other than PDF and Word (PDF and Word items already show their pages).
 - "Clean up unused assets": removes unreferenced link entries and moves unreferenced generated files to the Trash.
 - Intel or universal build.

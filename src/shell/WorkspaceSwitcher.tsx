@@ -33,7 +33,8 @@ export function WorkspaceSwitcher() {
   const shown = workspaces.filter((w) => w.name.toLowerCase().includes(query.trim().toLowerCase()))
   const choose = (id: string) => {
     setOpen(false)
-    buttonRef.current?.focus()
+    // After the key event: moving focus to the button inside an Enter keydown would click it.
+    setTimeout(() => buttonRef.current?.focus(), 0)
     if (id !== manifest?.id)
       useWorkspace
         .getState()

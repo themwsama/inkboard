@@ -28,6 +28,15 @@ test('Tab stays inside a dialog', async ({ app, page }) => {
   expect(app.errors).toEqual([])
 })
 
+test('Esc still closes a dialog whose focused control became disabled', async ({ page }) => {
+  await page.keyboard.press('Meta+Shift+n')
+  const dialog = page.getByTestId('new-inkboard-dialog')
+  await expect(dialog.locator('input')).toBeFocused()
+  await dialog.locator('input').evaluate((el: HTMLInputElement) => (el.disabled = true))
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+})
+
 test('a closed menu returns focus to the tab it came from', async ({ app, page }) => {
   const tab = app.tabs().nth(1)
   await tab.focus()
