@@ -314,7 +314,7 @@ A modal with four sections: General, Agents (shown only when `chat` is on), Boar
    - **Features:** one toggle per feature flag ([09 §4](09-testing.md)): Chat with agents, Agents draw on the canvas, YouTube import, Speech-to-text fallback, File import, Search, Export. A changed toggle shows "Restart Inkboard to apply". Dependent toggles are disabled while their parent is off.
 2. **Agents**
    - Inkboard has no accounts of its own. Chat uses the Claude Code and Codex CLIs on the Mac, with whatever account each is logged into; a hint under the "Accounts" label says so and that Inkboard never sees the password.
-   - One row per agent: its name and a status — **Connected**, **Not logged in**, **Not installed**, **Couldn't check**, or **Checking…** — then the account the CLI names (Claude: email and plan, e.g. "you@example.com · Pro"; Codex: the login method, e.g. "ChatGPT") and the CLI version. A missing CLI shows its install command instead.
+   - One row per agent: its name and a status — **Connected**, **Not logged in**, **Not installed**, **Couldn't check**, or **Checking…** — then the account the CLI names (Claude: email and plan, e.g. "`you@example.com` · Pro"; Codex: the login method, e.g. "ChatGPT") and the CLI version. A missing CLI shows its install command instead.
    - **Log in…** (when installed but not connected) opens Terminal on the CLI's own login: `claude auth login` or `codex login`. The account is connected there, in the CLI's browser flow; Inkboard never reads or stores a credential.
    - **Check again** asks the CLI now. The pane also checks when it opens and each time the window gets focus back, so returning from Terminal updates the row.
 3. **Board**
