@@ -237,7 +237,7 @@ All inputs are validated (`serde` + `schemars` JSON Schema). Errors return MCP t
 - **Node size:** text measured with the canvas font, plus 24px padding. Minimum 120 × 44.
 - **Spacing:** 40px between nodes, 60px between layers.
 - **Result:** tldraw `geo` shapes with `richText` labels, plus `arrow` shapes bound to them with `editor.createBindings`. The whole diagram is offset to the `near` anchor and avoids overlap by shifting right until it is clear.
-- **Preview:** `editor.toImage(ids, { format: 'png', scale: 1 })`, saved to `.inkboard/previews/<callId>.png`. The path is returned so the agent can look at its own diagram and fix it with `update_shape` or `delete_shape`.
+- **Preview:** `editor.toImage(ids, { format: 'png', scale: 1 })`, saved to `.inkboard/previews/<callId>.png`; the newest 20 previews per inkboard are kept and older ones are deleted after each write. The path is returned so the agent can look at its own diagram and fix it with `update_shape` or `delete_shape`.
 
 ## 7. Diagram guidance
 

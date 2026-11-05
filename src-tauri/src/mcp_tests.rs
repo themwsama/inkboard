@@ -366,3 +366,24 @@ fn concurrent_create_tab_calls_keep_every_tab_in_the_manifest() {
     assert_eq!(after.tabs.len(), 1 + 30);
     assert_eq!(std::fs::read_dir(folder.join("tabs")).unwrap().count(), after.tabs.len());
 }
+
+#[test]
+fn only_the_newest_previews_are_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    for n in 0..25u64 {
+        let file = std::fs::File::create(dir.path().join(format!("{n:02}.png"))).unwrap();
+        file.set_modified(base + Duration::from_secs(n)).unwrap();
+    }
+    std::fs::write(dir.path().join("notes.txt"), b"x").unwrap();
+    prune_previews(dir.path(), KEEP_PREVIEWS);
+    let mut left: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".png"))
+        .collect();
+    left.sort();
+    assert_eq!(left.len(), KEEP_PREVIEWS);
+    assert_eq!(left[0], "05.png");
+    assert!(dir.path().join("notes.txt").exists());
+}
