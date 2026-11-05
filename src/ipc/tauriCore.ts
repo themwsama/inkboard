@@ -39,6 +39,8 @@ export const tauriCore: CoreApi = {
     invoke('link_resolve', { workspaceId, linkIds: linkIds ?? null, assetPaths: assetPaths ?? null }),
   linkRelocate: (workspaceId, linkId, newPath) => invoke('link_relocate', { workspaceId, linkId, newPath }),
   linkRecords: (workspaceId, linkIds) => invoke('link_records', { workspaceId, linkIds }),
+  assetsCleanupScan: (workspaceId) => invoke('assets_cleanup_scan', { workspaceId }),
+  assetsCleanupApply: (workspaceId, expected) => invoke('assets_cleanup_apply', { workspaceId, expected }),
   assetSave: (workspaceId, bytes, name) =>
     invoke('asset_save', bytes, {
       headers: { 'x-workspace': encodeURIComponent(workspaceId), 'x-name': encodeURIComponent(name) },

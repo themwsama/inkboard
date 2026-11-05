@@ -139,6 +139,13 @@ export interface LinkRecord {
  * `replaces`, a file that can't replace an item of that kind is refused before it is linked. */
 export type LinkSource = { sourcePath: string; replaces?: LinkKind } | { record: LinkRecord }
 
+/** What "Clean up unused files…" would remove: link entries no item uses, and the unused generated files. */
+export interface CleanupScan {
+  unusedLinks: number
+  files: string[]
+  bytes: number
+}
+
 export interface ClipRecord {
   linkId: string
   record: LinkRecord
