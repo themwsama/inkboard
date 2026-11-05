@@ -13,6 +13,8 @@ interface WorkspaceState {
   saveState: SaveState
   refreshList(): Promise<void>
   open(id: string): Promise<void>
+  /** Leaves no inkboard open (the notes folder changed to one without any). */
+  close(): void
   createWorkspace(name: string): Promise<void>
   reloadManifest(): Promise<void>
   switchTab(tabId: string): void
@@ -52,6 +54,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     const manifest = await core.workspaceOpen(id)
     if (get().manifest?.id !== id) useLinkStatus.getState().reset(id)
     set({ manifest, activeTabId: pickTab(manifest, manifest.lastTabId) })
+  },
+
+  close() {
+    set({ manifest: null, activeTabId: null })
   },
 
   async createWorkspace(name) {

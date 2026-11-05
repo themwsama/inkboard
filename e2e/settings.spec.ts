@@ -53,3 +53,13 @@ test('a feature toggle says it applies after a restart', async ({ page }) => {
   await toggle.click()
   await expect(page.getByText('Restart Inkboard to apply')).toHaveCount(0)
 })
+
+test('choosing a notes folder with no inkboards closes the open one', async ({ app, page }) => {
+  await app.fake((f) => f.emptyFolders.add('/Users/test/Empty'))
+  const field = page.getByRole('textbox', { name: 'Notes folder' })
+  await field.fill('/Users/test/Empty')
+  await field.press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('No inkboard is open')).toBeVisible()
+  await expect(page.getByTestId('board')).toHaveCount(0)
+})
