@@ -211,6 +211,13 @@ impl Core {
         }
     }
 
+    /// True when a job of the inkboard is queued or running.
+    pub(super) fn video_busy(&self, workspace_id: &str) -> bool {
+        let queued = self.video.queue.lock().map(|q| q.iter().any(|j| j.workspace_id == workspace_id));
+        let running = self.video.running.lock().map(|r| r.as_ref().is_some_and(|j| j.workspace_id == workspace_id));
+        queued.unwrap_or(true) || running.unwrap_or(true)
+    }
+
     /// True when no job is queued or running.
     pub fn video_idle(&self) -> bool {
         !self.video.worker.load(Ordering::SeqCst)

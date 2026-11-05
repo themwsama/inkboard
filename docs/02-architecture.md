@@ -170,7 +170,7 @@ All commands return `Result<T, AppError>`, where `AppError = { code: string, mes
 | `workspace_list` | – | `WorkspaceSummary[]` |
 | `workspace_create` | `{ name }` | `WorkspaceSummary` |
 | `workspace_open` | `{ id }` | `WorkspaceManifest` (also starts the watcher, MCP scope, and search sync) |
-| `workspace_update` | `{ id, patch }` (rename, board background, tab order) | `WorkspaceManifest` |
+| `workspace_update` | `{ id, patch }` (rename, board background, tab order) | `WorkspaceManifest`; a rename is refused with `conflict` while an agent reply or video import of that inkboard is running |
 | `tab_create` | `{ workspaceId, title? }` | `TabMeta` |
 | `tab_rename` | `{ workspaceId, tabId, title }` | `TabMeta` |
 | `tab_duplicate` | `{ workspaceId, tabId }` | `TabMeta` |
