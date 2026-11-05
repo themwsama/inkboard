@@ -327,3 +327,24 @@ async fn video_tools_start_an_import_and_read_its_context() {
     let gone = handler.call("get_video_context", json!({"video":"dQw4w9WgXcQ"})).await.unwrap_err();
     assert_eq!(gone.message, "Video context deleted or moved");
 }
+
+#[test]
+fn only_the_newest_previews_are_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    for n in 0..25u64 {
+        let file = std::fs::File::create(dir.path().join(format!("{n:02}.png"))).unwrap();
+        file.set_modified(base + Duration::from_secs(n)).unwrap();
+    }
+    std::fs::write(dir.path().join("notes.txt"), b"x").unwrap();
+    prune_previews(dir.path(), KEEP_PREVIEWS);
+    let mut left: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".png"))
+        .collect();
+    left.sort();
+    assert_eq!(left.len(), KEEP_PREVIEWS);
+    assert_eq!(left[0], "05.png");
+    assert!(dir.path().join("notes.txt").exists());
+}

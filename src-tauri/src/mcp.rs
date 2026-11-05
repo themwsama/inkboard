@@ -37,6 +37,8 @@ use crate::workspace::tabs;
 const GUIDE: &str = include_str!("../resources/templates/diagram-guidance.md");
 const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
 const PNG_MAX_BYTES: usize = 16 * 1024 * 1024;
+/// How many PNG previews an inkboard keeps in `.inkboard/previews/`; the oldest go first.
+const KEEP_PREVIEWS: usize = 20;
 
 #[derive(Clone)]
 struct Auth {
@@ -179,6 +181,7 @@ impl McpState {
                         let saved = crate::paths::safe_join(folder, &rel)
                             .and_then(|path| crate::workspace::atomic::write_atomic(&path, &bytes).map(|_| ()));
                         if saved.is_ok() {
+                            prune_previews(&folder.join(".inkboard/previews"), KEEP_PREVIEWS);
                             value["preview"] = json!(rel);
                         } else {
                             value["previewError"] =
@@ -289,6 +292,26 @@ pub fn tools_for(features: &FeatureSet) -> Vec<Tool> {
         .filter(|tool| GATED.iter().all(|(name, feature)| tool.name != *name || features.is_on(*feature)))
         .cloned()
         .collect()
+}
+
+/// Deletes all but the `keep` newest `.png` files in `dir`. Best effort: a preview that cannot be
+/// removed is logged and left.
+fn prune_previews(dir: &Path, keep: usize) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut previews: Vec<(std::time::SystemTime, PathBuf)> = entries
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().extension().is_some_and(|ext| ext == "png"))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    if previews.len() <= keep {
+        return;
+    }
+    previews.sort();
+    for (_, path) in &previews[..previews.len() - keep] {
+        if let Err(err) = std::fs::remove_file(path) {
+            tracing::warn!(error = %err, "could not remove an old preview");
+        }
+    }
 }
 
 /// Tools whose reply carries a PNG preview of what they drew, and the word their errors use.
