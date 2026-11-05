@@ -72,7 +72,7 @@ impl Core {
             tab_states: Arc::new(Mutex::new(HashMap::new())),
             open: Mutex::new(None),
             root_reported_ok: AtomicBool::new(true),
-            locator: Arc::new(MacLocator::default()),
+            locator: Arc::new(MacLocator),
             links_lock: Mutex::new(()),
             agents: agents::Agents::new(app_support),
             video: video::VideoJobs::new(app_support),

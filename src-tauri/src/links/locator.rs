@@ -263,7 +263,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.txt");
         std::fs::write(&path, b"x").unwrap();
-        let locator = MacLocator::default();
+        let locator = MacLocator;
         let id = identity_of(&path, &locator).unwrap();
         let uuid = id.volume_uuid.clone().expect("a volume uuid");
         let Lookup::Found(found) = locator.find_by_id(&uuid, id.file_id) else { panic!("not found by id") };

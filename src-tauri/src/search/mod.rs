@@ -228,7 +228,7 @@ pub fn default_path() -> PathBuf {
 
 /// A snippet with its match marks as Markdown bold, for agents.
 pub fn snippet_markdown(snippet: &str) -> String {
-    snippet.replace(MARK_START, "**").replace(MARK_END, "**")
+    snippet.replace([MARK_START, MARK_END], "**")
 }
 
 #[cfg(test)]

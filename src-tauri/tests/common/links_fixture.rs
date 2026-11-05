@@ -44,7 +44,7 @@ pub fn links_fixture() -> LinksFixture {
     let core = Core::new(support.path(), Box::new(NoTrash), Arc::new(NullSink));
     let ws = core.workspace_create("Perf").unwrap().id;
     core.workspace_open(&ws).unwrap();
-    let locator = MacLocator::default();
+    let locator = MacLocator;
     let docs_path = docs.path().canonicalize().unwrap();
     let mut file = LinksFile::default();
     for i in 0..LINKS {
