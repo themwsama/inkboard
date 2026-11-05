@@ -66,12 +66,14 @@ claude -p "<prompt>"
   --permission-mode bypassPermissions
   --tools "Read" "Glob" "Grep" "Edit" "Write" "ToolSearch" ["Bash"]   # the only built-in tools
   --settings '<edit guard hook>'              # see below
-  --setting-sources project,local             # keep the user's global hooks and settings out
+  --setting-sources ""                         # no settings files: neither the user's nor the inkboard's .claude/
   --allowedTools "Read" "Glob" "Grep" "Edit" "Write" "mcp__inkboard__*"
   [--allowedTools "Bash"]                     # only if Settings → allow agent shell
-  [--disallowedTools "Bash"]                  # otherwise; a deny beats an allow in the folder's .claude/settings.json
+  [--disallowedTools "Bash"]                  # otherwise
   --append-system-prompt-file <app-data>/run/system-claude.md
 ```
+
+**No settings files:** `--setting-sources ""` loads neither the user's settings nor the inkboard folder's `.claude/settings.json` or `settings.local.json`. An inkboard can come from a shared or synced folder, and a hook in its `.claude/` would otherwise run a shell command as the user on the first chat message (checked against Claude Code 2.1.318: with `project,local` a planted `UserPromptSubmit` hook ran, with `""` it did not, and the `--settings` hook below still ran).
 
 **Edit guard:** `acceptEdits` refuses every edit under a folder whose name ends in a dot, such as the home folder `/Users/name./`, as a "suspicious Windows path pattern". No allow rule, `--add-dir` or allowing hook overrides that check, so runs use `bypassPermissions` instead. `--tools` limits the built-in tools to the ones `acceptEdits` allowed, and `--disallowedTools "Bash"` still applies. The `--settings` JSON adds a `PreToolUse` hook for `Edit|Write|MultiEdit|NotebookEdit` that runs the app binary as `inkboard --agent-edit-guard <workspace>`. The hook denies any change whose path, resolved by the file system (symlinks first, then `..`), is outside the workspace or inside its `.claude/` folder, whose settings could add hooks to later runs (`agents/edit_guard.rs`). The guard always exits 0, so the hook command ends in `|| exit 2`: if the binary cannot run, Claude blocks the change instead of going on. If the app cannot find its own binary, the run falls back to `acceptEdits`.
 

@@ -50,8 +50,10 @@ impl AgentDriver for ClaudeDriver {
             ]);
         }
         args.extend(permission_args(&run.workspace, run.allow_shell));
-        // The user's own hooks and settings stay out of agent runs (A1).
-        args.extend(["--setting-sources".into(), "project,local".into()]);
+        // No settings file is read: the user's own hooks stay out of agent runs (A1), and the inkboard
+        // folder may come from anywhere, so a `.claude/settings.json` in it must not add hooks, env or
+        // permissions. The app's own `--settings` (the edit guard) still applies.
+        args.extend(["--setting-sources".into(), String::new()]);
         args.push("--allowedTools".into());
         args.extend(BASE_TOOLS.iter().map(|t| t.to_string()));
         if run.mcp.is_some() {
@@ -60,7 +62,7 @@ impl AgentDriver for ClaudeDriver {
         if run.allow_shell {
             args.push("Bash".into());
         } else {
-            // A deny wins over any allow rule, including one in a `.claude/settings.json` in the folder.
+            // A deny wins over any allow rule.
             args.extend(["--disallowedTools".into(), "Bash".into()]);
         }
         args.extend(["--append-system-prompt-file".into(), run.system_prompt_file.to_string_lossy().into_owned()]);
@@ -242,7 +244,7 @@ mod tests {
             "--settings",
             &guard,
             "--setting-sources",
-            "project,local",
+            "",
             "--allowedTools",
             "Read",
             "Glob",
