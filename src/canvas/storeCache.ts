@@ -53,12 +53,15 @@ function evict(entry: CachedBoard) {
 
 /**
  * Evicts the least recently used tabs beyond the cap. A tab with changes the core hasn't stored
- * (a save that is failing, say) is kept past the cap until it is saved, so no edit is dropped.
+ * (a save that is failing, say) is kept past the cap until it is saved, so no edit is dropped. The
+ * most recently used tab is the one on screen and is never evicted: its persister must stay live.
  */
 export function trimCache(keep?: CachedBoard) {
-  for (const entry of [...cache.values()]) {
+  const entries = [...cache.values()]
+  const newest = entries.at(-1)
+  for (const entry of entries) {
     if (cache.size <= STORE_CACHE_SIZE) return
-    if (entry !== keep && !entry.persister.isDirty) evict(entry)
+    if (entry !== keep && entry !== newest && !entry.persister.isDirty) evict(entry)
   }
 }
 
