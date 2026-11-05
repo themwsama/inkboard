@@ -39,6 +39,10 @@ export const inkboardSwitchedLine = (name: string) => `Switched to ${name}. I on
 export const newChatLine = (agent: AgentId) =>
   `New chat with ${AGENT_LABEL[agent]}. The earlier conversation is kept in the inkboard folder.`
 
+/** The core's own sentence for a run it stopped at the timeout (agents/run.rs). */
+export const runTimeoutLine = (agent: AgentId, minutes: number) =>
+  `${AGENT_LABEL[agent]} didn't finish within ${minutes} minutes, so Inkboard stopped it.`
+
 /** Read out by screen readers when a reply finishes (the chat body is not a live region). */
 export const repliedLine = (agent: AgentId) => `${AGENT_LABEL[agent]} replied`
 
